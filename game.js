@@ -1023,6 +1023,7 @@ if(row+b.rows>SIZE||col+b.cols>SIZE){toast('建物の'+b.cols+'×'+b.rows+'マ�
 const footprint=[];
 for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)footprint.push((row+dr)*SIZE+col+dc);
 if(footprint.some(index=>state.grid[index])){toast('建物は'+b.cols+'×'+b.rows+'マス必要だよ。空いている場所を選んでね！');return;}
+if(!hasAdjacentRoad(i,b)){toast('建物の'+b.cols+'×'+b.rows+'マスの外周に道路をつなげてね！');return;}
 
 if(state.wood<b.wood||state.coin<b.coin){toast('資源が足りないよ！クイズに挑戦しよう');return;}
 const cost=(b.wood===0&&b.coin===0)?'費用：無料':'費用：木材 '+b.wood+' ／ コイン '+b.coin;
@@ -1043,6 +1044,7 @@ if(row+b.rows>SIZE||col+b.cols>SIZE){toast('建物の'+b.cols+'×'+b.rows+'マ�
 const footprint=[];
 for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)footprint.push((row+dr)*SIZE+col+dc);
 if(footprint.some(index=>state.grid[index])){toast('その場所はもう使われているよ');return;}
+if(!hasAdjacentRoad(i,b)){toast('建物の外周に道路が必要だよ！道路に接する場所を選んでね');return;}
 
 if(state.wood<b.wood||state.coin<b.coin){toast('資源が足りなくなったよ');return;}
 state.wood-=b.wood;state.coin-=b.coin;state.population+=b.pop;
