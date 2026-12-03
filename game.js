@@ -884,26 +884,24 @@ const ground=new THREE.Mesh(new THREE.BoxGeometry(41,.5,41),new THREE.MeshStanda
 const offset=(SIZE-1)*CELL_SPACING/2;
 for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++){const i=r*SIZE+c;const tile=new THREE.Mesh(new THREE.BoxGeometry(CELL_SIZE,.12,CELL_SIZE),new THREE.MeshStandardMaterial({color:0xb8c4b5,roughness:.95}));tile.position.set(c*CELL_SPACING-offset,0,r*CELL_SPACING-offset);tile.userData.index=i;tile.receiveShadow=true;scene.add(tile);tiles.push(tile)}
 raycaster=new THREE.Raycaster();mouse=new THREE.Vector2();
-const groundPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
-const groundPoint=new THREE.Vector3();
 const canvas=renderer.domElement;
-// iPad等のタッチ操作でも確実に拾えるよう、短いpointer操作をマップタップとして扱う。
-canvas.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,id:e.pointerId};});
-canvas.addEventListener('pointerup',e=>{
-if(!down||down.id!==e.pointerId)return;
-const moved=Math.hypot(e.clientX-down.x,e.clientY-down.y);
-down=null;
-if(moved>12)return;
+canvas.style.touchAction='none';
+// iPadのSafariでも取りこぼさないよう、マップ領域でpointerdownを捕捉し、
+// pointerupはdocumentのcapture段階で受け取る（OrbitControlsのpointer処理より先）。
+let mapPointerDown=null;
+function handleMapTap(clientX,clientY){
 const rect=canvas.getBoundingClientRect();
 if(!rect.width||!rect.height)return;
-mouse.x=(e.clientX-rect.left)/rect.width*2-1;
-mouse.y=-((e.clientY-rect.top)/rect.height*2-1);
+if(clientX<rect.left||clientX>rect.right||clientY<rect.top||clientY>rect.bottom)return;
+mouse.x=(clientX-rect.left)/rect.width*2-1;
+mouse.y=-((clientY-rect.top)/rect.height*2-1);
 raycaster.setFromCamera(mouse,camera);
-if(!raycaster.ray.intersectPlane(groundPlane,groundPoint))return;
-const col=Math.round((groundPoint.x+offset)/CELL_SPACING);
-const row=Math.round((groundPoint.z+offset)/CELL_SPACING);
-if(row<0||row>=SIZE||col<0||col>=SIZE)return;
-const index=row*SIZE+col;
+// 地面平面の座標換算ではなく、実際のマスを直接ヒットさせて配置先を決める。
+// 建物メッシュは対象外にしているため、建物の上をタップしても下のマスを選べる。
+const hits=raycaster.intersectObjects(tiles,false);
+if(!hits.length){toast('マップのマスをタップしてね');return;}
+const index=hits[0].object.userData.index;
+if(!Number.isInteger(index))return;
 if(!state.selected){
 const anchor=resolveAnchor(index);
 if(anchor>=0&&state.grid[anchor]&&state.grid[anchor].id==='factory'){
@@ -912,7 +910,21 @@ return;
 }
 }
 place(index);
-});
+}
+el.addEventListener('pointerdown',e=>{
+if(e.button!==undefined&&e.button!==0)return;
+mapPointerDown={x:e.clientX,y:e.clientY,id:e.pointerId};
+},true);
+document.addEventListener('pointerup',e=>{
+if(!mapPointerDown||mapPointerDown.id!==e.pointerId)return;
+const start=mapPointerDown;
+mapPointerDown=null;
+if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>18)return;
+handleMapTap(e.clientX,e.clientY);
+},true);
+document.addEventListener('pointercancel',e=>{
+if(mapPointerDown&&mapPointerDown.id===e.pointerId)mapPointerDown=null;
+},true);
 window.addEventListener('resize',()=>{const ww=el.clientWidth,hh=el.clientHeight;camera.aspect=ww/hh;camera.updateProjectionMatrix();renderer.setSize(ww,hh)});
 sync();(function animate(){requestAnimationFrame(animate);meshes.forEach(m=>{if(m&&m.scale.x<(m.userData.targetScale||1)-.005){const target=m.userData.targetScale||1;m.scale.x+=(target-m.scale.x)*.14;m.scale.y+=(1-m.scale.y)*.14;m.scale.z+=(target-m.scale.z)*.14}});controls.update();renderer.render(scene,camera)})();
 }
