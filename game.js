@@ -884,11 +884,31 @@ const ground=new THREE.Mesh(new THREE.BoxGeometry(41,.5,41),new THREE.MeshStanda
 const offset=(SIZE-1)*CELL_SPACING/2;
 for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++){const i=r*SIZE+c;const tile=new THREE.Mesh(new THREE.BoxGeometry(CELL_SIZE,.12,CELL_SIZE),new THREE.MeshStandardMaterial({color:0xb8c4b5,roughness:.95}));tile.position.set(c*CELL_SPACING-offset,0,r*CELL_SPACING-offset);tile.userData.index=i;tile.receiveShadow=true;scene.add(tile);tiles.push(tile)}
 raycaster=new THREE.Raycaster();mouse=new THREE.Vector2();
-// 画面全体でタップを取得し、スマホの小さな指ブレも許容する。
+const offset=(SIZE-1)*CELL_SPACING/2;
+const groundPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+const groundPoint=new THREE.Vector3();
 const canvas=renderer.domElement;
-document.addEventListener('pointerdown',e=>{const rect=canvas.getBoundingClientRect();down=(e.clientX>=rect.left&&e.clientX<=rect.right&&e.clientY>=rect.top&&e.clientY<=rect.bottom)?{x:e.clientX,y:e.clientY,pointerId:e.pointerId}:null;},true);
-document.addEventListener('pointerup',e=>{if(!down)return;const start=down;down=null;if(start.pointerId!==e.pointerId||Math.hypot(e.clientX-start.x,e.clientY-start.y)>18)return;const rect=canvas.getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)return;mouse.x=(e.clientX-rect.left)/rect.width*2-1;mouse.y=-((e.clientY-rect.top)/rect.height*2-1);raycaster.setFromCamera(mouse,camera);const buildingHits=raycaster.intersectObjects(meshes.filter(Boolean),true);if(!state.selected&&buildingHits.length){let root=buildingHits[0].object;while(root&&root!==scene&&!Number.isInteger(root.userData.cellIndex))root=root.parent;if(root&&root!==scene&&root.userData.buildingId==='factory'){state.selected=null;updateToolStatus();startFactoryQuiz(root.userData.cellIndex);return;}}const hit=raycaster.intersectObjects(tiles)[0];if(hit){const index=hit.object.userData.index;if(!state.selected){const anchor=resolveAnchor(index);if(anchor>=0&&state.grid[anchor]&&state.grid[anchor].id==='factory'){state.selected=null;updateToolStatus();startFactoryQuiz(anchor);return;}}place(index)}},true);
-document.addEventListener('pointercancel',()=>{down=null;},true);
+// クリック位置から地面との交点を計算し、72×72マスの行・列へ直接変換する。
+canvas.addEventListener('click',e=>{
+const rect=canvas.getBoundingClientRect();
+if(!rect.width||!rect.height)return;
+mouse.x=(e.clientX-rect.left)/rect.width*2-1;
+mouse.y=-((e.clientY-rect.top)/rect.height*2-1);
+raycaster.setFromCamera(mouse,camera);
+if(!raycaster.ray.intersectPlane(groundPlane,groundPoint))return;
+const col=Math.round((groundPoint.x+offset)/CELL_SPACING);
+const row=Math.round((groundPoint.z+offset)/CELL_SPACING);
+if(row<0||row>=SIZE||col<0||col>=SIZE)return;
+const index=row*SIZE+col;
+if(!state.selected){
+const anchor=resolveAnchor(index);
+if(anchor>=0&&state.grid[anchor]&&state.grid[anchor].id==='factory'){
+startFactoryQuiz(anchor);
+return;
+}
+}
+place(index);
+});
 window.addEventListener('resize',()=>{const ww=el.clientWidth,hh=el.clientHeight;camera.aspect=ww/hh;camera.updateProjectionMatrix();renderer.setSize(ww,hh)});
 sync();(function animate(){requestAnimationFrame(animate);meshes.forEach(m=>{if(m&&m.scale.x<(m.userData.targetScale||1)-.005){const target=m.userData.targetScale||1;m.scale.x+=(target-m.scale.x)*.14;m.scale.y+=(1-m.scale.y)*.14;m.scale.z+=(target-m.scale.z)*.14}});controls.update();renderer.render(scene,camera)})();
 }
