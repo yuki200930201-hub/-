@@ -884,7 +884,6 @@ const ground=new THREE.Mesh(new THREE.BoxGeometry(41,.5,41),new THREE.MeshStanda
 const offset=(SIZE-1)*CELL_SPACING/2;
 for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++){const i=r*SIZE+c;const tile=new THREE.Mesh(new THREE.BoxGeometry(CELL_SIZE,.12,CELL_SIZE),new THREE.MeshStandardMaterial({color:0xb8c4b5,roughness:.95}));tile.position.set(c*CELL_SPACING-offset,0,r*CELL_SPACING-offset);tile.userData.index=i;tile.receiveShadow=true;scene.add(tile);tiles.push(tile)}
 raycaster=new THREE.Raycaster();mouse=new THREE.Vector2();
-const offset=(SIZE-1)*CELL_SPACING/2;
 const groundPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
 const groundPoint=new THREE.Vector3();
 const canvas=renderer.domElement;
