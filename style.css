@@ -168,3 +168,24 @@ button.secondary{background:#e9eff4;color:#536273}
 /* 建物移動ツール */
 .build.move-tool{border-style:solid;border-color:#b8d9e9;background:#f0f9ff}
 .build.move-tool.selected{border-color:#3498c9;background:#e1f5ff;box-shadow:0 0 0 2px #3498c933}
+
+/* 建物のドラッグ配置プレビュー */
+#placementControls{position:fixed;z-index:1001;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));width:min(510px,calc(100vw - 28px));display:none;align-items:center;gap:12px;padding:10px 12px;border:1px solid #ffffffd9;border-radius:18px;background:#ffffffed;backdrop-filter:blur(12px);box-shadow:0 8px 28px #24384b38;transform:translateX(-50%);pointer-events:auto}
+#placementControls.open{display:flex}
+.placement-info{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+#placementTitle{color:#31475b;font-size:14px;font-weight:900;line-height:1.3}
+#placementStatus{color:#617387;font-size:11px;font-weight:800;line-height:1.35}
+.placement-buttons{display:flex;flex:0 0 auto;gap:8px}
+.placement-buttons button{width:48px;height:46px;border:0;border-radius:13px;color:#fff;font:inherit;font-size:25px;font-weight:900;cursor:pointer;box-shadow:0 3px 8px #20304422;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#cancelPlacement{background:#e45a55}
+#confirmPlacement{background:#34a85c}
+#confirmPlacement:disabled{background:#aeb9c3;opacity:.7;cursor:not-allowed}
+.placement-buttons button:active:not(:disabled){transform:scale(.95)}
+#toolStatus.placement-active{display:none!important}
+@media(max-width:520px){
+#placementControls{bottom:calc(10px + env(safe-area-inset-bottom));gap:8px;padding:9px 10px;border-radius:15px}
+#placementTitle{font-size:13px}
+#placementStatus{font-size:10px}
+.placement-buttons{gap:6px}
+.placement-buttons button{width:44px;height:44px;border-radius:12px;font-size:23px}
+}
