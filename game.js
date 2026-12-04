@@ -898,12 +898,19 @@ lastMapTap={x:clientX,y:clientY,time:Date.now()};
 mouse.x=(clientX-rect.left)/rect.width*2-1;
 mouse.y=-((clientY-rect.top)/rect.height*2-1);
 raycaster.setFromCamera(mouse,camera);
-// 地面平面の座標換算ではなく、実際のマスを直接ヒットさせて配置先を決める。
-// 建物メッシュは対象外にしているため、建物の上をタップしても下のマスを選べる。
-const hits=raycaster.intersectObjects(tiles,false);
-if(!hits.length){toast('マップのマスをタップしてね');return;}
-const index=hits[0].object.userData.index;
-if(!Number.isInteger(index))return;
+// タップ位置から水平なマップ面との交点を求め、最寄りのマス番号へ変換する。
+// 建物モデルやタイルのRaycastヒット順に依存しないため、建物の上でも配置先を判定できる。
+const mapPlane=new THREE.Plane(new THREE.Vector3(0,1,0),-0.06);
+const worldPoint=new THREE.Vector3();
+if(!raycaster.ray.intersectPlane(mapPlane,worldPoint)){toast('マップのマスをタップしてね');return;}
+const offset=(SIZE-1)*CELL_SPACING/2;
+const col=Math.round((worldPoint.x+offset)/CELL_SPACING);
+const row=Math.round((worldPoint.z+offset)/CELL_SPACING);
+if(row<0||row>=SIZE||col<0||col>=SIZE){toast('マップ内のマスをタップしてね');return;}
+const centerX=col*CELL_SPACING-offset;
+const centerZ=row*CELL_SPACING-offset;
+if(Math.abs(worldPoint.x-centerX)>CELL_SPACING/2||Math.abs(worldPoint.z-centerZ)>CELL_SPACING/2){toast('マップのマスをタップしてね');return;}
+const index=row*SIZE+col;
 if(!state.selected){
 const anchor=resolveAnchor(index);
 if(anchor>=0&&state.grid[anchor]&&state.grid[anchor].id==='factory'){
@@ -913,8 +920,9 @@ return;
 }
 place(index);
 }
-el.addEventListener('pointerdown',e=>{
+canvas.addEventListener('pointerdown',e=>{
 if(e.button!==undefined&&e.button!==0)return;
+if(e.isPrimary===false)return;
 mapPointerDown={x:e.clientX,y:e.clientY,id:e.pointerId};
 },true);
 document.addEventListener('pointerup',e=>{
