@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=toast-visible-20261203">
+<link rel="stylesheet" href="style.css?v=placement-preview-20261204">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -133,8 +133,15 @@
     </div>
   </div>
 </div>
+<div id="placementControls" aria-live="polite" aria-hidden="true">
+  <div class="placement-info"><strong id="placementTitle">建物を配置</strong><span id="placementStatus">ドラッグして建てる場所を決めてね</span></div>
+  <div class="placement-buttons">
+    <button id="cancelPlacement" type="button" aria-label="建築選択をキャンセル">✕</button>
+    <button id="confirmPlacement" type="button" aria-label="この場所に建築する" disabled>✓</button>
+  </div>
+</div>
 <div id="toolStatus" aria-live="polite"><span id="toolStatusText"></span><button id="cancelTool" class="tool-status-cancel" type="button">キャンセル</button></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="game.js?v=road-required-20261203"></script>
+<script src="game.js?v=placement-preview-20261204"></script>
 </body>
 </html>
