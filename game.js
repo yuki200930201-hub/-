@@ -711,55 +711,20 @@ function calculatePoliceSupply(){return calculateDemandSupply('policeCapacity','
 function calculateHealthSupply(){return calculateDemandSupply('healthCapacity','health')}
 function calculateFireSupply(){return calculateDemandSupply('fireCapacity','fire')}
 function refreshGarbageIndicators(){
-if(!scene)return;
-if(garbageIndicatorsGroup){scene.remove(garbageIndicatorsGroup);garbageIndicatorsGroup=null;}
-const supply=calculateGarbageSupply();
-garbageIndicatorsGroup=new THREE.Group();
-const binMat=new THREE.MeshBasicMaterial({color:0x28a45b});
-const lidMat=new THREE.MeshBasicMaterial({color:0x176b3b});
-const bodyGeo=new THREE.CylinderGeometry(.065,.075,.13,8);
-const lidGeo=new THREE.BoxGeometry(.19,.035,.12);
-supply.servedAnchors.forEach(anchor=>{
-const tile=tiles[anchor];if(!tile)return;
-const marker=new THREE.Group();
-const body=new THREE.Mesh(bodyGeo,binMat);body.position.y=.06;marker.add(body);
-const lid=new THREE.Mesh(lidGeo,lidMat);lid.position.y=.145;marker.add(lid);
-const spec=BUILDINGS.find(b=>b.id===state.grid[anchor].id);
-const offset=spec?(spec.cols-1)*CELL_SPACING/2:0;
-marker.position.set(tile.position.x+offset+.18,1.86,tile.position.z+offset+.18);
-marker.renderOrder=5;garbageIndicatorsGroup.add(marker);
-});
-scene.add(garbageIndicatorsGroup);
+if(garbageIndicatorsGroup&&scene)scene.remove(garbageIndicatorsGroup);
+garbageIndicatorsGroup=null;
 }
 function refreshSewageIndicators(){
-if(!scene)return;
-if(sewageIndicatorsGroup){scene.remove(sewageIndicatorsGroup);sewageIndicatorsGroup=null;}
-const supply=calculateSewageSupply();sewageIndicatorsGroup=new THREE.Group();
-const pipeMat=new THREE.MeshBasicMaterial({color:0x9a6b45});const ringGeo=new THREE.TorusGeometry(.085,.025,7,12);
-supply.servedAnchors.forEach(anchor=>{const tile=tiles[anchor];if(!tile)return;const marker=new THREE.Group();const ring=new THREE.Mesh(ringGeo,pipeMat);ring.rotation.x=Math.PI/2;marker.add(ring);const dot=new THREE.Mesh(new THREE.SphereGeometry(.045,8,6),pipeMat);dot.position.y=.025;marker.add(dot);const spec=BUILDINGS.find(b=>b.id===state.grid[anchor].id);const offset=spec?(spec.cols-1)*CELL_SPACING/2:0;marker.position.set(tile.position.x+offset+.18,1.9,tile.position.z+offset+.18);marker.renderOrder=5;sewageIndicatorsGroup.add(marker);});
-scene.add(sewageIndicatorsGroup);
+if(sewageIndicatorsGroup&&scene)scene.remove(sewageIndicatorsGroup);
+sewageIndicatorsGroup=null;
 }
 function refreshPowerIndicators(){
-if(!scene)return;if(powerIndicatorsGroup){scene.remove(powerIndicatorsGroup);powerIndicatorsGroup=null;}const supply=calculatePowerSupply();powerIndicatorsGroup=new THREE.Group();const mat=new THREE.MeshBasicMaterial({color:0xffd447});const sphere=new THREE.SphereGeometry(.075,10,8),cone=new THREE.ConeGeometry(.07,.14,8);supply.servedAnchors.forEach(anchor=>{const tile=tiles[anchor];if(!tile)return;const marker=new THREE.Group();const top=new THREE.Mesh(cone,mat);top.position.y=.1;marker.add(top);const dot=new THREE.Mesh(sphere,mat);dot.position.y=.02;marker.add(dot);marker.position.set(tile.position.x+.18,1.85,tile.position.z+.18);powerIndicatorsGroup.add(marker);});scene.add(powerIndicatorsGroup);
+if(powerIndicatorsGroup&&scene)scene.remove(powerIndicatorsGroup);
+powerIndicatorsGroup=null;
 }
 function refreshWaterIndicators(){
-if(!scene)return;
-if(waterIndicatorsGroup){scene.remove(waterIndicatorsGroup);waterIndicatorsGroup=null;}
-const supply=calculateWaterSupply();
-waterIndicatorsGroup=new THREE.Group();
-const waterMat=new THREE.MeshBasicMaterial({color:0x168fce});
-const dropBall=new THREE.SphereGeometry(.075,10,8),dropTip=new THREE.ConeGeometry(.07,.14,10);
-supply.servedAnchors.forEach(anchor=>{
-const tile=tiles[anchor];if(!tile)return;
-const marker=new THREE.Group();
-const ball=new THREE.Mesh(dropBall,waterMat);ball.position.y=.02;marker.add(ball);
-const tip=new THREE.Mesh(dropTip,waterMat);tip.position.y=.105;marker.add(tip);
-const row=Math.floor(anchor/SIZE),col=anchor%SIZE;
-const offset=(2-1)*CELL_SPACING/2;
-marker.position.set(tile.position.x+offset+.18,1.9,tile.position.z+offset+.18);
-marker.renderOrder=5;waterIndicatorsGroup.add(marker);
-});
-scene.add(waterIndicatorsGroup);
+if(waterIndicatorsGroup&&scene)scene.remove(waterIndicatorsGroup);
+waterIndicatorsGroup=null;
 }
 function refreshPoliceCoverage(){
 if(!scene||!tiles.length)return;
