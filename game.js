@@ -51,6 +51,7 @@ const QUIZ=[
 let state={wood:4,coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,selected:null,moveSource:null,current:null,answered:false,activeFactory:null};
 let scene,camera,renderer,controls,raycaster,mouse,tiles=[],meshes=Array(TOTAL).fill(null),down=null;
 let pendingAction=null;
+let placementPreview=null,placementGhost=null,placementFootprint=null,placementOutline=null,placementIndex=null,placementBuildingId=null,placementSeed=null;
 let policeCoverageVisible=true,policeCoverageGroup=null,policeCoverageRanks=Array(TOTAL).fill(0);
 let healthCoverageVisible=true,healthCoverageGroup=null,healthCoverageRanks=Array(TOTAL).fill(0);
 let fireCoverageVisible=true,fireCoverageGroup=null,fireCoverageRanks=Array(TOTAL).fill(0);
@@ -112,6 +113,7 @@ text.textContent=state.selected?'選択中：'+(labels[state.selected]||state.se
 el.classList.toggle('show',!!state.selected);
 }
 function cancelSelectedTool(){
+clearPlacementPreview();
 state.selected=null;
 state.moveSource=null;
 updateMoveHighlight();
@@ -129,6 +131,127 @@ if(!button)return;
 e.preventDefault();
 e.stopPropagation();
 cancelSelectedTool();
+}
+function isBuildingPlacementActive(){
+return !!state.selected&&BUILDINGS.some(b=>b.id===state.selected);
+}
+function checkBuildingPlacement(index,b){
+if(!Number.isInteger(index))return {valid:false,reason:'マップ上をドラッグして位置を決めてね'};
+const row=Math.floor(index/SIZE),col=index%SIZE;
+if(row+b.rows>SIZE||col+b.cols>SIZE)return {valid:false,reason:'マップの端からはみ出しているよ'};
+const footprint=[];
+for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)footprint.push((row+dr)*SIZE+col+dc);
+if(footprint.some(cell=>state.grid[cell]))return {valid:false,reason:'他の建物や道路と重なっているよ'};
+if(!hasAdjacentRoad(index,b))return {valid:false,reason:'建物の外周に道路をつなげてね'};
+if(isAtBuildingLimit(b))return {valid:false,reason:b.name+'は最大'+getBuildingLimit(b)+'棟までだよ'};
+if(state.wood<b.wood||state.coin<b.coin)return {valid:false,reason:'建築に必要な木材・コインが足りないよ'};
+return {valid:true,reason:'ここに建築できるよ！ ✓を押して建てよう'};
+}
+function clearPlacementPreview(){
+if(placementPreview&&scene){
+scene.remove(placementPreview);
+placementPreview.traverse(obj=>{
+if(obj.geometry)obj.geometry.dispose();
+if(obj.material){
+const materials=Array.isArray(obj.material)?obj.material:[obj.material];
+materials.forEach(material=>material.dispose());
+}
+});
+}
+placementPreview=null;placementGhost=null;placementFootprint=null;placementOutline=null;placementIndex=null;placementBuildingId=null;placementSeed=null;
+if(controls)controls.enabled=true;
+const panel=document.getElementById('placementControls');
+if(panel){panel.classList.remove('open');panel.setAttribute('aria-hidden','true');}
+const status=document.getElementById('toolStatus');
+if(status)status.classList.remove('placement-active');
+const confirm=document.getElementById('confirmPlacement');
+if(confirm)confirm.disabled=true;
+}
+function updatePlacementPreview(index){
+if(!placementPreview||!placementBuildingId)return;
+const b=BUILDINGS.find(item=>item.id===placementBuildingId);
+if(!b)return;
+if(!Number.isInteger(index)||index<0||index>=TOTAL)return;
+placementIndex=index;
+const row=Math.floor(index/SIZE),col=index%SIZE;
+const offset=(SIZE-1)*CELL_SPACING/2;
+const worldX=col*CELL_SPACING-offset+(b.cols-1)*CELL_SPACING/2;
+const worldZ=row*CELL_SPACING-offset+(b.rows-1)*CELL_SPACING/2;
+placementPreview.position.set(worldX,.08,worldZ);
+placementPreview.visible=true;
+const result=checkBuildingPlacement(index,b);
+const tint=new THREE.Color(result.valid?0x39c96a:0xff453a);
+if(placementFootprint){
+placementFootprint.material.color.copy(tint);
+placementFootprint.material.opacity=result.valid?.24:.3;
+}
+if(placementOutline)placementOutline.material.color.copy(tint);
+if(placementGhost){
+placementGhost.traverse(obj=>{
+if(!obj.material)return;
+const materials=Array.isArray(obj.material)?obj.material:[obj.material];
+materials.forEach(material=>{
+if(!material.color)return;
+if(!material.userData.placementBaseColor)material.userData.placementBaseColor=material.color.clone();
+material.color.copy(material.userData.placementBaseColor).lerp(tint,.2);
+if(material.emissive){material.emissive.copy(tint);material.emissiveIntensity=.28;}
+});
+});
+}
+const statusText=document.getElementById('placementStatus');
+const confirm=document.getElementById('confirmPlacement');
+if(statusText)statusText.textContent=result.reason;
+if(confirm)confirm.disabled=!result.valid;
+}
+function startBuildingPlacement(b){
+clearPlacementPreview();
+if(!b||!scene)return;
+placementBuildingId=b.id;
+placementSeed=Math.floor(Math.random()*2147483646)+1;
+placementPreview=new THREE.Group();
+placementGhost=makeBuilding(b.id,placementSeed);
+placementGhost.scale.set(1.3,1.3,1.3);
+placementGhost.traverse(obj=>{
+if(!obj.material)return;
+const materials=Array.isArray(obj.material)?obj.material:[obj.material];
+materials.forEach(material=>{
+material.transparent=true;material.opacity=.64;material.depthWrite=false;
+});
+});
+const width=b.cols*CELL_SPACING,depth=b.rows*CELL_SPACING;
+placementFootprint=new THREE.Mesh(
+new THREE.BoxGeometry(width,.025,depth),
+new THREE.MeshBasicMaterial({color:0xff453a,transparent:true,opacity:.3,depthWrite:false})
+);
+placementFootprint.position.y=-.015;
+placementOutline=new THREE.LineSegments(
+new THREE.EdgesGeometry(new THREE.BoxGeometry(width,.045,depth)),
+new THREE.LineBasicMaterial({color:0xff453a,transparent:true,opacity:.95})
+);
+placementOutline.position.y=.015;
+placementPreview.add(placementFootprint,placementOutline,placementGhost);
+scene.add(placementPreview);
+if(controls)controls.enabled=false;
+const panel=document.getElementById('placementControls');
+panel.classList.add('open');panel.setAttribute('aria-hidden','false');
+document.getElementById('placementTitle').textContent=b.emoji+' '+b.name+'を配置';
+document.getElementById('placementStatus').textContent='ドラッグして建てる場所を決めてね';
+document.getElementById('confirmPlacement').disabled=true;
+document.getElementById('toolStatus').classList.add('placement-active');
+const center=Math.floor(SIZE/2)*SIZE+Math.floor(SIZE/2);
+updatePlacementPreview(center);
+}
+function confirmBuildingPlacement(){
+if(!isBuildingPlacementActive()||!placementBuildingId)return;
+const b=BUILDINGS.find(item=>item.id===placementBuildingId);
+if(!b||!Number.isInteger(placementIndex)){toast('まず建物をドラッグして場所を決めてね');return;}
+const check=checkBuildingPlacement(placementIndex,b);
+if(!check.valid){updatePlacementPreview(placementIndex);toast(check.reason);return;}
+if(!buildBuildingAt(placementIndex,b,placementSeed))return;
+placementIndex=null;
+if(placementPreview)placementPreview.visible=false;
+document.getElementById('placementStatus').textContent='建築できたよ！次の場所へドラッグしてね';
+document.getElementById('confirmPlacement').disabled=true;
 }
 function update(){
 document.getElementById('wood').textContent=state.wood;document.getElementById('coin').textContent=state.coin;document.getElementById('population').textContent=state.population;document.getElementById('solved').textContent=state.solved;document.getElementById('level').textContent=state.level;
@@ -242,7 +365,8 @@ btn.innerHTML='<span class="emoji">'+b.emoji+'</span><strong>'+b.name+'</strong>
 btn.addEventListener('click',()=>{
 state.selected=state.selected===b.id?null:b.id;
 state.moveSource=null;updateMoveHighlight();
-document.getElementById('guide').textContent=state.selected?(b.id==='road'?'道路ツール：小さな1マスずつ道路を敷こう！':'建物ツール：'+b.cols+'×'+b.rows+'マスの空き地を選んでね。建物の外周4方向のどこかに道路を接するようにしてね。'):'ツールを選んでマップをタップしよう。';
+if(state.selected&&b.id!=='road')startBuildingPlacement(b);else clearPlacementPreview();
+document.getElementById('guide').textContent=state.selected?(b.id==='road'?'道路ツール：小さな1マスずつ道路を敷こう！':'建物プレビューをドラッグで動かして、✓で建築してね。✕で選択を解除できるよ。'):'ツールを選んでマップをタップしよう。';
 renderMenu.activeCategory=null;
 renderMenu();updateToolStatus();setMenuOpen(false);
 });
@@ -269,14 +393,14 @@ const grid=document.createElement('div');grid.className='buildings category-buil
 const erase=document.createElement('button');erase.type='button';erase.className='build erase-tool'+(state.selected==='bulldozer'?' selected':'');
 erase.innerHTML='<span class="emoji">🚜</span><strong>撤去</strong><small>費用なし</small><small>道路・建物を撤去</small>';
 erase.addEventListener('click',()=>{
-state.selected=state.selected==='bulldozer'?null:'bulldozer';state.moveSource=null;updateMoveHighlight();
+clearPlacementPreview();state.selected=state.selected==='bulldozer'?null:'bulldozer';state.moveSource=null;updateMoveHighlight();
 document.getElementById('guide').textContent=state.selected?'撤去ツール：マスをタップして道路や建物を取り除こう。':'ツールを選んでマップをタップしよう。';
 renderMenu.activeCategory=null;renderMenu();updateToolStatus();setMenuOpen(false);
 });
 const move=document.createElement('button');move.type='button';move.className='build move-tool'+(state.selected==='move'?' selected':'');
 move.innerHTML='<span class="emoji">↔️</span><strong>移動</strong><small>建物を移動</small><small>費用なし</small>';
 move.addEventListener('click',()=>{
-state.selected=state.selected==='move'?null:'move';state.moveSource=null;updateMoveHighlight();
+clearPlacementPreview();state.selected=state.selected==='move'?null:'move';state.moveSource=null;updateMoveHighlight();
 document.getElementById('guide').textContent=state.selected?'移動ツール：移動したい建物をタップしてから、移動先を選んでね。':'ツールを選んでマップをタップしよう。';
 renderMenu.activeCategory=null;renderMenu();updateToolStatus();setMenuOpen(false);
 });
@@ -912,27 +1036,28 @@ canvas.style.touchAction='none';
 // pointerupはdocumentのcapture段階で受け取る（OrbitControlsのpointer処理より先）。
 let mapPointerDown=null;
 let lastMapTap=null;
-function handleMapTap(clientX,clientY){
+function getMapIndexAt(clientX,clientY){
 const rect=canvas.getBoundingClientRect();
-if(!rect.width||!rect.height)return;
-if(clientX<rect.left||clientX>rect.right||clientY<rect.top||clientY>rect.bottom)return;
-lastMapTap={x:clientX,y:clientY,time:Date.now()};
+if(!rect.width||!rect.height||clientX<rect.left||clientX>rect.right||clientY<rect.top||clientY>rect.bottom)return -1;
 mouse.x=(clientX-rect.left)/rect.width*2-1;
 mouse.y=-((clientY-rect.top)/rect.height*2-1);
 raycaster.setFromCamera(mouse,camera);
-// タップ位置から水平なマップ面との交点を求め、最寄りのマス番号へ変換する。
-// 建物モデルやタイルのRaycastヒット順に依存しないため、建物の上でも配置先を判定できる。
 const mapPlane=new THREE.Plane(new THREE.Vector3(0,1,0),-0.06);
 const worldPoint=new THREE.Vector3();
-if(!raycaster.ray.intersectPlane(mapPlane,worldPoint)){toast('マップのマスをタップしてね');return;}
+if(!raycaster.ray.intersectPlane(mapPlane,worldPoint))return -1;
 const offset=(SIZE-1)*CELL_SPACING/2;
 const col=Math.round((worldPoint.x+offset)/CELL_SPACING);
 const row=Math.round((worldPoint.z+offset)/CELL_SPACING);
-if(row<0||row>=SIZE||col<0||col>=SIZE){toast('マップ内のマスをタップしてね');return;}
+if(row<0||row>=SIZE||col<0||col>=SIZE)return -1;
 const centerX=col*CELL_SPACING-offset;
 const centerZ=row*CELL_SPACING-offset;
-if(Math.abs(worldPoint.x-centerX)>CELL_SPACING/2||Math.abs(worldPoint.z-centerZ)>CELL_SPACING/2){toast('マップのマスをタップしてね');return;}
-const index=row*SIZE+col;
+if(Math.abs(worldPoint.x-centerX)>CELL_SPACING/2||Math.abs(worldPoint.z-centerZ)>CELL_SPACING/2)return -1;
+return row*SIZE+col;
+}
+function handleMapTap(clientX,clientY){
+const index=getMapIndexAt(clientX,clientY);
+if(index<0){toast('マップのマスをタップしてね');return;}
+lastMapTap={x:clientX,y:clientY,time:Date.now()};
 if(!state.selected){
 const anchor=resolveAnchor(index);
 if(anchor>=0&&state.grid[anchor]&&state.grid[anchor].id==='factory'){
@@ -946,11 +1071,25 @@ canvas.addEventListener('pointerdown',e=>{
 if(e.button!==undefined&&e.button!==0)return;
 if(e.isPrimary===false)return;
 mapPointerDown={x:e.clientX,y:e.clientY,id:e.pointerId};
+if(isBuildingPlacementActive()){
+const index=getMapIndexAt(e.clientX,e.clientY);
+if(index>=0)updatePlacementPreview(index);
+}
+},true);
+document.addEventListener('pointermove',e=>{
+if(!mapPointerDown||mapPointerDown.id!==e.pointerId||!isBuildingPlacementActive())return;
+const index=getMapIndexAt(e.clientX,e.clientY);
+if(index>=0&&index!==placementIndex)updatePlacementPreview(index);
 },true);
 document.addEventListener('pointerup',e=>{
 if(!mapPointerDown||mapPointerDown.id!==e.pointerId)return;
 const start=mapPointerDown;
 mapPointerDown=null;
+if(isBuildingPlacementActive()){
+const index=getMapIndexAt(e.clientX,e.clientY);
+if(index>=0)updatePlacementPreview(index);
+return;
+}
 if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>30)return;
 handleMapTap(e.clientX,e.clientY);
 },true);
@@ -1049,23 +1188,12 @@ showActionConfirm(b.name+'を撤去しますか？','この建物を撤去して
 }
 return;
 }
-if(state.grid[i]){toast('そこにはもう何かあるよ！');return;}
 if(state.selected==='road'){
 buildRoadAt(i);
 return;
 }
 const b=BUILDINGS.find(x=>x.id===state.selected);if(!b)return;
-if(isAtBuildingLimit(b)){toast(b.name+'は最大'+getBuildingLimit(b)+'棟までだよ！');return;}
-const row=Math.floor(i/SIZE),col=i%SIZE;
-if(row+b.rows>SIZE||col+b.cols>SIZE){toast('建物の'+b.cols+'×'+b.rows+'マスがマップ内に収まる場所を選んでね');return;}
-const footprint=[];
-for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)footprint.push((row+dr)*SIZE+col+dc);
-if(footprint.some(index=>state.grid[index])){toast('建物は'+b.cols+'×'+b.rows+'マス必要だよ。空いている場所を選んでね！');return;}
-if(!hasAdjacentRoad(i,b)){toast('建物の'+b.cols+'×'+b.rows+'マスの外周に道路をつなげてね！');return;}
-
-if(state.wood<b.wood||state.coin<b.coin){toast('資源が足りないよ！クイズに挑戦しよう');return;}
-const cost=(b.wood===0&&b.coin===0)?'費用：無料':'費用：木材 '+b.wood+' ／ コイン '+b.coin;
-showActionConfirm(b.name+'を建設しますか？','この場所に'+b.name+'を建ててもいい？',cost+'　｜　敷地 '+b.cols+'×'+b.rows,'建設する',()=>buildBuildingAt(i,b));
+updatePlacementPreview(i);
 }
 function buildRoadAt(i){
 if(state.grid[i]){toast('そこにはもう何かあるよ！');return;}
@@ -1073,26 +1201,22 @@ state.grid[i]={id:'road'};
 toast('🛣️ 道路を敷いたよ！');
 sync();update();save(false);
 }
-function buildBuildingAt(i,b){
-if(state.grid[i]){toast('そこにはもう何かあるよ！');return;}
-if(state.selected!==b.id){toast('建築ツールを選び直してね');return;}
-if(isAtBuildingLimit(b)){toast(b.name+'は最大'+getBuildingLimit(b)+'棟までだよ！');return;}
+function buildBuildingAt(i,b,seedOverride){
+if(state.selected!==b.id){toast('建築ツールを選び直してね');return false;}
+const check=checkBuildingPlacement(i,b);
+if(!check.valid){toast(check.reason);return false;}
 const row=Math.floor(i/SIZE),col=i%SIZE;
-if(row+b.rows>SIZE||col+b.cols>SIZE){toast('建物の'+b.cols+'×'+b.rows+'マスがマップ内に収まらないよ');return;}
 const footprint=[];
 for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)footprint.push((row+dr)*SIZE+col+dc);
-if(footprint.some(index=>state.grid[index])){toast('その場所はもう使われているよ');return;}
-if(!hasAdjacentRoad(i,b)){toast('建物の外周に道路が必要だよ！道路に接する場所を選んでね');return;}
-
-if(state.wood<b.wood||state.coin<b.coin){toast('資源が足りなくなったよ');return;}
 state.wood-=b.wood;state.coin-=b.coin;state.population+=b.pop;
-const seed=Math.floor(Math.random()*2147483646)+1;
+const seed=Number.isInteger(seedOverride)?seedOverride:Math.floor(Math.random()*2147483646)+1;
 state.grid[i]={id:b.id,seed};
 footprint.slice(1).forEach(index=>{state.grid[index]={id:'occupied',anchor:i};});
 const lv=Math.floor(state.population/15)+1;
 if(lv>state.level){state.level=lv;toast('🎉 街がレベル '+lv+' にアップ！');}
 else toast(b.name+'を'+b.cols+'×'+b.rows+'マスで建てたよ！');
 sync();update();save(false);
+return true;
 }
 function demolishAt(anchor){
 if(!Number.isInteger(anchor)||!state.grid[anchor]||state.grid[anchor].id==='occupied'){toast('撤去する建物が見つからないよ');return;}
@@ -1127,11 +1251,13 @@ document.getElementById('fireCoverageToggle').addEventListener('click',()=>{fire
 document.addEventListener('pointerup',handleCancelToolInput,true);
 document.addEventListener('click',e=>{if(e.detail===0)handleCancelToolInput(e)},true);
 document.getElementById('cancelAction').addEventListener('click',closeActionConfirm);
+document.getElementById('cancelPlacement').addEventListener('click',cancelSelectedTool);
+document.getElementById('confirmPlacement').addEventListener('click',confirmBuildingPlacement);
 document.getElementById('confirmAction').addEventListener('click',runConfirmedAction);
 document.getElementById('actionConfirm').addEventListener('click',e=>{if(e.target.id==='actionConfirm')closeActionConfirm()});
 document.getElementById('closeFactoryQuiz').addEventListener('click',()=>setFactoryQuizOpen(false));
 document.getElementById('factoryQuizPanel').addEventListener('click',e=>{if(e.target.id==='factoryQuizPanel')setFactoryQuizOpen(false)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeActionConfirm();setMenuOpen(false);setFactoryQuizOpen(false)}});
-document.getElementById('reset').addEventListener('click',()=>{if(!confirm('街とセーブデータを最初からにする？'))return;localStorage.removeItem(KEY);state.wood=4;state.coin=3;state.population=0;state.solved=0;state.level=1;state.grid=Array(TOTAL).fill(null);state.selected=null;state.activeFactory=null;setFactoryQuizOpen(false);meshes.forEach(m=>{if(m)scene.remove(m)});meshes=Array(TOTAL).fill(null);sync();update();save(false);toast('新しい街をスタート！')});
+document.getElementById('reset').addEventListener('click',()=>{if(!confirm('街とセーブデータを最初からにする？'))return;clearPlacementPreview();localStorage.removeItem(KEY);state.wood=4;state.coin=3;state.population=0;state.solved=0;state.level=1;state.grid=Array(TOTAL).fill(null);state.selected=null;state.activeFactory=null;setFactoryQuizOpen(false);meshes.forEach(m=>{if(m)scene.remove(m)});meshes=Array(TOTAL).fill(null);sync();update();save(false);toast('新しい街をスタート！')});
 load();update();init3D();save(false);
 })();
