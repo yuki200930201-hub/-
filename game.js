@@ -889,10 +889,12 @@ canvas.style.touchAction='none';
 // iPadのSafariでも取りこぼさないよう、マップ領域でpointerdownを捕捉し、
 // pointerupはdocumentのcapture段階で受け取る（OrbitControlsのpointer処理より先）。
 let mapPointerDown=null;
+let lastMapTap=null;
 function handleMapTap(clientX,clientY){
 const rect=canvas.getBoundingClientRect();
 if(!rect.width||!rect.height)return;
 if(clientX<rect.left||clientX>rect.right||clientY<rect.top||clientY>rect.bottom)return;
+lastMapTap={x:clientX,y:clientY,time:Date.now()};
 mouse.x=(clientX-rect.left)/rect.width*2-1;
 mouse.y=-((clientY-rect.top)/rect.height*2-1);
 raycaster.setFromCamera(mouse,camera);
@@ -919,7 +921,13 @@ document.addEventListener('pointerup',e=>{
 if(!mapPointerDown||mapPointerDown.id!==e.pointerId)return;
 const start=mapPointerDown;
 mapPointerDown=null;
-if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>18)return;
+if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>30)return;
+handleMapTap(e.clientX,e.clientY);
+},true);
+// iPad Safariでpointerupが取りこぼされた場合に備え、clickでも配置を拾う。
+// pointerup側で処理済みの同一タップは二重実行しない。
+canvas.addEventListener('click',e=>{
+if(lastMapTap&&Date.now()-lastMapTap.time<800&&Math.hypot(e.clientX-lastMapTap.x,e.clientY-lastMapTap.y)<30)return;
 handleMapTap(e.clientX,e.clientY);
 },true);
 document.addEventListener('pointercancel',e=>{
