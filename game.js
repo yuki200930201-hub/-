@@ -115,6 +115,7 @@ function cancelSelectedTool(){
 state.selected=null;
 state.moveSource=null;
 updateMoveHighlight();
+renderMenu.statusCategory=null;
 renderMenu.activeCategory=null;
 const guide=document.getElementById('guide');
 if(guide)guide.textContent='道路・建物・撤去を選んで、マップをタップしよう。';
@@ -240,7 +241,10 @@ btn.disabled=(!affordable&&state.selected!==b.id)||(atLimit&&state.selected!==b.
 const detail=b.serviceDemand?'<small>需要 '+b.serviceDemand+'</small>':(b.policeCapacity?'<small>警察供給 '+b.policeCapacity+'</small>':(b.healthCapacity?'<small>医療供給 '+b.healthCapacity+'</small>':(b.waterCapacity?'<small>水道供給 '+b.waterCapacity+'</small>':(b.garbageCapacity?'<small>ゴミ処理 '+b.garbageCapacity+'</small>':(b.sewageCapacity?'<small>下水処理 '+b.sewageCapacity+'</small>':(b.fireCapacity?'<small>消防能力 '+b.fireCapacity+'</small>':(b.powerCapacity?'<small>電力供給 '+b.powerCapacity+'</small>':'<small>'+((Number.isFinite(b.maxCount)||b.id==='factory')?'設置 '+placedCount+'/'+getBuildingLimit(b):'人口 +'+b.pop)+'</small>')))))));
 btn.innerHTML='<span class="emoji">'+b.emoji+'</span><strong>'+b.name+'</strong>'+((b.wood===0&&b.coin===0)?'<small>無料</small>':'<small>🪵'+b.wood+'　🪙'+b.coin+'</small>')+(b.coverage?'<small>'+(b.coverageType==='health'?'🩺':(b.coverageType==='fire'?'🚒':'🛡️'))+' 半径 '+b.coverage+'</small>':'')+(b.id==='road'?'<small>道路 1×1</small>':detail+'<small>敷地 '+b.cols+'×'+b.rows+'</small>');
 btn.addEventListener('click',()=>{
-state.selected=state.selected===b.id?null:b.id;state.moveSource=null;updateMoveHighlight();
+const chosenCategory=renderMenu.activeCategory;
+state.selected=state.selected===b.id?null:b.id;
+renderMenu.statusCategory=state.selected&&['警察','医療','消防','水道','ゴミ処理','下水','発電'].includes(chosenCategory)?chosenCategory:null;
+state.moveSource=null;updateMoveHighlight();
 document.getElementById('guide').textContent=state.selected?(b.id==='road'?'道路ツール：小さな1マスずつ道路を敷こう！':'建物ツール：'+b.cols+'×'+b.rows+'マスの空き地を選んでね。建物の外周4方向のどこかに道路を接するようにしてね。'):'ツールを選んでマップをタップしよう。';
 renderMenu.activeCategory=null;
 renderMenu();updateToolStatus();setMenuOpen(false);
@@ -821,7 +825,7 @@ setBuildingMoveTint(meshes[source],true);
 
 function refreshResidentialServiceStatus(){
 const menu=document.getElementById('gameMenu');
-const category=menu&&menu.classList.contains('open')?renderMenu.activeCategory:null;
+const category=menu&&menu.classList.contains('open')&&renderMenu.activeCategory?renderMenu.activeCategory:(state.selected?renderMenu.statusCategory:null);
 let supply=null;
 if(category==='警察')supply=calculatePoliceSupply();
 else if(category==='医療')supply=calculateHealthSupply();
