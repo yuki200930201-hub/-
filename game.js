@@ -86,6 +86,7 @@ renderMenu();
 menu.classList.toggle('open',open);menu.setAttribute('aria-hidden',String(!open));
 toggle.setAttribute('aria-expanded',String(open));
 refreshPoliceCoverage();refreshHealthCoverage();refreshFireCoverage();
+refreshResidentialServiceStatus();
 }
 function setFactoryQuizOpen(open){
 const panel=document.getElementById('factoryQuizPanel');
@@ -290,6 +291,7 @@ const systemInfoByCategory={'警察':'policeSystemInfo','医療':'healthSystemIn
 const visibleSystemInfo=systemInfoByCategory[renderMenu.activeCategory]||'';
 document.querySelectorAll('.system-info-item').forEach(panel=>{panel.hidden=panel.id!==visibleSystemInfo;});
 refreshPoliceCoverage();refreshHealthCoverage();refreshFireCoverage();
+refreshResidentialServiceStatus();
 }
 function seededRandom(seed){
 let x=(Number(seed)||1)>>>0;
@@ -817,6 +819,42 @@ const tile=tiles[(row+dr)*SIZE+col+dc];if(tile){tile.material.color.setHex(highl
 setBuildingMoveTint(meshes[source],true);
 }
 
+function refreshResidentialServiceStatus(){
+const menu=document.getElementById('gameMenu');
+const category=menu&&menu.classList.contains('open')?renderMenu.activeCategory:null;
+let supply=null;
+if(category==='警察')supply=calculatePoliceSupply();
+else if(category==='医療')supply=calculateHealthSupply();
+else if(category==='消防')supply=calculateFireSupply();
+else if(category==='水道')supply=calculateWaterSupply();
+else if(category==='ゴミ処理')supply=calculateGarbageSupply();
+else if(category==='下水')supply=calculateSewageSupply();
+else if(category==='発電')supply=calculatePowerSupply();
+const served=supply?supply.servedAnchors:null;
+const suppliedColor=new THREE.Color(0x9acd32);
+const unsuppliedColor=new THREE.Color(0xff3333);
+meshes.forEach((mesh,anchor)=>{
+if(!mesh)return;
+const item=state.grid[anchor];
+if(!item||(item.id!=='house'&&item.id!=='tower'))return;
+mesh.traverse(obj=>{
+if(!obj.material)return;
+const materials=Array.isArray(obj.material)?obj.material:[obj.material];
+materials.forEach(material=>{
+if(!material.color)return;
+if(!material.userData.serviceStatusOriginalColor){
+material.userData.serviceStatusOriginalColor=material.color.clone();
+}
+const original=material.userData.serviceStatusOriginalColor;
+if(!served){
+material.color.copy(original);
+return;
+}
+material.color.copy(original).lerp(served.has(anchor)?suppliedColor:unsuppliedColor,.72);
+});
+});
+});
+}
 function sync(){
 for(let i=0;i<TOTAL;i++){
 const item=state.grid[i];
@@ -843,6 +881,7 @@ refreshPowerIndicators();
 refreshGarbageIndicators();
 refreshSewageIndicators();
 updateMoveHighlight();
+refreshResidentialServiceStatus();
 }
 function init3D(){
 const el=document.getElementById('world'),w=el.clientWidth,h=el.clientHeight;scene=new THREE.Scene();scene.fog=new THREE.Fog(0xcceeff,58,118);camera=new THREE.PerspectiveCamera(44,w/h,.1,220);camera.position.set(12,14,15);
