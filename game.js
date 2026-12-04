@@ -79,6 +79,10 @@ if(action)action();
 }
 function setMenuOpen(open){
 const menu=document.getElementById('gameMenu'),toggle=document.getElementById('menuToggle');
+if(!open){
+renderMenu.activeCategory=null;
+renderMenu();
+}
 menu.classList.toggle('open',open);menu.setAttribute('aria-hidden',String(!open));
 toggle.setAttribute('aria-expanded',String(open));
 refreshPoliceCoverage();refreshHealthCoverage();refreshFireCoverage();
