@@ -204,6 +204,9 @@ d.grid.forEach((item,i)=>{if(item&&item.id!=='occupied')putMigratedCell(item,(Ma
 }
 }catch(e){}
 }
+function getBuildingLimit(b){return Number.isFinite(b.maxCount)?b.maxCount:(b.id==='factory'?3:Infinity)}
+function buildingCount(id){return state.grid.filter(x=>x&&x.id===id).length}
+function isAtBuildingLimit(b){return buildingCount(b.id)>=getBuildingLimit(b)}
 function renderMenu(){
 const root=document.getElementById('buildings');root.className='building-menu-content';root.innerHTML='';
 const groups=[
@@ -222,9 +225,6 @@ const groups=[
 {name:'ツール',emoji:'🧰',ids:['bulldozer','move']}
 ];
 const active=groups.find(group=>group.name===renderMenu.activeCategory);
-function getBuildingLimit(b){return Number.isFinite(b.maxCount)?b.maxCount:(b.id==='factory'?3:Infinity)}
-function buildingCount(id){return state.grid.filter(x=>x&&x.id===id).length}
-function isAtBuildingLimit(b){return buildingCount(b.id)>=getBuildingLimit(b)}
 function makeBuildButton(b){
 const placedCount=buildingCount(b.id);
 const atLimit=isAtBuildingLimit(b);
@@ -236,7 +236,7 @@ const detail=b.serviceDemand?'<small>需要 '+b.serviceDemand+'</small>':(b.poli
 btn.innerHTML='<span class="emoji">'+b.emoji+'</span><strong>'+b.name+'</strong>'+((b.wood===0&&b.coin===0)?'<small>無料</small>':'<small>🪵'+b.wood+'　🪙'+b.coin+'</small>')+(b.coverage?'<small>'+(b.coverageType==='health'?'🩺':(b.coverageType==='fire'?'🚒':'🛡️'))+' 半径 '+b.coverage+'</small>':'')+(b.id==='road'?'<small>道路 1×1</small>':detail+'<small>敷地 '+b.cols+'×'+b.rows+'</small>');
 btn.addEventListener('click',()=>{
 state.selected=state.selected===b.id?null:b.id;state.moveSource=null;updateMoveHighlight();
-document.getElementById('guide').textContent=state.selected?(b.id==='road'?'道路ツール：小さな1マスずつ道路を敷こう！':'建物ツール：'+b.cols+'×'+b.rows+'マスの空き地を選んでね。道路がなくても建てられるよ。'):'ツールを選んでマップをタップしよう。';
+document.getElementById('guide').textContent=state.selected?(b.id==='road'?'道路ツール：小さな1マスずつ道路を敷こう！':'建物ツール：'+b.cols+'×'+b.rows+'マスの空き地を選んでね。建物の外周4方向のどこかに道路を接するようにしてね。'):'ツールを選んでマップをタップしよう。';
 renderMenu.activeCategory=null;
 renderMenu();updateToolStatus();setMenuOpen(false);
 });
