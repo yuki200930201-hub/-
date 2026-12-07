@@ -168,12 +168,6 @@ roadPreviewCells.add(index);
 }
 function beginRoadPlacementPreview(index){
 if(!scene)return;
-if(!roadPreviewGroup){
-roadPreviewGroup=new THREE.Group();
-roadPreviewGeometry=new THREE.BoxGeometry(CELL_SPACING,.14,CELL_SPACING);
-roadPreviewMaterial=new THREE.MeshBasicMaterial({color:0x91b9cb,transparent:true,opacity:.48,depthWrite:false});
-scene.add(roadPreviewGroup);
-}
 addRoadPreviewCell(index);
 roadPreviewLastIndex=index;
 const panel=document.getElementById('placementControls');
