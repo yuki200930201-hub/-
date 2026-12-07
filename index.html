@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=placement-preview-20261204">
+<link rel="stylesheet" href="style.css?v=resident-satisfaction-20261207">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -20,6 +20,7 @@
     <div class="stat">🪵 木材 <span id="wood">4</span></div>
     <div class="stat">🪙 コイン <span id="coin">3</span></div>
     <div class="stat">👥 人口 <span id="population">0</span></div>
+    <div class="stat satisfaction-hud-stat">😊 満足度 <span id="satisfactionHud">100</span>/100</div>
   </div>
 </header>
 <button id="menuToggle" class="menu-toggle" type="button" aria-controls="gameMenu" aria-expanded="false">☰ メニュー</button>
@@ -88,6 +89,23 @@
     <div class="sub">石油100　原子力200　核融合400</div>
     <div class="sub">電力が供給された住宅には黄色いマークが付くよ。</div>
   </section>
+  <section id="residentSatisfactionSection" class="menu-section satisfaction-section">
+    <h2>😊 住民満足度</h2>
+    <div class="satisfaction-total-line">
+      <strong><span id="satisfactionTotal">100</span><small> / 100点</small></strong>
+    </div>
+    <p id="satisfactionNote" class="sub">住宅がないため、満足度は100点として計算しているよ。</p>
+    <div class="satisfaction-breakdown">
+      <div class="satisfaction-row" data-satisfaction="water"><div class="satisfaction-row-head"><span>💧 水道</span><strong><span class="satisfaction-value">25</span> / 25点</strong></div><div class="satisfaction-meter"><span class="satisfaction-fill"></span></div></div>
+      <div class="satisfaction-row" data-satisfaction="power"><div class="satisfaction-row-head"><span>⚡ 電気</span><strong><span class="satisfaction-value">22</span> / 22点</strong></div><div class="satisfaction-meter"><span class="satisfaction-fill"></span></div></div>
+      <div class="satisfaction-row" data-satisfaction="police"><div class="satisfaction-row-head"><span>🛡️ 治安</span><strong><span class="satisfaction-value">16</span> / 16点</strong></div><div class="satisfaction-meter"><span class="satisfaction-fill"></span></div></div>
+      <div class="satisfaction-row" data-satisfaction="sewage"><div class="satisfaction-row-head"><span>🚰 下水</span><strong><span class="satisfaction-value">13</span> / 13点</strong></div><div class="satisfaction-meter"><span class="satisfaction-fill"></span></div></div>
+      <div class="satisfaction-row" data-satisfaction="health"><div class="satisfaction-row-head"><span>🏥 医療</span><strong><span class="satisfaction-value">11</span> / 11点</strong></div><div class="satisfaction-meter"><span class="satisfaction-fill"></span></div></div>
+      <div class="satisfaction-row" data-satisfaction="fire"><div class="satisfaction-row-head"><span>🚒 消防</span><strong><span class="satisfaction-value">8</span> / 8点</strong></div><div class="satisfaction-meter"><span class="satisfaction-fill"></span></div></div>
+      <div class="satisfaction-row" data-satisfaction="garbage"><div class="satisfaction-row-head"><span>🗑️ ゴミ処理</span><strong><span class="satisfaction-value">5</span> / 5点</strong></div><div class="satisfaction-meter"><span class="satisfaction-fill"></span></div></div>
+    </div>
+    <p class="satisfaction-bonus-note">🌳 公園・娯楽施設ボーナス：＋α（別途実装予定）</p>
+  </section>
   <section class="menu-section">
     <h2>💾 データ管理</h2>
     <div class="actions">
@@ -142,6 +160,6 @@
 </div>
 <div id="toolStatus" aria-live="polite"><span id="toolStatusText"></span><button id="cancelTool" class="tool-status-cancel" type="button">キャンセル</button></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="game.js?v=placement-preview-20261204"></script>
+<script src="game.js?v=resident-satisfaction-20261207"></script>
 </body>
 </html>
