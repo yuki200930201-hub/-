@@ -432,6 +432,8 @@ const groups=[
 {name:'ツール',emoji:'🧰',ids:['bulldozer','move']}
 ];
 const active=groups.find(group=>group.name===renderMenu.activeCategory);
+const satisfactionHud=document.querySelector('.satisfaction-hud-stat');
+if(satisfactionHud)satisfactionHud.hidden=renderMenu.activeCategory==='道路';
 function makeBuildButton(b){
 const placedCount=buildingCount(b.id);
 const atLimit=isAtBuildingLimit(b);
