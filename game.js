@@ -265,6 +265,8 @@ const water=calculateWaterSupply();const waterSummary=document.getElementById('w
 const power=calculatePowerSupply();const powerSummary=document.getElementById('powerSupplySummary');if(powerSummary)powerSummary.textContent='電力：供給済み需要 '+power.servedDemand+' / '+power.totalDemand+'（供給能力 '+power.capacity+'）';
 const garbage=calculateGarbageSupply();const garbageSummary=document.getElementById('garbageSupplySummary');if(garbageSummary)garbageSummary.textContent='ゴミ処理：処理済み需要 '+garbage.servedDemand+' / '+garbage.totalDemand+'（処理能力 '+garbage.capacity+'）';
 const sewage=calculateSewageSupply();const sewageSummary=document.getElementById('sewageSupplySummary');if(sewageSummary)sewageSummary.textContent='下水：処理済み需要 '+sewage.servedDemand+' / '+sewage.totalDemand+'（処理能力 '+sewage.capacity+'）';
+const satisfaction=calculateResidentSatisfaction({water,power,police,sewage,health,fire,garbage});
+updateSatisfactionDisplay(satisfaction);
 renderMenu();updateToolStatus();
 }
 function save(show){try{localStorage.setItem(KEY,JSON.stringify({wood:state.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.level}));if(show)toast('💾 セーブしたよ！')}catch(e){toast('保存できませんでした')}}
@@ -841,6 +843,40 @@ function calculateSewageSupply(){return calculateDemandSupply('sewageCapacity',n
 function calculatePoliceSupply(){return calculateDemandSupply('policeCapacity','police')}
 function calculateHealthSupply(){return calculateDemandSupply('healthCapacity','health')}
 function calculateFireSupply(){return calculateDemandSupply('fireCapacity','fire')}
+function calculateResidentSatisfaction(supplies){
+const definitions=[
+{key:'water',name:'水道',points:25,emoji:'💧'},
+{key:'power',name:'電気',points:22,emoji:'⚡'},
+{key:'police',name:'治安',points:16,emoji:'🛡️'},
+{key:'sewage',name:'下水',points:13,emoji:'🚰'},
+{key:'health',name:'医療',points:11,emoji:'🏥'},
+{key:'fire',name:'消防',points:8,emoji:'🚒'},
+{key:'garbage',name:'ゴミ処理',points:5,emoji:'🗑️'}
+];
+const totalDemand=supplies.water.totalDemand;
+const rows=definitions.map(definition=>{
+const supply=supplies[definition.key];
+const rate=totalDemand===0?1:Math.max(0,Math.min(1,supply.servedDemand/totalDemand));
+return {...definition,rate,score:Math.round(definition.points*rate)};
+});
+return {score:rows.reduce((sum,row)=>sum+row.score,0),totalDemand,rows};
+}
+function updateSatisfactionDisplay(result){
+const hud=document.getElementById('satisfactionHud');
+if(hud)hud.textContent=result.score;
+const total=document.getElementById('satisfactionTotal');
+if(total)total.textContent=result.score;
+const note=document.getElementById('satisfactionNote');
+if(note)note.textContent=result.totalDemand===0?'住宅がないため、満足度は100点として計算しているよ。':'住宅の需要のうち、供給できた割合を点数にしているよ。';
+result.rows.forEach(row=>{
+const element=document.querySelector('.satisfaction-row[data-satisfaction="'+row.key+'"]');
+if(!element)return;
+const value=element.querySelector('.satisfaction-value');
+const fill=element.querySelector('.satisfaction-fill');
+if(value)value.textContent=row.score;
+if(fill)fill.style.width=(row.rate*100)+'%';
+});
+}
 function refreshGarbageIndicators(){
 if(garbageIndicatorsGroup&&scene)scene.remove(garbageIndicatorsGroup);
 garbageIndicatorsGroup=null;
