@@ -144,7 +144,6 @@ roadPreviewGroup=null;roadPreviewGeometry=null;roadPreviewMaterial=null;
 roadPreviewCells.clear();roadPreviewLastIndex=null;
 }
 function updateRoadPreviewStatus(){
-if(!roadPreviewGroup)return;
 const count=roadPreviewCells.size;
 const status=document.getElementById('placementStatus');
 const confirm=document.getElementById('confirmPlacement');
@@ -173,6 +172,7 @@ roadPreviewLastIndex=index;
 const panel=document.getElementById('placementControls');
 panel.classList.add('open');panel.setAttribute('aria-hidden','false');
 document.getElementById('placementTitle').textContent='🛣️ 道路を配置';
+document.getElementById('cancelPlacement').setAttribute('aria-label','道路設置をキャンセル');
 document.getElementById('confirmPlacement').setAttribute('aria-label','プレビュー中の道路を設置');
 updateRoadPreviewStatus();
 }
@@ -1145,6 +1145,8 @@ for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++){const i=r*SIZE+c;const tile=new T
 raycaster=new THREE.Raycaster();mouse=new THREE.Vector2();
 const canvas=renderer.domElement;
 canvas.style.touchAction='none';
+canvas.style.webkitTouchCallout='none';
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
 // iPadのSafariでも取りこぼさないよう、マップ領域でpointerdownを捕捉し、
 // pointerupはdocumentのcapture段階で受け取る（OrbitControlsのpointer処理より先）。
 let mapPointerDown=null;
