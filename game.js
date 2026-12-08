@@ -433,7 +433,7 @@ const groups=[
 ];
 const active=groups.find(group=>group.name===renderMenu.activeCategory);
 const satisfactionHud=document.querySelector('.satisfaction-hud-stat');
-if(satisfactionHud)satisfactionHud.hidden=Boolean(active);
+if(satisfactionHud)satisfactionHud.hidden=false;
 const satisfactionSection=document.getElementById('residentSatisfactionSection');
 if(satisfactionSection)satisfactionSection.hidden=Boolean(active);
 function makeBuildButton(b){
