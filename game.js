@@ -476,8 +476,6 @@ const groups=[
 {name:'ツール',emoji:'🧰',ids:['bulldozer','move']}
 ];
 const active=groups.find(group=>group.name===renderMenu.activeCategory);
-const satisfactionHud=document.querySelector('.satisfaction-hud-stat');
-if(satisfactionHud)satisfactionHud.hidden=false;
 const satisfactionSection=document.getElementById('residentSatisfactionSection');
 if(satisfactionSection)satisfactionSection.hidden=Boolean(active);
 function makeBuildButton(b){
@@ -1029,6 +1027,7 @@ return {...definition,rate,score:Math.round(definition.points*rate)};
 return {score:rows.reduce((sum,row)=>sum+row.score,0),totalDemand,rows};
 }
 function updateSatisfactionDisplay(result){
+const section=document.getElementById('residentSatisfactionSection');
 const hud=document.getElementById('satisfactionHud');
 if(hud)hud.textContent=result.score;
 const total=document.getElementById('satisfactionTotal');
@@ -1036,13 +1035,22 @@ if(total)total.textContent=result.score;
 const note=document.getElementById('satisfactionNote');
 if(note)note.textContent=result.totalDemand===0?'住宅がないため、満足度は100点として計算しているよ。':'住宅の需要のうち、供給できた割合を点数にしているよ。';
 result.rows.forEach(row=>{
-const element=document.querySelector('.satisfaction-row[data-satisfaction="'+row.key+'"]');
+const element=section.querySelector('.satisfaction-row[data-satisfaction="'+row.key+'"]');
 if(!element)return;
 const value=element.querySelector('.satisfaction-value');
 const fill=element.querySelector('.satisfaction-fill');
 if(value)value.textContent=row.score;
 if(fill)fill.style.width=(row.rate*100)+'%';
 });
+}
+function openSatisfactionDetails(){
+const details=document.getElementById('residentSatisfactionSection').cloneNode(true);
+details.removeAttribute('id');
+details.hidden=false;
+details.querySelector('h2').remove();
+details.querySelectorAll('[id]').forEach(element=>element.removeAttribute('id'));
+document.getElementById('satisfactionDialogDetails').replaceChildren(details);
+document.getElementById('satisfactionDialog').showModal();
 }
 function refreshGarbageIndicators(){
 if(garbageIndicatorsGroup&&scene)scene.remove(garbageIndicatorsGroup);
@@ -1570,6 +1578,7 @@ function answer(opt,btn){if(state.answered||!Number.isInteger(state.activeFactor
 document.getElementById('speak').addEventListener('click',()=>{if(!state.current)return;if(!('speechSynthesis'in window)){toast('このブラウザでは発音機能を使えません');return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(state.current[0]);u.lang='en-US';u.rate=.85;speechSynthesis.speak(u)});
 document.getElementById('next').addEventListener('click',nextQuiz);document.getElementById('save').addEventListener('click',()=>save(true));
 document.getElementById('menuToggle').addEventListener('click',()=>setMenuOpen(!document.getElementById('gameMenu').classList.contains('open')));
+document.getElementById('openSatisfactionDetails').addEventListener('click',openSatisfactionDetails);
 document.getElementById('closeMenu').addEventListener('click',()=>setMenuOpen(false));
 document.getElementById('coverageToggle').addEventListener('click',()=>{policeCoverageVisible=!policeCoverageVisible;refreshPoliceCoverage();update();});
 document.getElementById('healthCoverageToggle').addEventListener('click',()=>{healthCoverageVisible=!healthCoverageVisible;refreshHealthCoverage();update();});
@@ -1585,7 +1594,7 @@ document.getElementById('confirmAction').addEventListener('click',runConfirmedAc
 document.getElementById('actionConfirm').addEventListener('click',e=>{if(e.target.id==='actionConfirm')closeActionConfirm()});
 document.getElementById('closeFactoryQuiz').addEventListener('click',()=>setFactoryQuizOpen(false));
 document.getElementById('factoryQuizPanel').addEventListener('click',e=>{if(e.target.id==='factoryQuizPanel')setFactoryQuizOpen(false)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeActionConfirm();setMenuOpen(false);setFactoryQuizOpen(false)}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.getElementById('satisfactionDialog').open){closeActionConfirm();setMenuOpen(false);setFactoryQuizOpen(false)}});
 document.getElementById('reset').addEventListener('click',()=>{if(!confirm('街とセーブデータを最初からにする？'))return;clearPlacementPreview();localStorage.removeItem(KEY);state.wood=4;state.coin=3;state.population=0;state.solved=0;state.level=1;state.grid=Array(TOTAL).fill(null);state.selected=null;state.activeFactory=null;setFactoryQuizOpen(false);meshes.forEach(m=>{if(m)scene.remove(m)});meshes=Array(TOTAL).fill(null);sync();update();save(false);toast('新しい街をスタート！')});
 load();update();init3D();save(false);
 })();

@@ -56,10 +56,10 @@ button.secondary{background:#e9eff4;color:#536273}
 #toast{position:fixed;z-index:1002;left:50%;bottom:72px;max-width:calc(100vw - 30px);transform:translate(-50%,20px);padding:11px 18px;border-radius:30px;background:#334155;color:white;font-size:13px;text-align:center;opacity:0;transition:.2s;pointer-events:none}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 @media(max-width:700px){
-#gameHud{top:9px;left:9px;right:100px;display:flex;flex-direction:column;align-items:flex-start;gap:5px}
-.brand{padding:6px 9px;font-size:14px}
+#gameHud{top:9px;left:9px;right:9px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px}
+.brand{grid-column:1/-1;justify-self:start;padding:6px 9px;font-size:14px}
 .brand span{font-size:9px}
-.stats{width:100%;flex-wrap:nowrap;overflow-x:auto;padding-bottom:3px;scrollbar-width:none}
+.stats{width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;pointer-events:auto}
 .stats::-webkit-scrollbar{display:none}
 .stat{padding:5px 8px;font-size:11px}
 .menu-toggle{top:10px;right:9px;padding:10px 12px;font-size:13px}
@@ -193,7 +193,13 @@ button.secondary{background:#e9eff4;color:#536273}
 }
 
 /* 住民満足度 */
-.satisfaction-hud-stat{border-color:#a8d9bb;background:#f2fff6}
+.satisfaction-hud-stat{flex:none;border-color:#a8d9bb;background:#f2fff6;font-family:inherit;pointer-events:auto;cursor:pointer;touch-action:manipulation}
+.satisfaction-hud-stat:focus-visible{outline:2px solid #24945a;outline-offset:2px}
+#satisfactionDialog{width:min(390px,calc(100% - 28px));max-height:calc(100dvh - 28px);padding:16px;border:1px solid #dce8df;border-radius:20px;background:#fff;color:var(--ink);box-shadow:0 22px 70px #13263b66;overscroll-behavior:contain}
+#satisfactionDialog::backdrop{background:#17253688}
+.satisfaction-dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.satisfaction-dialog-heading h2{margin:0}
+#satisfactionDialogDetails .satisfaction-section{padding-bottom:0}
 .satisfaction-total-line{display:flex;align-items:baseline;gap:5px;margin:5px 0 2px}
 .satisfaction-total-line>strong{font-size:27px;line-height:1.25;color:#24945a;font-weight:900;font-variant-numeric:tabular-nums}
 .satisfaction-total-line small{font-size:12px;color:#718096}
