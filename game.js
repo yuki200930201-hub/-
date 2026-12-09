@@ -39,6 +39,31 @@ const BUILDINGS=[
 {id:'bank',name:'銀行',emoji:'🏦',wood:0,coin:0,pop:0,cols:3,rows:3,maxCount:1}
 ];
 const ROAD={id:'road',name:'道路',emoji:'🛣️',wood:0,coin:0,pop:0};
+const RESIDENTIAL_LEVELS={
+house:[
+{playerLevel:1},
+{playerLevel:2,wood:2,coin:1,pop:8,serviceDemand:12},
+{playerLevel:4,wood:3,coin:2,pop:12,serviceDemand:15},
+{playerLevel:7,wood:4,coin:3,pop:16,serviceDemand:18},
+{playerLevel:10,wood:6,coin:4,pop:20,serviceDemand:20}
+],
+tower:[
+{playerLevel:3},
+{playerLevel:5,wood:5,coin:4,pop:35,serviceDemand:40},
+{playerLevel:8,wood:7,coin:5,pop:45,serviceDemand:50},
+{playerLevel:11,wood:9,coin:7,pop:60,serviceDemand:65},
+{playerLevel:15,wood:12,coin:9,pop:80,serviceDemand:80}
+]
+};
+const UPGRADE_SERVICES=[
+{level:2,label:'水道',capacityKey:'waterCapacity'},
+{level:2,label:'電気',capacityKey:'powerCapacity'},
+{level:3,label:'下水',capacityKey:'sewageCapacity'},
+{level:3,label:'ゴミ処理',capacityKey:'garbageCapacity'},
+{level:4,label:'警察',capacityKey:'policeCapacity',coverageType:'police'},
+{level:4,label:'消防',capacityKey:'fireCapacity',coverageType:'fire'},
+{level:5,label:'医療',capacityKey:'healthCapacity',coverageType:'health'}
+];
 const QUIZ=[
 ['apple','りんご',['りんご','みかん','ぶどう']],['book','本',['机','本','ペン']],['cat','ねこ',['いぬ','とり','ねこ']],['water','水',['火','水','風']],
 ['happy','うれしい',['かなしい','ねむい','うれしい']],['school','学校',['病院','学校','駅']],['friend','友だち',['友だち','先生','家族']],['morning','朝',['夜','昼','朝']],
@@ -58,13 +83,17 @@ let healthCoverageVisible=true,healthCoverageGroup=null,healthCoverageRanks=Arra
 let fireCoverageVisible=true,fireCoverageGroup=null,fireCoverageRanks=Array(TOTAL).fill(0);
 let waterIndicatorsGroup=null,powerIndicatorsGroup=null,garbageIndicatorsGroup=null,sewageIndicatorsGroup=null;
 function toast(s){const el=document.getElementById('toast');el.textContent=s;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),1900)}
-function showActionConfirm(title,message,details,confirmLabel,onConfirm){
+function showActionConfirm(title,message,details,confirmLabel,onConfirm,icon='🏗️'){
 pendingAction=onConfirm;
 document.getElementById('confirmTitle').textContent=title;
 document.getElementById('confirmMessage').textContent=message;
 document.getElementById('confirmDetails').textContent=details;
-document.getElementById('confirmAction').textContent=confirmLabel;
+const button=document.getElementById('confirmAction');
+button.textContent=confirmLabel;
+button.hidden=!confirmLabel;
+button.disabled=!onConfirm;
 const panel=document.getElementById('actionConfirm');
+panel.querySelector('.action-confirm-icon').textContent=icon;
 panel.classList.add('open');
 panel.setAttribute('aria-hidden','false');
 }
@@ -124,6 +153,17 @@ if(guide)guide.textContent='道路・建物・撤去を選んで、マップを�
 updateToolStatus();
 renderMenu();
 toast('選択をキャンセルしたよ');
+}
+function residentialLevel(item){
+const levels=RESIDENTIAL_LEVELS[item.id];
+return levels&&Number.isInteger(item.residentialLevel)&&levels[item.residentialLevel-1]?item.residentialLevel:1;
+}
+function residentialStats(item,b){
+const level=residentialLevel(item);
+return level===1?b:RESIDENTIAL_LEVELS[b.id][level-1];
+}
+function requiredConstructionLevel(b){
+return RESIDENTIAL_LEVELS[b.id]?.[0].playerLevel??1;
 }
 function handleCancelToolInput(e){
 const target=e.target;
@@ -212,6 +252,8 @@ document.getElementById('confirmPlacement').setAttribute('aria-label','道路プ
 toast('🛣️ '+cells.length+'マスに道路を敷いたよ！');
 }
 function checkBuildingPlacement(index,b){
+const requiredLevel=requiredConstructionLevel(b);
+if(state.level<requiredLevel)return {valid:false,reason:'街 Lv.'+requiredLevel+' で解放されるよ'};
 if(!Number.isInteger(index))return {valid:false,reason:'マップ上をドラッグして位置を決めてね'};
 const row=Math.floor(index/SIZE),col=index%SIZE;
 if(row+b.rows>SIZE||col+b.cols>SIZE)return {valid:false,reason:'マップの端からはみ出しているよ'};
@@ -356,7 +398,9 @@ const legacyPowerIds={'wind_farm':'wind_plant','gas_plant':'oil_plant'};
 const normalizedId=legacyPowerIds[id]||id;
 if(!BUILDINGS.some(b=>b.id===normalizedId))return null;
 const seed=item&&typeof item==='object'&&Number.isFinite(item.seed)?item.seed:Math.floor(Math.random()*2147483646)+1;
-return {id:normalizedId,seed};
+const cell={id:normalizedId,seed};
+if(RESIDENTIAL_LEVELS[normalizedId])cell.residentialLevel=residentialLevel(item);
+return cell;
 }
 function putMigratedCell(source,row,col,roadScale){
 const item=normalizeCell(source);
@@ -439,12 +483,19 @@ if(satisfactionSection)satisfactionSection.hidden=Boolean(active);
 function makeBuildButton(b){
 const placedCount=buildingCount(b.id);
 const atLimit=isAtBuildingLimit(b);
+const requiredLevel=requiredConstructionLevel(b);
+const locked=state.level<requiredLevel;
 const affordable=state.wood>=b.wood&&state.coin>=b.coin&&!atLimit;
 const btn=document.createElement('button');
 btn.className='build'+(state.selected===b.id?' selected':'')+(b.id==='road'?' road-tool':'');
-btn.disabled=(!affordable&&state.selected!==b.id)||(atLimit&&state.selected!==b.id);
+btn.disabled=locked||(!affordable&&state.selected!==b.id)||(atLimit&&state.selected!==b.id);
 const detail=b.serviceDemand?'<small>需要 '+b.serviceDemand+'</small>':(b.policeCapacity?'<small>警察供給 '+b.policeCapacity+'</small>':(b.healthCapacity?'<small>医療供給 '+b.healthCapacity+'</small>':(b.waterCapacity?'<small>水道供給 '+b.waterCapacity+'</small>':(b.garbageCapacity?'<small>ゴミ処理 '+b.garbageCapacity+'</small>':(b.sewageCapacity?'<small>下水処理 '+b.sewageCapacity+'</small>':(b.fireCapacity?'<small>消防能力 '+b.fireCapacity+'</small>':(b.powerCapacity?'<small>電力供給 '+b.powerCapacity+'</small>':'<small>'+((Number.isFinite(b.maxCount)||b.id==='factory')?'設置 '+placedCount+'/'+getBuildingLimit(b):'人口 +'+b.pop)+'</small>')))))));
 btn.innerHTML='<span class="emoji">'+b.emoji+'</span><strong>'+b.name+'</strong>'+((b.wood===0&&b.coin===0)?'<small>無料</small>':'<small>🪵'+b.wood+'　🪙'+b.coin+'</small>')+(b.coverage?'<small>'+(b.coverageType==='health'?'🩺':(b.coverageType==='fire'?'🚒':'🛡️'))+' 半径 '+b.coverage+'</small>':'')+(b.id==='road'?'<small>道路 1×1</small>':detail+'<small>敷地 '+b.cols+'×'+b.rows+'</small>');
+if(locked){
+const requirement=document.createElement('small');
+requirement.textContent='街 Lv.'+requiredLevel+' で解放';
+btn.appendChild(requirement);
+}
 btn.addEventListener('click',()=>{
 state.selected=state.selected===b.id?null:b.id;
 state.moveSource=null;updateMoveHighlight();
@@ -505,7 +556,7 @@ function seededRandom(seed){
 let x=(Number(seed)||1)>>>0;
 return function(){x+=0x6D2B79F5;let t=x;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296};
 }
-function makeBuilding(id,seed){
+function makeBuilding(id,seed,upgradeLevel=1){
 const g=new THREE.Group(),rand=seededRandom(seed),pick=a=>a[Math.floor(rand()*a.length)],range=(a,b)=>a+rand()*(b-a);
 const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.78});
 function box(w,h,d,c,y,x=0,z=0){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;g.add(m);return m}
@@ -529,14 +580,34 @@ if(id==='house'){
 const w=range(.96,1.25)*.8,d=range(.9,1.22)*.8,h=range(.72,1.08);
 const wall=pick([0xfff0c7,0xffd9bd,0xe9f3ff,0xe1f2d5,0xffe5ef,0xf1e5ff]),roofColor=pick([0xe76b58,0x9b5c42,0x4e718c,0x596b50,0x8557a2]);
 box(w,h,d,wall,.08+h/2);
+const upper=upgradeLevel>=3?h*.58:0;
+const roofBase=.08+h+upper;
+if(upper)box(w,upper,d,wall,.08+h+upper/2);
 const roofStyle=Math.floor(rand()*3);
-if(roofStyle===0){const roof=add(new THREE.Mesh(new THREE.ConeGeometry(w*.76,range(.42,.7),4),mat(roofColor)),0,.08+h+.2,0);roof.rotation.y=Math.PI/4}
-else if(roofStyle===1){box(w+.12,.16,d+.12,roofColor,.08+h+.08);box(w*.72,.22,d*.72,pick([0xffd36b,0xe9a64d,0xe5eef4]),.08+h+.27)}
-else{box(w+.12,.13,d+.12,roofColor,.08+h+.06);const cap=add(new THREE.Mesh(new THREE.ConeGeometry(w*.45,.38,4),mat(roofColor)),0,.08+h+.29,0);cap.rotation.y=Math.PI/4}
+if(roofStyle===0){const roof=add(new THREE.Mesh(new THREE.ConeGeometry(w*.76,range(.42,.7),4),mat(roofColor)),0,roofBase+.2,0);roof.rotation.y=Math.PI/4}
+else if(roofStyle===1){box(w+.12,.16,d+.12,roofColor,roofBase+.08);box(w*.72,.22,d*.72,pick([0xffd36b,0xe9a64d,0xe5eef4]),roofBase+.27)}
+else{box(w+.12,.13,d+.12,roofColor,roofBase+.06);const cap=add(new THREE.Mesh(new THREE.ConeGeometry(w*.45,.38,4),mat(roofColor)),0,roofBase+.29,0);cap.rotation.y=Math.PI/4}
 const windowColor=pick([0x78c9ed,0x8ad8d2,0x9bb9e8,0xfff2a8]);
 for(const x of [-w*.25,w*.25]){const win=box(w*.19,h*.25,.035,windowColor,.08+h*.58,x,d/2+.025);box(w*.23,.035,.05,0xffffff,.08+h*.58+h*.14,x,d/2+.04)}
 const door=box(w*.2,h*.42,.055,pick([0x8b5e45,0x6e5141,0x9b6846]),.08+h*.21,0,d/2+.04);
 box(w*.28,.07,.12,roofColor,.08+h*.43,0,d/2+.07);
+if(upgradeLevel>=2){
+box(w*.36,.06,.14,0xd2bca8,.105,0,d/2+.065);
+for(const x of [-w*.24,w*.24])box(.055,.08,.055,0xffda86,.08+h*.31,x,d/2+.025);
+}
+if(upper){
+for(const x of [-w*.25,w*.25])box(w*.19,upper*.44,.035,windowColor,.08+h+upper*.54,x,d/2+.025);
+}
+if(upgradeLevel>=4){
+box(w*.68,.065,.18,roofColor,.08+h+.03,0,d/2+.08);
+box(w*.68,.035,.035,0xffffff,.08+h+.19,0,d/2+.16);
+for(const x of [-w*.3,0,w*.3])box(.027,.15,.027,0xffffff,.08+h+.11,x,d/2+.16);
+}
+if(upgradeLevel>=5){
+box(w+.09,.065,d+.09,0xffedc9,roofBase+.015);
+for(const x of [-w*.43,w*.43])box(.06,h+upper,.045,0xffedc9,.08+(h+upper)/2,x,d/2+.015);
+box(.13,.32,.13,roofColor,roofBase+.32,w*.26,-d*.21);
+}
 }
 if(id==='cafe'){
 const w=range(1.05,1.36),d=range(.95,1.25),h=range(.78,1.04);
@@ -802,16 +873,28 @@ box(.36,.42,.055,0x6c5947,.34,0,.64);box(.5,.08,.06,0xd4b86b,.91,0,.66);
 }
 
 if(id==='tower'){
-const floors=3+Math.floor(rand()*4),floorH=range(.38,.52),w=range(.82,1.14),d=range(.82,1.14),h=floors*floorH;
+const baseFloors=3+Math.floor(rand()*4),floorH=range(.38,.52),w=range(.82,1.14),d=range(.82,1.14);
+const floors=baseFloors+Math.max(0,upgradeLevel-2)*2,h=floors*floorH;
 const facade=pick([0x5ab7dc,0x7394c8,0x7ab9aa,0x9d9cc9,0x8aa6bd,0x7cabbc]),glass=pick([0xe4f8ff,0xbce9f2,0xffe8a8]);
 box(w,h,d,facade,.08+h/2);
 for(let level=0;level<floors;level++){
 const y=.08+level*floorH+floorH*.52;
-box(w+.035,.045,d+.035,pick([0xffffff,0xd9e7ed,0xf5d99a]),y);
+box(w+.035,.045,d+.035,level<baseFloors?pick([0xffffff,0xd9e7ed,0xf5d99a]):0xd9e7ed,y);
 for(let x of [-w*.29,0,w*.29])box(w*.17,floorH*.42,.035,glass,y,x,d/2+.025);
 }
 box(w*.72,.18,d*.72,pick([0x267da8,0x4c6e88,0x526b5b,0x986a63]),.08+h+.09);
 if(rand()>.45){const antenna=add(new THREE.Mesh(new THREE.CylinderGeometry(.025,.035,range(.35,.75),6),mat(0x64748b)),0,.08+h+.48,0);antenna.castShadow=true}
+if(upgradeLevel>=2){
+box(w*.45,.07,.16,0x4c6e88,.08+floorH*.74,0,d/2+.055);
+box(w*.24,floorH*.62,.045,0x31546c,.08+floorH*.31,0,d/2+.025);
+}
+if(upgradeLevel>=4){
+for(const x of [-w*.43,w*.43])box(.045,h,.035,0xe4f8ff,.08+h/2,x,d/2+.03);
+}
+if(upgradeLevel>=5){
+box(w*.48,.22,d*.47,0x97d7e8,.08+h+.28);
+box(w*.56,.045,d*.55,0xffda86,.08+h+.41);
+}
 }
 g.rotation.y=Math.floor(rand()*4)*Math.PI/2;
 const spec=BUILDINGS.find(b=>b.id===id),base={park:[1.58,1.58],house:[1.37,1.34],cafe:[1.56,1.45],tower:[1.14,1.14],factory:[1.1,1.1],police_hq:[1.7,1.7],police_station:[1.1,1.1],koban:[.52,.52],clinic:[.9,.9],hospital:[1.42,1.42],university_hospital:[1.86,1.86],water_tower:[.96,.96],water_tank:[1.48,1.48],pumping_station:[1.84,1.63],garbage_site:[1.28,1.28],incinerator:[1.64,1.5],recycling_plant:[1.84,1.8],small_sewer_pipe:[1.52,1.48],sewer_pipe:[2.18,2.08],large_sewage_plant:[2.78,2.76],small_fire_station:[1.52,1.48],fire_station:[2.14,2.04],central_fire_station:[2.78,2.72],solar_plant:[1.48,1.48],wind_plant:[.75,.75],large_wind_plant:[.75,.75],oil_plant:[1.7,1.55],coal_plant:[1.72,1.55],nuclear_plant:[1.82,1.82],fusion_plant:[1.82,1.82],town_office:[1.48,1.42],city_hall:[1.55,1.48],mayor_residence:[1.58,1.52],storage_center:[2.02,1.48],bank:[1.55,1.42]}[id];
@@ -889,14 +972,17 @@ if(Math.hypot(r-centerRow,c-centerCol)<=facility.coverage){const index=r*SIZE+c;
 });
 return ranks;
 }
-function calculateDemandSupply(capacityKey,coverageType){
+function calculateDemandSupply(capacityKey,coverageType,upgrade){
 const facilities=[],homes=[];
 state.grid.forEach((item,anchor)=>{
 if(!item||item.id==='occupied')return;
 const building=BUILDINGS.find(b=>b.id===item.id);if(!building)return;
 const row=Math.floor(anchor/SIZE),col=anchor%SIZE,centerRow=row+(building.rows-1)/2,centerCol=col+(building.cols-1)/2;
 if(building[capacityKey])facilities.push({row:centerRow,col:centerCol,capacity:building[capacityKey],coverage:building.coverage||null,coverageType:building.coverageType||null,remaining:building[capacityKey]});
-if(building.serviceDemand)homes.push({anchor,row:centerRow,col:centerCol,demand:building.serviceDemand});
+if(building.serviceDemand){
+const demand=upgrade?.anchor===anchor?upgrade.demand:residentialStats(item,building).serviceDemand;
+homes.push({anchor,row:centerRow,col:centerCol,demand});
+}
 });
 const capacity=facilities.reduce((sum,facility)=>sum+facility.capacity,0);
 const totalDemand=homes.reduce((sum,home)=>sum+home.demand,0);
@@ -1118,7 +1204,7 @@ if(meshes[i]&&(!item||item.id==='occupied'||item.id==='road')){scene.remove(mesh
 state.grid.forEach((item,i)=>{
 if(!item||item.id==='occupied'||meshes[i])return;
 const id=item.id,p=tiles[i].position;
-const m=id==='road'?makeRoad(i):makeBuilding(id,item.seed||i+1);
+const m=id==='road'?makeRoad(i):makeBuilding(id,item.seed||i+1,residentialLevel(item));
 const spec=BUILDINGS.find(b=>b.id===id);const offset=id==='road'?0:(spec.cols-1)*CELL_SPACING/2;
 m.position.set(p.x+offset,.08,p.z+offset);
 const target=id==='road'?1:1.3;
@@ -1179,8 +1265,13 @@ if(index<0){toast('マップのマスをタップしてね');return;}
 lastMapTap={x:clientX,y:clientY,time:Date.now()};
 if(!state.selected){
 const anchor=resolveAnchor(index);
-if(anchor>=0&&state.grid[anchor]&&state.grid[anchor].id==='factory'){
+const item=state.grid[anchor];
+if(item?.id==='factory'){
 startFactoryQuiz(anchor);
+return;
+}
+if(item&&RESIDENTIAL_LEVELS[item.id]){
+showResidentialDetails(anchor);
 return;
 }
 }
@@ -1300,6 +1391,71 @@ const item=state.grid[index];
 if(index===anchor||(item&&item.id==='occupied'&&item.anchor===anchor))state.grid[index]=null;
 }
 }
+function checkResidentialUpgrade(anchor,target,next){
+const required=UPGRADE_SERVICES.filter(service=>service.level<=target);
+const missing=required.filter(({capacityKey,coverageType})=>{
+const supply=calculateDemandSupply(capacityKey,coverageType,{anchor,demand:next.serviceDemand});
+return !supply.servedAnchors.has(anchor);
+});
+return {
+required,missing,
+levelReady:state.level>=next.playerLevel,
+resourcesReady:state.wood>=next.wood&&state.coin>=next.coin
+};
+}
+function showResidentialDetails(anchor){
+const item=state.grid[anchor];
+if(!item||!RESIDENTIAL_LEVELS[item.id])return;
+const b=BUILDINGS.find(building=>building.id===item.id);
+const level=residentialLevel(item),target=level+1;
+const current=residentialStats(item,b),next=RESIDENTIAL_LEVELS[item.id][level];
+const title=b.name+' Lv.'+level;
+const stats='人口 '+current.pop+'人 ／ サービス需要 '+current.serviceDemand;
+if(!next){
+showActionConfirm(title,'最高レベルに到達しています。',stats,'',null,b.emoji);
+document.getElementById('cancelAction').focus();
+return;
+}
+const {required,missing,levelReady,resourcesReady}=checkResidentialUpgrade(anchor,target,next);
+const canUpgrade=levelReady&&resourcesReady&&missing.length===0;
+const details=[
+'人口 ＋'+(next.pop-current.pop)+'人 ／ 需要 ＋'+(next.serviceDemand-current.serviceDemand),
+'必要な街レベル Lv.'+next.playerLevel+'（現在 Lv.'+state.level+'）',
+'費用 木材 '+next.wood+' ／ コイン '+next.coin+(resourcesReady?'':'（資源不足）'),
+'必要なインフラ '+required.map(service=>service.label).join('・'),
+'昇級後に不足するインフラ '+(missing.map(service=>service.label).join('・')||'なし')
+].join('\n');
+showActionConfirm(title,stats+'　｜　次のレベル Lv.'+target,details,'アップグレード',
+canUpgrade?()=>upgradeResidential(anchor,item,target):null,b.emoji);
+document.getElementById(canUpgrade?'confirmAction':'cancelAction').focus();
+}
+function upgradeResidential(anchor,item,target){
+if(state.grid[anchor]!==item||residentialLevel(item)+1!==target)return;
+const b=BUILDINGS.find(building=>building.id===item.id);
+const next=RESIDENTIAL_LEVELS[item.id][target-1];
+const {missing,levelReady,resourcesReady}=checkResidentialUpgrade(anchor,target,next);
+if(!levelReady||!resourcesReady||missing.length){
+showResidentialDetails(anchor);
+return;
+}
+state.wood-=next.wood;
+state.coin-=next.coin;
+state.population+=next.pop-residentialStats(item,b).pop;
+state.level=Math.floor(state.population/15)+1;
+item.residentialLevel=target;
+const oldMesh=meshes[anchor];
+if(oldMesh){
+scene.remove(oldMesh);
+oldMesh.traverse(obj=>{
+if(obj.geometry)obj.geometry.dispose();
+if(obj.material)obj.material.dispose();
+});
+meshes[anchor]=null;
+}
+sync();update();save(false);
+toast(b.name+'が Lv.'+target+' になったよ！');
+showResidentialDetails(anchor);
+}
 function moveBuildingTo(source,destination,item,b){
 const oldAnchor=source;
 clearBuilding(oldAnchor);
@@ -1382,6 +1538,7 @@ for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)footprint.push((row+dr)*
 state.wood-=b.wood;state.coin-=b.coin;state.population+=b.pop;
 const seed=Number.isInteger(seedOverride)?seedOverride:Math.floor(Math.random()*2147483646)+1;
 state.grid[i]={id:b.id,seed};
+if(RESIDENTIAL_LEVELS[b.id])state.grid[i].residentialLevel=1;
 footprint.slice(1).forEach(index=>{state.grid[index]={id:'occupied',anchor:i};});
 const lv=Math.floor(state.population/15)+1;
 if(lv>state.level){state.level=lv;toast('🎉 街がレベル '+lv+' にアップ！');}
@@ -1400,7 +1557,7 @@ toast('道路を撤去！ 木材 +'+refundWood+'、コイン +'+refundCoin+'（�
 const b=BUILDINGS.find(x=>x.id===item.id);
 if(!b){toast('この建物は撤去できないよ');return;}
 if(state.activeFactory===anchor)state.activeFactory=null;
-state.population=Math.max(0,state.population-b.pop);
+state.population=Math.max(0,state.population-residentialStats(item,b).pop);
 const refundWood=Math.floor((b.wood||0)/2),refundCoin=Math.floor((b.coin||0)/2);
 state.wood+=refundWood;state.coin+=refundCoin;
 clearBuilding(anchor);toast('建物を撤去！ 木材 +'+refundWood+'、コイン +'+refundCoin+'（半額返金）');

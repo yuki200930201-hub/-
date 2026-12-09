@@ -162,6 +162,8 @@ button.secondary{background:#e9eff4;color:#536273}
 .action-confirm-buttons button{min-height:42px;border:0;border-radius:11px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
 .action-confirm-cancel{background:#eaf0f4;color:#52677a}
 .action-confirm-yes{background:#4b9fd0;color:#fff}
+.action-confirm-yes:disabled{background:#dfe7ed;color:#53677a;cursor:default}
+.action-confirm-yes[hidden]{display:none}
 .action-confirm-buttons button:active{transform:scale(.98)}
 @media(max-width:520px){.action-confirm-card{padding:15px}.action-confirm-heading strong{font-size:15px}}
 
