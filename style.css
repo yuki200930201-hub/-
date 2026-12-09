@@ -207,6 +207,7 @@ button.secondary{background:#e9eff4;color:#536273}
 .satisfaction-row{display:grid;gap:4px}
 .satisfaction-row-head{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#43566b;font-size:12px;font-weight:800}
 .satisfaction-row-head strong{white-space:nowrap;color:#53677b;font-size:11px;font-variant-numeric:tabular-nums}
+.satisfaction-quantity{margin-inline-start:8px;font-size:inherit;font-weight:600}
 .satisfaction-meter{height:7px;overflow:hidden;border-radius:9px;background:#e9eff2}
 .satisfaction-fill{display:block;width:100%;height:100%;border-radius:9px;background:linear-gradient(90deg,#78c98c,#35a86a);transition:width .2s ease}
 .satisfaction-bonus-note{margin:12px 0 0;padding:8px 9px;border-radius:10px;background:#f3f8fb;color:#73869a;font-size:10px;font-weight:800;line-height:1.45}

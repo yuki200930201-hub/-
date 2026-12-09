@@ -1020,9 +1020,9 @@ const definitions=[
 ];
 const totalDemand=supplies.water.totalDemand;
 const rows=definitions.map(definition=>{
-const supply=supplies[definition.key];
-const rate=totalDemand===0?1:Math.max(0,Math.min(1,supply.servedDemand/totalDemand));
-return {...definition,rate,score:Math.round(definition.points*rate)};
+const {servedDemand}=supplies[definition.key];
+const rate=totalDemand===0?1:Math.max(0,Math.min(1,servedDemand/totalDemand));
+return {...definition,servedDemand,rate,score:Math.round(definition.points*rate)};
 });
 return {score:rows.reduce((sum,row)=>sum+row.score,0),totalDemand,rows};
 }
@@ -1033,14 +1033,17 @@ if(hud)hud.textContent=result.score;
 const total=document.getElementById('satisfactionTotal');
 if(total)total.textContent=result.score;
 const note=document.getElementById('satisfactionNote');
-if(note)note.textContent=result.totalDemand===0?'住宅がないため、満足度は100点として計算しているよ。':'住宅の需要のうち、供給できた割合を点数にしているよ。';
+if(note)note.textContent=result.totalDemand===0?'住宅がないときの満足度は100%だよ。内訳の数値は供給済み / 総需要。':'内訳の数値は供給済み / 総需要。合計には項目ごとの配点を使っているよ。';
 result.rows.forEach(row=>{
 const element=section.querySelector('.satisfaction-row[data-satisfaction="'+row.key+'"]');
 if(!element)return;
 const value=element.querySelector('.satisfaction-value');
+const quantity=element.querySelector('.satisfaction-quantity');
 const fill=element.querySelector('.satisfaction-fill');
-if(value)value.textContent=row.score;
-if(fill)fill.style.width=(row.rate*100)+'%';
+const percent=row.rate*100;
+if(value)value.textContent=Math.round(percent)+'%';
+if(quantity)quantity.textContent=row.servedDemand+' / '+result.totalDemand;
+if(fill)fill.style.width=percent+'%';
 });
 }
 function openSatisfactionDetails(){
