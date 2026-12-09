@@ -1,6 +1,7 @@
 (function(){
 'use strict';
 const SIZE=72,TOTAL=SIZE*SIZE,CELL_SPACING=.55,CELL_SIZE=.53,KEY='english-town-3d-save-v2';
+const POPULATION_PER_LEVEL=15;
 const BUILDINGS=[
 {id:'park',name:'公園',emoji:'🌳',wood:1,coin:0,pop:2,cols:3,rows:3},
 {id:'house',name:'家',emoji:'🏠',wood:2,coin:0,pop:5,serviceDemand:10,cols:2,rows:2},
@@ -1046,6 +1047,16 @@ if(quantity)quantity.textContent=row.servedDemand+' / '+result.totalDemand;
 if(fill)fill.style.width=percent+'%';
 });
 }
+function openLevelProgress(){
+const targetPopulation=state.level*POPULATION_PER_LEVEL;
+const remaining=Math.max(0,targetPopulation-state.population);
+document.getElementById('levelProgressSummary').textContent='Lv.'+(state.level+1)+' まであと '+remaining+' 人';
+document.getElementById('levelProgressPopulation').textContent='現在の人口 '+state.population+'人 ／ 必要な人口 '+targetPopulation+'人';
+const meter=document.getElementById('levelProgressMeter');
+meter.max=POPULATION_PER_LEVEL;
+meter.value=Math.max(0,POPULATION_PER_LEVEL-remaining);
+document.getElementById('levelProgressDialog').showModal();
+}
 function openSatisfactionDetails(){
 const details=document.getElementById('residentSatisfactionSection').cloneNode(true);
 details.removeAttribute('id');
@@ -1452,7 +1463,7 @@ return;
 state.wood-=next.wood;
 state.coin-=next.coin;
 state.population+=next.pop-residentialStats(item,b).pop;
-state.level=Math.floor(state.population/15)+1;
+state.level=Math.floor(state.population/POPULATION_PER_LEVEL)+1;
 item.residentialLevel=target;
 const oldMesh=meshes[anchor];
 if(oldMesh){
@@ -1551,7 +1562,7 @@ const seed=Number.isInteger(seedOverride)?seedOverride:Math.floor(Math.random()*
 state.grid[i]={id:b.id,seed};
 if(RESIDENTIAL_LEVELS[b.id])state.grid[i].residentialLevel=1;
 footprint.slice(1).forEach(index=>{state.grid[index]={id:'occupied',anchor:i};});
-const lv=Math.floor(state.population/15)+1;
+const lv=Math.floor(state.population/POPULATION_PER_LEVEL)+1;
 if(lv>state.level){state.level=lv;toast('🎉 街がレベル '+lv+' にアップ！');}
 else toast(b.name+'を'+b.cols+'×'+b.rows+'マスで建てたよ！');
 sync();update();save(false);
@@ -1573,7 +1584,7 @@ const refundWood=Math.floor((b.wood||0)/2),refundCoin=Math.floor((b.coin||0)/2);
 state.wood+=refundWood;state.coin+=refundCoin;
 clearBuilding(anchor);toast('建物を撤去！ 木材 +'+refundWood+'、コイン +'+refundCoin+'（半額返金）');
 }
-state.level=Math.max(1,Math.floor(state.population/15)+1);
+state.level=Math.max(1,Math.floor(state.population/POPULATION_PER_LEVEL)+1);
 sync();update();save(false);
 }
 function nextQuiz(){state.answered=false;state.current=QUIZ[Math.floor(Math.random()*QUIZ.length)];document.getElementById('question').textContent=state.current[0];document.getElementById('feedback').textContent='正しい意味を選んでね！';document.getElementById('next').disabled=true;const root=document.getElementById('answers');root.innerHTML='';state.current[2].slice().sort(()=>Math.random()-.5).forEach(opt=>{const b=document.createElement('button');b.className='answer';b.textContent=opt;b.addEventListener('click',()=>answer(opt,b));root.appendChild(b)})}
@@ -1581,6 +1592,7 @@ function answer(opt,btn){if(state.answered||!Number.isInteger(state.activeFactor
 document.getElementById('speak').addEventListener('click',()=>{if(!state.current)return;if(!('speechSynthesis'in window)){toast('このブラウザでは発音機能を使えません');return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(state.current[0]);u.lang='en-US';u.rate=.85;speechSynthesis.speak(u)});
 document.getElementById('next').addEventListener('click',nextQuiz);document.getElementById('save').addEventListener('click',()=>save(true));
 document.getElementById('menuToggle').addEventListener('click',()=>setMenuOpen(!document.getElementById('gameMenu').classList.contains('open')));
+document.getElementById('openLevelProgress').addEventListener('click',openLevelProgress);
 document.getElementById('openSatisfactionDetails').addEventListener('click',openSatisfactionDetails);
 document.getElementById('closeMenu').addEventListener('click',()=>setMenuOpen(false));
 document.getElementById('coverageToggle').addEventListener('click',()=>{policeCoverageVisible=!policeCoverageVisible;refreshPoliceCoverage();update();});
@@ -1597,7 +1609,7 @@ document.getElementById('confirmAction').addEventListener('click',runConfirmedAc
 document.getElementById('actionConfirm').addEventListener('click',e=>{if(e.target.id==='actionConfirm')closeActionConfirm()});
 document.getElementById('closeFactoryQuiz').addEventListener('click',()=>setFactoryQuizOpen(false));
 document.getElementById('factoryQuizPanel').addEventListener('click',e=>{if(e.target.id==='factoryQuizPanel')setFactoryQuizOpen(false)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.getElementById('satisfactionDialog').open){closeActionConfirm();setMenuOpen(false);setFactoryQuizOpen(false)}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('.hud-dialog[open]')){closeActionConfirm();setMenuOpen(false);setFactoryQuizOpen(false)}});
 document.getElementById('reset').addEventListener('click',()=>{if(!confirm('街とセーブデータを最初からにする？'))return;clearPlacementPreview();localStorage.removeItem(KEY);state.wood=4;state.coin=3;state.population=0;state.solved=0;state.level=1;state.grid=Array(TOTAL).fill(null);state.selected=null;state.activeFactory=null;setFactoryQuizOpen(false);meshes.forEach(m=>{if(m)scene.remove(m)});meshes=Array(TOTAL).fill(null);sync();update();save(false);toast('新しい街をスタート！')});
 load();update();init3D();save(false);
 })();

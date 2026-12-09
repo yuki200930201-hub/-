@@ -192,13 +192,18 @@ button.secondary{background:#e9eff4;color:#536273}
 .placement-buttons button{width:44px;height:44px;border-radius:12px;font-size:23px}
 }
 
+/* 上部HUDの詳細 */
+.hud-button{font-family:inherit;pointer-events:auto;cursor:pointer;touch-action:manipulation}
+.hud-button:focus-visible{outline:2px solid #24945a;outline-offset:2px}
+.hud-dialog{width:min(390px,calc(100% - 28px));max-height:calc(100dvh - 28px);padding:16px;border:1px solid #dce8df;border-radius:20px;background:#fff;color:var(--ink);box-shadow:0 22px 70px #13263b66;overscroll-behavior:contain}
+.hud-dialog::backdrop{background:#17253688}
+.hud-dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hud-dialog-heading h2{margin:0}
+.level-progress-summary{margin:12px 0 4px;color:#855c26;font-size:21px;font-weight:800}
+.level-progress-meter{width:100%;height:10px;margin-bottom:5px;accent-color:var(--gold)}
+
 /* 住民満足度 */
-.satisfaction-hud-stat{flex:none;border-color:#a8d9bb;background:#f2fff6;font-family:inherit;pointer-events:auto;cursor:pointer;touch-action:manipulation}
-.satisfaction-hud-stat:focus-visible{outline:2px solid #24945a;outline-offset:2px}
-#satisfactionDialog{width:min(390px,calc(100% - 28px));max-height:calc(100dvh - 28px);padding:16px;border:1px solid #dce8df;border-radius:20px;background:#fff;color:var(--ink);box-shadow:0 22px 70px #13263b66;overscroll-behavior:contain}
-#satisfactionDialog::backdrop{background:#17253688}
-.satisfaction-dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.satisfaction-dialog-heading h2{margin:0}
+.satisfaction-hud-stat{flex:none;border-color:#a8d9bb;background:#f2fff6}
 #satisfactionDialogDetails .satisfaction-section{padding-bottom:0}
 .satisfaction-total-line{display:flex;align-items:baseline;gap:5px;margin:5px 0 2px}
 .satisfaction-total-line>strong{font-size:27px;line-height:1.25;color:#24945a;font-weight:900;font-variant-numeric:tabular-nums}

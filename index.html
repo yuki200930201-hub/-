@@ -9,19 +9,19 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=satisfaction-demand-20261209">
+<link rel="stylesheet" href="style.css?v=level-progress-20261209">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
 <header id="gameHud">
   <div class="brand">🏙️ English Town 3D <span>英語で街づくり</span></div>
   <div class="stats">
-    <div class="stat">⭐ Lv.<span id="level">1</span></div>
+    <button id="openLevelProgress" class="stat hud-button" type="button" aria-haspopup="dialog" aria-controls="levelProgressDialog">⭐ Lv.<span id="level">1</span></button>
     <div class="stat">🪵 木材 <span id="wood">4</span></div>
     <div class="stat">🪙 コイン <span id="coin">3</span></div>
     <div class="stat">👥 人口 <span id="population">0</span></div>
   </div>
-  <button id="openSatisfactionDetails" class="stat satisfaction-hud-stat" type="button" aria-haspopup="dialog" aria-controls="satisfactionDialog">😊 満足度 <span id="satisfactionHud">100</span>%</button>
+  <button id="openSatisfactionDetails" class="stat hud-button satisfaction-hud-stat" type="button" aria-haspopup="dialog" aria-controls="satisfactionDialog">😊 満足度 <span id="satisfactionHud">100</span>%</button>
 </header>
 <button id="menuToggle" class="menu-toggle" type="button" aria-controls="gameMenu" aria-expanded="false">☰ メニュー</button>
 <aside id="gameMenu" aria-hidden="true">
@@ -115,8 +115,17 @@
   </section>
   <div class="menu-foot">セーブデータはこのブラウザ内に保存されます。</div>
 </aside>
-<dialog id="satisfactionDialog" aria-labelledby="satisfactionDialogTitle">
-  <div class="satisfaction-dialog-heading">
+<dialog id="levelProgressDialog" class="hud-dialog" aria-labelledby="levelProgressTitle">
+  <div class="hud-dialog-heading">
+    <h2 id="levelProgressTitle">⭐ 街レベル</h2>
+    <form method="dialog"><button class="close-menu" type="submit" aria-label="街レベルを閉じる" autofocus>×</button></form>
+  </div>
+  <p id="levelProgressSummary" class="level-progress-summary"></p>
+  <progress id="levelProgressMeter" class="level-progress-meter" aria-label="次のレベルまでの進捗"></progress>
+  <p id="levelProgressPopulation" class="sub"></p>
+</dialog>
+<dialog id="satisfactionDialog" class="hud-dialog" aria-labelledby="satisfactionDialogTitle">
+  <div class="hud-dialog-heading">
     <h2 id="satisfactionDialogTitle">😊 住民満足度</h2>
     <form method="dialog"><button class="close-menu" type="submit" aria-label="住民満足度を閉じる" autofocus>×</button></form>
   </div>
@@ -167,6 +176,6 @@
 </div>
 <div id="toolStatus" aria-live="polite"><span id="toolStatusText"></span><button id="cancelTool" class="tool-status-cancel" type="button">キャンセル</button></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="game.js?v=satisfaction-demand-20261209"></script>
+<script src="game.js?v=level-progress-20261209"></script>
 </body>
 </html>
