@@ -27,6 +27,20 @@ let population=0;
 for(let current=1;current<level;current++)population+=populationForNextLevel(current);
 return population;
 }
+// インフラ施設の解放レベル。施設ごとの数値を変更すると建築・表示・満足度に反映される。
+const INFRA_UNLOCK_LEVELS={
+water_tower:2,water_tank:5,pumping_station:10,
+small_sewer_pipe:3,sewer_pipe:6,large_sewage_plant:11,
+garbage_site:3,incinerator:6,recycling_plant:11,
+koban:4,police_station:7,police_hq:12,
+small_fire_station:4,fire_station:7,central_fire_station:12,
+clinic:5,hospital:8,university_hospital:13,
+wind_plant:2,coal_plant:3,large_wind_plant:5,solar_plant:6,oil_plant:8,nuclear_plant:12,fusion_plant:15
+};
+const INFRA_CATEGORY_CAPACITY={
+'水道':'waterCapacity','発電':'powerCapacity','警察':'policeCapacity','下水':'sewageCapacity',
+'医療':'healthCapacity','消防':'fireCapacity','ゴミ処理':'garbageCapacity'
+};
 const BUILDINGS=[
 {id:'park',name:'公園',emoji:'🌳',wood:1,coin:0,pop:2,cols:3,rows:3},
 {id:'house',name:'家',emoji:'🏠',wood:2,coin:0,pop:5,serviceDemand:10,cols:2,rows:2},
@@ -243,7 +257,14 @@ const level=residentialLevel(item);
 return level===1?b:RESIDENTIAL_LEVELS[b.id][level-1];
 }
 function requiredConstructionLevel(b){
-return b.unlockLevel??RESIDENTIAL_LEVELS[b.id]?.[0].playerLevel??1;
+return INFRA_UNLOCK_LEVELS[b.id]??b.unlockLevel??RESIDENTIAL_LEVELS[b.id]?.[0].playerLevel??1;
+}
+// 各カテゴリの最初の施設の解放レベルを、施設別設定から自動算出する。
+function infrastructureUnlockLevel(capacityKey){
+return Math.min(...BUILDINGS.filter(b=>b[capacityKey]>0).map(requiredConstructionLevel));
+}
+function infrastructureUnlocked(capacityKey){
+return state.level>=infrastructureUnlockLevel(capacityKey);
 }
 function handleCancelToolInput(e){
 const target=e.target;
@@ -572,10 +593,12 @@ const detail=b.serviceDemand?'<small>需要 '+b.serviceDemand+'</small><small>�
 btn.innerHTML='<span class="emoji">'+b.emoji+'</span><strong>'+b.name+'</strong>'+('<small>'+costLabel(constructionCost(b))+'</small>')+(b.coverage?'<small>'+(b.coverageType==='health'?'🩺':(b.coverageType==='fire'?'🚒':'🛡️'))+' 半径 '+b.coverage+'</small>':'')+(b.id==='road'?'<small>道路 1×1</small>':detail+'<small>敷地 '+b.cols+'×'+b.rows+'</small>');
 if(locked){
 const requirement=document.createElement('small');
-requirement.textContent='街 Lv.'+requiredLevel+' で解放';
+requirement.className='unlock-requirement';
+requirement.textContent='🔒 街 Lv.'+requiredLevel+' で解放';
 btn.appendChild(requirement);
 }
 btn.addEventListener('click',()=>{
+if(state.level<requiredConstructionLevel(b))return;
 state.selected=state.selected===b.id?null:b.id;
 state.moveSource=null;updateMoveHighlight();
 if(state.selected&&b.id!=='road')startBuildingPlacement(b);else clearPlacementPreview();
@@ -590,7 +613,11 @@ const title=document.createElement('div');title.className='category-view-heading
 const picker=document.createElement('div');picker.className='category-picker';
 groups.forEach(group=>{
 const tile=document.createElement('button');tile.type='button';tile.className='category-picker-item';
-tile.innerHTML='<span class="category-picker-icon">'+group.emoji+'</span><strong>'+group.name+'</strong><small>'+group.ids.length+'種類</small>';
+const capacityKey=INFRA_CATEGORY_CAPACITY[group.name];
+const unlockLevel=capacityKey?infrastructureUnlockLevel(capacityKey):null;
+const locked=capacityKey&&!infrastructureUnlocked(capacityKey);
+tile.classList.toggle('category-locked',Boolean(locked));
+tile.innerHTML='<span class="category-picker-icon">'+group.emoji+'</span><strong>'+group.name+'</strong><small>'+(locked?'🔒 Lv.'+unlockLevel+'で解放':group.ids.length+'種類')+'</small>';
 tile.addEventListener('click',()=>{renderMenu.activeCategory=group.name;renderMenu();});
 picker.appendChild(tile);
 });
@@ -601,6 +628,12 @@ const back=document.createElement('button');back.type='button';back.className='c
 back.addEventListener('click',()=>{renderMenu.activeCategory=null;renderMenu();});
 const heading=document.createElement('div');heading.className='category-detail-heading';heading.innerHTML='<span>'+active.emoji+'</span><strong>'+active.name+'</strong><small>'+active.ids.length+'種類</small>';
 top.append(back,heading);root.appendChild(top);
+const capacityKey=INFRA_CATEGORY_CAPACITY[active.name];
+if(capacityKey&&!infrastructureUnlocked(capacityKey)){
+const notice=document.createElement('p');notice.className='sub infra-unlock-notice';
+notice.textContent='🔒 街 Lv.'+infrastructureUnlockLevel(capacityKey)+' で解放されるよ。解放までは満足度の減点なし。';
+root.appendChild(notice);
+}
 if(active.name==='ツール'){
 const grid=document.createElement('div');grid.className='buildings category-buildings';
 const erase=document.createElement('button');erase.type='button';erase.className='build erase-tool'+(state.selected==='bulldozer'?' selected':'');
@@ -1107,8 +1140,10 @@ const definitions=[
 const totalDemand=supplies.water.totalDemand;
 const rows=definitions.map(definition=>{
 const {servedDemand}=supplies[definition.key];
+const unlockLevel=infrastructureUnlockLevel(definition.key+'Capacity');
+const unlocked=state.level>=unlockLevel;
 const rate=totalDemand===0?1:Math.max(0,Math.min(1,servedDemand/totalDemand));
-return {...definition,servedDemand,rate,score:Math.round(definition.points*rate)};
+return {...definition,servedDemand,rate,unlockLevel,unlocked,score:unlocked?Math.round(definition.points*rate):definition.points};
 });
 return {score:rows.reduce((sum,row)=>sum+row.score,0),totalDemand,rows};
 }
@@ -1119,7 +1154,7 @@ if(hud)hud.textContent=result.score;
 const total=document.getElementById('satisfactionTotal');
 if(total)total.textContent=result.score;
 const note=document.getElementById('satisfactionNote');
-if(note)note.textContent=result.totalDemand===0?'住宅がないときの満足度は100%だよ。内訳の数値は供給済み / 総需要。':'内訳の数値は供給済み / 総需要。合計には項目ごとの配点を使っているよ。';
+if(note)note.textContent=(result.totalDemand===0?'住宅がないときの満足度は100%だよ。':'内訳の数値は供給済み / 総需要。合計には項目ごとの配点を使っているよ。')+' 未解放のインフラは減点されないよ。';
 result.rows.forEach(row=>{
 const element=section.querySelector('.satisfaction-row[data-satisfaction="'+row.key+'"]');
 if(!element)return;
@@ -1127,9 +1162,10 @@ const value=element.querySelector('.satisfaction-value');
 const quantity=element.querySelector('.satisfaction-quantity');
 const fill=element.querySelector('.satisfaction-fill');
 const percent=row.rate*100;
-if(value)value.textContent=Math.round(percent)+'%';
-if(quantity)quantity.textContent=row.servedDemand+' / '+result.totalDemand;
-if(fill)fill.style.width=percent+'%';
+element.classList.toggle('is-locked',!row.unlocked);
+if(value)value.textContent=row.unlocked?Math.round(percent)+'%':'🔒 未解放';
+if(quantity)quantity.textContent=row.unlocked?row.servedDemand+' / '+result.totalDemand:'Lv.'+row.unlockLevel;
+if(fill)fill.style.width=row.unlocked?percent+'%':'0%';
 });
 }
 function openLevelProgress(){
@@ -1278,6 +1314,8 @@ else if(category==='水道')supply=calculateWaterSupply();
 else if(category==='ゴミ処理')supply=calculateGarbageSupply();
 else if(category==='下水')supply=calculateSewageSupply();
 else if(category==='発電')supply=calculatePowerSupply();
+const capacityKey=INFRA_CATEGORY_CAPACITY[category];
+if(capacityKey&&!infrastructureUnlocked(capacityKey))supply=null;
 const served=supply?supply.servedAnchors:null;
 const suppliedColor=new THREE.Color(0x9acd32);
 const unsuppliedColor=new THREE.Color(0xff3333);

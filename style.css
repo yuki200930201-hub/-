@@ -224,3 +224,10 @@ button.secondary{background:#e9eff4;color:#536273}
 .production-choice{min-height:78px;padding:8px 5px}
 .production-choice small{font-size:11px;overflow-wrap:anywhere}
 #factoryQuizContent[hidden]{display:none!important}
+
+/* インフラの解放状況（未解放カテゴリも内容の確認はできる） */
+.category-picker-item.category-locked{background:#f2f5f7;border-color:#dfe6eb}
+.category-picker-item.category-locked small,.build .unlock-requirement{color:#53687d;font-weight:800}
+.infra-unlock-notice{margin:8px 0;padding:8px 10px;border-radius:10px;background:#f1f5f9;color:#53687d}
+.satisfaction-row.is-locked .satisfaction-row-head strong{color:#718096}
+.satisfaction-row.is-locked .satisfaction-meter{background:#e7ebef}

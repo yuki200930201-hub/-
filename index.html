@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=materials-20261210">
+<link rel="stylesheet" href="style.css?v=infra-unlocks-20261210">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -94,7 +94,7 @@
     <div class="satisfaction-total-line">
       <strong><span id="satisfactionTotal">100</span><small>%</small></strong>
     </div>
-    <p id="satisfactionNote" class="sub">住宅がないときの満足度は100%だよ。内訳の数値は供給済み / 総需要。</p>
+    <p id="satisfactionNote" class="sub">住宅がないときの満足度は100%だよ。未解放のインフラは減点されないよ。</p>
     <div class="satisfaction-breakdown">
       <div class="satisfaction-row" data-satisfaction="water"><div class="satisfaction-row-head"><span>💧 水道</span><strong><span class="satisfaction-value">100%</span> <small class="satisfaction-quantity">0 / 0</small></strong></div><div class="satisfaction-meter"><span class="satisfaction-fill"></span></div></div>
       <div class="satisfaction-row" data-satisfaction="power"><div class="satisfaction-row-head"><span>⚡ 電気</span><strong><span class="satisfaction-value">100%</span> <small class="satisfaction-quantity">0 / 0</small></strong></div><div class="satisfaction-meter"><span class="satisfaction-fill"></span></div></div>
@@ -179,6 +179,6 @@
 </div>
 <div id="toolStatus" aria-live="polite"><span id="toolStatusText"></span><button id="cancelTool" class="tool-status-cancel" type="button">キャンセル</button></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="game.js?v=population-levels-20261210"></script>
+<script src="game.js?v=infra-unlocks-20261210"></script>
 </body>
 </html>
