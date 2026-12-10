@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=infra-unlocks-20261210">
+<link rel="stylesheet" href="style.css?v=infra-guide-20261210">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -115,6 +115,16 @@
   </section>
   <div class="menu-foot">セーブデータはこのブラウザ内に保存されます。</div>
 </aside>
+<dialog id="infraUnlockDialog" class="hud-dialog infra-unlock-dialog" aria-labelledby="infraUnlockTitle">
+  <h2 id="infraUnlockTitle">🎉 インフラ解放</h2>
+  <p id="infraUnlockMessage" class="infra-guide-message"></p>
+  <p id="infraUnlockFacilities" class="infra-guide-facilities"></p>
+  <p id="infraUnlockRemaining" class="sub"></p>
+  <div class="infra-guide-actions">
+    <form method="dialog"><button type="submit" class="action secondary">あとで</button></form>
+    <button id="openInfraUnlockCategory" type="button" class="action" autofocus>確認する</button>
+  </div>
+</dialog>
 <dialog id="levelProgressDialog" class="hud-dialog" aria-labelledby="levelProgressTitle">
   <div class="hud-dialog-heading">
     <h2 id="levelProgressTitle">⭐ 街レベル</h2>
@@ -179,6 +189,6 @@
 </div>
 <div id="toolStatus" aria-live="polite"><span id="toolStatusText"></span><button id="cancelTool" class="tool-status-cancel" type="button">キャンセル</button></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="game.js?v=infra-unlocks-20261210"></script>
+<script src="game.js?v=infra-guide-20261210"></script>
 </body>
 </html>

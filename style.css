@@ -231,3 +231,17 @@ button.secondary{background:#e9eff4;color:#536273}
 .infra-unlock-notice{margin:8px 0;padding:8px 10px;border-radius:10px;background:#f1f5f9;color:#53687d}
 .satisfaction-row.is-locked .satisfaction-row-head strong{color:#718096}
 .satisfaction-row.is-locked .satisfaction-meter{background:#e7ebef}
+
+/* レベルアップ時のインフラ解放案内 */
+.infra-unlock-dialog h2{font-size:18px;margin:0 0 12px;color:#855c26}
+.infra-guide-message{font-size:14px;font-weight:800;line-height:1.5;margin:0 0 10px}
+.infra-guide-facilities{font-size:14px;line-height:1.6;font-weight:800;color:#355b78;background:#eef7ff;border-radius:12px;padding:12px;margin:0 0 10px;overflow-wrap:anywhere}
+.infra-guide-actions{display:flex;gap:8px;align-items:stretch;justify-content:flex-end;margin-top:14px}
+.infra-guide-actions form{display:flex;margin:0}
+.infra-guide-actions button{min-height:44px;font-size:13px;white-space:normal}
+.infra-guide-link{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#f2f8ff;border:1px solid #cfe4f6;border-radius:12px;padding:8px;margin:0 0 8px;font-size:11px;font-weight:800;color:#3b5d7b}
+.infra-guide-link button{flex:none;min-height:36px;max-width:60%;overflow-wrap:anywhere;font-size:11px}
+.infra-guide-notice{margin:4px 0 6px;padding:7px 9px;border-radius:9px;background:#fff6db;color:#82611c}
+.category-buildings .build.new-infra-building{border-color:#d9a337;box-shadow:inset 0 0 0 1px #eac36e;background:#fff9e8}
+.category-buildings .build.new-infra-building:disabled{opacity:1;background:#f5f4ef;color:#8190a1;cursor:not-allowed}
+.category-buildings .build .new-infra-label{color:#92671c;font-weight:800}
