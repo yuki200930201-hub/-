@@ -1,7 +1,8 @@
 (function(){
 'use strict';
 const SIZE=72,TOTAL=SIZE*SIZE,CELL_SPACING=.55,CELL_SIZE=.53,KEY='english-town-3d-save-v2';
-const FIRST_LEVEL_POPULATION=5,POPULATION_PER_LEVEL=15;
+// プレイヤーの人口レベル設定。Lv.1のみチュートリアル用の必要人口。
+const FIRST_LEVEL_POPULATION=5,POPULATION_PER_LEVEL=15,POPULATION_LEVEL_INTERVAL=5,POPULATION_LEVEL_INCREMENT=5;
 const MATERIALS={
 iron:{name:'鉄',emoji:'🔩',level:1,facility:'factory'},
 wood:{name:'木材',emoji:'🪵',level:2,facility:'factory'},
@@ -12,8 +13,20 @@ nail:{name:'釘',emoji:'🔩',level:4,facility:'workshop'}
 // 暫定設定。住宅費用と加工レシピの数量は今後調整する。
 const RECIPES={board:{cost:{wood:2},amount:1},nail:{cost:{iron:1},amount:2}};
 function initialMaterials(){return {iron:4,wood:0,stone:0,board:0,nail:0}}
-function townLevel(population){return population<FIRST_LEVEL_POPULATION?1:2+Math.floor((population-FIRST_LEVEL_POPULATION)/POPULATION_PER_LEVEL)}
-function levelThreshold(level){return level<=1?0:FIRST_LEVEL_POPULATION+(level-2)*POPULATION_PER_LEVEL}
+function populationForNextLevel(level){
+return level===1?FIRST_LEVEL_POPULATION:POPULATION_PER_LEVEL+Math.floor((level-1)/POPULATION_LEVEL_INTERVAL)*POPULATION_LEVEL_INCREMENT;
+}
+function townLevel(population){
+let level=1,remaining=Number.isFinite(population)?Math.max(0,population):0;
+let required=populationForNextLevel(level);
+while(remaining>=required){remaining-=required;level++;required=populationForNextLevel(level);}
+return level;
+}
+function levelThreshold(level){
+let population=0;
+for(let current=1;current<level;current++)population+=populationForNextLevel(current);
+return population;
+}
 const BUILDINGS=[
 {id:'park',name:'公園',emoji:'🌳',wood:1,coin:0,pop:2,cols:3,rows:3},
 {id:'house',name:'家',emoji:'🏠',wood:2,coin:0,pop:5,serviceDemand:10,cols:2,rows:2},
