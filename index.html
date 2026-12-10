@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=level-progress-20261209">
+<link rel="stylesheet" href="style.css?v=materials-20261210">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -17,7 +17,7 @@
   <div class="brand">🏙️ English Town 3D <span>英語で街づくり</span></div>
   <div class="stats">
     <button id="openLevelProgress" class="stat hud-button" type="button" aria-haspopup="dialog" aria-controls="levelProgressDialog">⭐ Lv.<span id="level">1</span></button>
-    <div class="stat">🪵 木材 <span id="wood">4</span></div>
+    <button id="openMaterials" class="stat hud-button" type="button" aria-haspopup="dialog" aria-controls="materialsDialog">📦 <span id="materialSummary">鉄 4</span></button>
     <div class="stat">🪙 コイン <span id="coin">3</span></div>
     <div class="stat">👥 人口 <span id="population">0</span></div>
   </div>
@@ -131,15 +131,18 @@
   </div>
   <div id="satisfactionDialogDetails"></div>
 </dialog>
+<dialog id="materialsDialog" class="hud-dialog" aria-labelledby="materialsDialogTitle"><div class="hud-dialog-heading"><h2 id="materialsDialogTitle">📦 建材一覧</h2><form method="dialog"><button class="close-menu" type="submit" aria-label="建材一覧を閉じる" autofocus>×</button></form></div><div id="materialInventory"></div></dialog>
 <div id="factoryQuizPanel" role="dialog" aria-modal="true" aria-labelledby="factoryQuizTitle" aria-hidden="true">
   <div class="factory-quiz-card">
     <div class="factory-quiz-heading">
-      <div><strong id="factoryQuizTitle">🏭 工場の英語クイズ</strong><small>正解すると木材 +1、コイン +1！</small></div>
+      <div><strong id="factoryQuizTitle">🏭 工場</strong><small id="productionSubtitle">生産する建材を選んでね</small></div>
       <button id="closeFactoryQuiz" class="close-menu" type="button" aria-label="クイズを閉じる">×</button>
     </div>
-      <section class="factory-quiz-content">
+    <p id="productionStatus" class="sub" aria-live="polite"></p>
+    <div id="productionChoices" class="buildings production-choices"></div>
+    <section id="factoryQuizContent" class="factory-quiz-content" hidden>
     <h2>📚 英語クイズ</h2>
-    <p class="sub" id="quizHint">まず工場を建てよう。工場をタップして正解すると木材 +1、コイン +1！</p>
+    <p class="sub" id="quizHint">生産する建材を選択してね。</p>
     <div class="quizword">
       <div class="sub">この英語の意味はどれ？</div>
       <div class="word-row"><div id="question" class="word">apple</div><button id="speak" class="action speak" aria-label="発音を聞く">🔊</button></div>
@@ -176,6 +179,6 @@
 </div>
 <div id="toolStatus" aria-live="polite"><span id="toolStatusText"></span><button id="cancelTool" class="tool-status-cancel" type="button">キャンセル</button></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="game.js?v=residential-population-20261210"></script>
+<script src="game.js?v=materials-20261210"></script>
 </body>
 </html>
