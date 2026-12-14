@@ -1,18 +1,13 @@
 (function(){
 'use strict';
-const SIZE=72,TOTAL=SIZE*SIZE,CELL_SPACING=.55,CELL_SIZE=.53,KEY='english-town-3d-save-v2';
+const SIZE=72,TOTAL=SIZE*SIZE,CELL_SPACING=.55,CELL_SIZE=.53,KEY='english-town-3d-save-v3',LEGACY_KEY='english-town-3d-save-v2';
 // プレイヤーの人口レベル設定。Lv.1のみチュートリアル用の必要人口。
 const FIRST_LEVEL_POPULATION=5,POPULATION_PER_LEVEL=15,POPULATION_LEVEL_INTERVAL=5,POPULATION_LEVEL_INCREMENT=5;
-const MATERIALS={
-iron:{name:'鉄',emoji:'🔩',level:1,facility:'factory'},
-wood:{name:'木材',emoji:'🪵',level:2,facility:'factory'},
-stone:{name:'石材',emoji:'🪨',level:3,facility:'factory'},
-board:{name:'木の板',emoji:'🪚',level:4,facility:'workshop'},
-nail:{name:'釘',emoji:'🔩',level:4,facility:'workshop'}
-};
-// 暫定設定。住宅費用と加工レシピの数量は今後調整する。
-const RECIPES={board:{cost:{wood:2},amount:1},nail:{cost:{iron:1},amount:2}};
-function initialMaterials(){return {iron:4,wood:0,stone:0,board:0,nail:0}}
+const MATERIALS={...PRODUCTION_ITEMS,stone:{name:'石材（旧資材）',emoji:'🪨',level:Infinity,legacy:true}};
+const RECIPES=PRODUCTION_RECIPES;
+const STORE_BY_ID=new Map(PRODUCTION_STORES.map(store=>[store.id,store]));
+const PRODUCTION_FACILITIES=new Set(['factory',...STORE_BY_ID.keys()]);
+function initialMaterials(){return Object.fromEntries(Object.keys(MATERIALS).map(k=>[k,k==='iron'?4:0]));}
 function populationForNextLevel(level){
 return level===1?FIRST_LEVEL_POPULATION:POPULATION_PER_LEVEL+Math.floor((level-1)/POPULATION_LEVEL_INTERVAL)*POPULATION_LEVEL_INCREMENT;
 }
@@ -47,7 +42,7 @@ const BUILDINGS=[
 {id:'cafe',name:'カフェ',emoji:'☕',wood:3,coin:2,pop:12,cols:2,rows:3},
 {id:'tower',name:'ビル',emoji:'🏢',wood:5,coin:4,pop:25,serviceDemand:30,cols:2,rows:2},
 {id:'factory',name:'工場',emoji:'🏭',wood:0,coin:0,pop:0,cols:2,rows:2,maxCount:3},
-{id:'workshop',name:'工務店',emoji:'🛠️',wood:0,coin:0,pop:0,cols:2,rows:2,unlockLevel:4},
+...PRODUCTION_STORES.map(({id,name,emoji,unlockLevel})=>({id,name,emoji,unlockLevel,wood:0,coin:0,pop:0,cols:2,rows:2})),
 {id:'police_hq',name:'警察本部',emoji:'🏢',wood:8,coin:8,pop:0,cols:3,rows:3,coverage:12,coverageRank:3,coverageType:'police',policeCapacity:400},
 {id:'police_station',name:'警察署',emoji:'🚔',wood:5,coin:4,pop:0,cols:2,rows:2,coverage:8,coverageRank:2,coverageType:'police',policeCapacity:200},
 {id:'koban',name:'交番',emoji:'🚨',wood:2,coin:2,pop:0,cols:1,rows:1,coverage:4,coverageRank:1,coverageType:'police',policeCapacity:100},
@@ -90,7 +85,7 @@ const BUILDING_CATEGORIES=[
 {name:'ゴミ処理',emoji:'🗑️',ids:['garbage_site','incinerator','recycling_plant']},
 {name:'下水',emoji:'🚰',ids:['small_sewer_pipe','sewer_pipe','large_sewage_plant']},
 {name:'発電',emoji:'⚡',ids:['wind_plant','coal_plant','large_wind_plant','solar_plant','oil_plant','nuclear_plant','fusion_plant']},
-{name:'産業',emoji:'🏭',ids:['factory','workshop']},
+{name:'産業',emoji:'🏭',ids:[...PRODUCTION_FACILITIES]},
 {name:'行政',emoji:'🏛️',ids:['town_office','city_hall','mayor_residence','storage_center','bank']},
 {name:'道路',emoji:'🛣️',ids:['road']},
 {name:'ツール',emoji:'🧰',ids:['bulldozer','move']}
@@ -135,13 +130,13 @@ function legacyCost(b){return Object.fromEntries(Object.entries({wood:b.wood||0,
 function constructionCost(b){
 if(b.id==='house')return {iron:b.wood};
 if(b.id==='tower')return {wood:b.wood};
-if(b.id==='factory'||b.id==='workshop')return {};
+if(PRODUCTION_FACILITIES.has(b.id))return {};
 if(['policeCapacity','healthCapacity','fireCapacity','waterCapacity','powerCapacity','garbageCapacity','sewageCapacity'].some(k=>b[k]))return {coin:b.coin};
 return legacyCost(b);
 }
 function upgradeCost(next){return {wood:next.wood}}
 function resourceCount(k){return k==='coin'?state.coin:state.materials[k]||0}
-function resourceUnlocked(k){return k==='coin'||!!MATERIALS[k]&&state.level>=MATERIALS[k].level}
+function resourceUnlocked(k){return k==='coin'||Object.hasOwn(MATERIALS,k)&&!MATERIALS[k].legacy&&state.level>=MATERIALS[k].level}
 function canPay(cost){return Object.entries(cost).every(([k,n])=>resourceUnlocked(k)&&resourceCount(k)>=n)}
 function changeResource(k,n){if(k==='coin')state.coin+=n;else state.materials[k]+=n}
 function pay(cost){if(!canPay(cost))return false;Object.entries(cost).forEach(([k,n])=>changeResource(k,-n));return true}
@@ -150,15 +145,25 @@ function cleanCost(value,fallback){if(!value||typeof value!=='object'||Array.isA
 function refundCost(item,b){return Object.fromEntries(Object.entries(cleanCost(item.constructionCost,legacyCost(b))).map(([k,n])=>[k,Math.floor(n/2)]).filter(([,n])=>n>0))}
 function credit(cost){Object.entries(cost).forEach(([k,n])=>changeResource(k,n))}
 function updateMaterialInventory(){
-document.getElementById('materialSummary').textContent=state.level===1?'鉄 '+state.materials.iron:'建材';
+document.getElementById('materialSummary').textContent=state.level===1?'鉄 '+state.materials.iron:'資材・商品';
+if(!document.getElementById('materialsDialog').open)return;
 const root=document.getElementById('materialInventory');root.replaceChildren();
-Object.entries(MATERIALS).forEach(([k,m])=>{
+const entries=Object.entries(MATERIALS);
+const groups=[['factory','基本素材'],...PRODUCTION_STORES.map(store=>[store.id,store.name]),['legacy','旧セーブから引き継いだ素材']];
+for(const [facility,title] of groups){
+const items=entries.filter(([k,m])=>facility==='legacy'?m.legacy&&resourceCount(k)>0:m.facility===facility);
+if(!items.length)continue;
+const section=document.createElement('section');section.className='material-inventory-group';
+const heading=document.createElement('h3');heading.textContent=title;section.appendChild(heading);
+for(const [k,m] of items){
 const row=document.createElement('div');row.className='material-inventory-row';
-const label=document.createElement('span');label.textContent=m.emoji+' '+m.name+(resourceUnlocked(k)?'':' 🔒 Lv.'+m.level);
-const amount=document.createElement('strong');amount.textContent=resourceCount(k)+' 個';row.append(label,amount);root.appendChild(row);
-});
+const label=document.createElement('span');label.textContent=m.emoji+' '+m.name+(m.legacy?'・新規入手不可':(resourceUnlocked(k)?'':' 🔒 Lv.'+m.level));
+const amount=document.createElement('strong');amount.textContent=resourceCount(k)+' 個';row.append(label,amount);section.appendChild(row);
 }
-function openMaterialInventory(){updateMaterialInventory();document.getElementById('materialsDialog').showModal()}
+root.appendChild(section);
+}
+}
+function openMaterialInventory(){document.getElementById('materialsDialog').showModal();updateMaterialInventory();}
 let scene,camera,renderer,controls,raycaster,mouse,tiles=[],meshes=Array(TOTAL).fill(null),down=null;
 let cameraPanActive=false;
 let pendingAction=null;
@@ -210,46 +215,69 @@ function setFactoryQuizOpen(open){
 const panel=document.getElementById('factoryQuizPanel');panel.classList.toggle('open',open);panel.setAttribute('aria-hidden',String(!open));
 if(!open){state.activeFactory=null;state.activeMaterial=null;state.current=null;state.answered=true;}
 }
-function activeProductionFacility(){const id=Number.isInteger(state.activeFactory)?state.grid[state.activeFactory]?.id:null;return id==='factory'||id==='workshop'?id:null}
+function activeProductionFacility(){
+const id=Number.isInteger(state.activeFactory)?state.grid[state.activeFactory]?.id:null;
+const store=STORE_BY_ID.get(id);
+return id==='factory'||(store&&state.level>=store.unlockLevel)?id:null;
+}
+function recipeLabel(k,n){
+return MATERIALS[k].name+' '+resourceCount(k)+'/'+n;
+}
 function renderProductionChoices(){
 const facility=activeProductionFacility(),root=document.getElementById('productionChoices');root.replaceChildren();
-Object.entries(MATERIALS).filter(([,m])=>m.facility===facility).forEach(([k,m])=>{
-const btn=document.createElement('button');btn.type='button';btn.className='build production-choice'+(k===state.activeMaterial?' selected':'');
+Object.entries(PRODUCTION_ITEMS).filter(([,m])=>m.facility===facility).forEach(([k,m])=>{
+const btn=document.createElement('button');btn.type='button';btn.className='build production-choice'+(k===state.activeMaterial?' selected':'');btn.dataset.product=k;
 const recipe=RECIPES[k],unlocked=resourceUnlocked(k);
-btn.disabled=!unlocked||(facility==='workshop'&&!canPay(recipe.cost));btn.setAttribute('aria-pressed',String(k===state.activeMaterial));
-const icon=document.createElement('span');icon.className='emoji';icon.textContent=m.emoji;
+btn.disabled=!unlocked||Boolean(recipe&&!canPay(recipe.cost));
+if(facility==='factory')btn.setAttribute('aria-pressed',String(k===state.activeMaterial));
+const icon=document.createElement('span');icon.className='emoji';icon.textContent=m.emoji;icon.setAttribute('aria-hidden','true');
 const name=document.createElement('strong');name.textContent=m.name;
 const count=document.createElement('small');count.textContent='所持 '+resourceCount(k);
-const detail=document.createElement('small');detail.textContent=!unlocked?'街 Lv.'+m.level+' で解放':recipe?costLabel(recipe.cost)+' → '+recipe.amount+'個':'正解で +1';
-btn.append(icon,name,count,detail);btn.addEventListener('click',()=>facility==='factory'?chooseMaterial(k):produceMaterial(k));root.appendChild(btn);
+const detail=document.createElement('small');
+detail.textContent=!unlocked?'🔒 街 Lv.'+m.level+' で解放':recipe?(canPay(recipe.cost)?recipe.amount+' 個作る':'材料不足'):'英語クイズの正解で +1';
+btn.append(icon,name,count);
+if(recipe&&unlocked){
+const ingredients=document.createElement('span');ingredients.className='production-ingredients';
+for(const [ingredient,n] of Object.entries(recipe.cost)){
+const line=document.createElement('small');line.textContent=recipeLabel(ingredient,n);
+line.classList.toggle('ingredient-short',resourceCount(ingredient)<n||!resourceUnlocked(ingredient));ingredients.appendChild(line);
+}
+btn.appendChild(ingredients);
+}
+btn.appendChild(detail);btn.addEventListener('click',()=>facility==='factory'?chooseMaterial(k):produceMaterial(k));root.appendChild(btn);
 });
 }
 function chooseMaterial(k){
-if(activeProductionFacility()!=='factory'||MATERIALS[k]?.facility!=='factory'||!resourceUnlocked(k))return;
-state.activeMaterial=k;document.getElementById('factoryQuizContent').hidden=false;
-document.getElementById('quizHint').textContent='生産：'+MATERIALS[k].name+' ｜ 正解で建材 +1、コイン +1';
+if(activeProductionFacility()!=='factory'||PRODUCTION_ITEMS[k]?.facility!=='factory'||!resourceUnlocked(k))return;
+state.activeMaterial=k;const quiz=document.getElementById('factoryQuizContent');quiz.hidden=false;
+document.getElementById('quizHint').textContent='生産：'+MATERIALS[k].name+' ｜ 正解で素材 +1、コイン +1';
 nextQuiz();renderProductionChoices();
+quiz.scrollIntoView({block:'start'});
 }
 function produceMaterial(k){
-if(activeProductionFacility()!=='workshop'||MATERIALS[k]?.facility!=='workshop'||!resourceUnlocked(k))return false;
-const recipe=RECIPES[k];if(!pay(recipe.cost)){renderProductionChoices();return false;}
+const facility=activeProductionFacility(),recipe=Object.hasOwn(RECIPES,k)?RECIPES[k]:null;
+if(!facility||!recipe||PRODUCTION_ITEMS[k]?.facility!==facility||!resourceUnlocked(k))return false;
+if(!pay(recipe.cost)){renderProductionChoices();return false;}
 changeResource(k,recipe.amount);document.getElementById('productionStatus').textContent=MATERIALS[k].name+' を '+recipe.amount+' 個生産したよ！';
 update();save(false);renderProductionChoices();return true;
 }
 function startFactoryQuiz(anchor){
 const id=Number.isInteger(anchor)?state.grid[anchor]?.id:null;
-if(id!=='factory'&&id!=='workshop')return;
-if(id==='workshop'&&state.level<4){toast('工務店は街 Lv.4 で利用できるよ');return;}
+if(!PRODUCTION_FACILITIES.has(id))return;
+const b=BUILDINGS.find(building=>building.id===id),level=requiredConstructionLevel(b);
+if(state.level<level){toast(b.name+'は街 Lv.'+level+' で利用できるよ');return;}
 state.selected=null;updateToolStatus();setMenuOpen(false);state.activeFactory=anchor;state.activeMaterial=null;state.current=null;
-document.getElementById('factoryQuizTitle').textContent=id==='factory'?'🏭 工場':'🛠️ 工務店';
-document.getElementById('productionSubtitle').textContent=id==='factory'?'建材を選択して英語クイズに挑戦':'原材料を消費して加工建材を生産';
-document.getElementById('productionStatus').textContent=id==='factory'?'生産する建材を選んでね。':'原材料と生産量を確認して選択してね。';
+document.getElementById('factoryQuizTitle').textContent=b.emoji+' '+b.name;
+document.getElementById('productionSubtitle').textContent=id==='factory'?'素材を選択して英語クイズに挑戦':'必要なものをそろえて商品を作る';
+document.getElementById('productionStatus').textContent=id==='factory'?'生産する素材を選んでね。':'必要数は「所持／必要」の順。材料が足りないときはボタンを押せないよ。';
 document.getElementById('factoryQuizContent').hidden=true;renderProductionChoices();setFactoryQuizOpen(true);
+document.querySelector('.factory-quiz-card').scrollTop=0;
+document.getElementById('closeFactoryQuiz').focus({preventScroll:true});
 }
 function updateToolStatus(){
 const el=document.getElementById('toolStatus');
 const text=document.getElementById('toolStatusText');
-const labels={road:'道路',park:'公園',house:'家',cafe:'カフェ',tower:'ビル',factory:'工場',workshop:'工務店',town_office:'町役場',city_hall:'市役所',mayor_residence:'市長の邸宅',storage_center:'貯蔵センター',bank:'銀行',water_tower:'貯水塔',water_tank:'貯水槽',pumping_station:'ポンプ場',garbage_site:'ゴミ集積所',incinerator:'ゴミ焼却場',recycling_plant:'リサイクル工場',small_fire_station:'小さな消防署',fire_station:'消防署',central_fire_station:'中央消防署',small_sewer_pipe:'小型下水パイプ',sewer_pipe:'下水パイプ',large_sewage_plant:'大型下水処理施設',solar_plant:'太陽光発電',wind_plant:'風力発電所',large_wind_plant:'大型風力発電所',oil_plant:'石油発電所',coal_plant:'石炭発電所',nuclear_plant:'原子力発電所',fusion_plant:'核融合発電所',bulldozer:'撤去',move:'移動'};
+const labels={road:'道路',park:'公園',house:'家',cafe:'カフェ',tower:'ビル',factory:'工場',...Object.fromEntries(PRODUCTION_STORES.map(({id,name})=>[id,name])),town_office:'町役場',city_hall:'市役所',mayor_residence:'市長の邸宅',storage_center:'貯蔵センター',bank:'銀行',water_tower:'貯水塔',water_tank:'貯水槽',pumping_station:'ポンプ場',garbage_site:'ゴミ集積所',incinerator:'ゴミ焼却場',recycling_plant:'リサイクル工場',small_fire_station:'小さな消防署',fire_station:'消防署',central_fire_station:'中央消防署',small_sewer_pipe:'小型下水パイプ',sewer_pipe:'下水パイプ',large_sewage_plant:'大型下水処理施設',solar_plant:'太陽光発電',wind_plant:'風力発電所',large_wind_plant:'大型風力発電所',oil_plant:'石油発電所',coal_plant:'石炭発電所',nuclear_plant:'原子力発電所',fusion_plant:'核融合発電所',bulldozer:'撤去',move:'移動'};
 text.textContent=state.selected?'選択中：'+(labels[state.selected]||state.selected)+(state.selected==='road'?' ｜ 長押ししてドラッグ':' ｜ マップをタップしてね'):'';
 el.classList.toggle('show',!!state.selected);
 }
@@ -574,7 +602,8 @@ const satisfaction=calculateResidentSatisfaction({water,power,police,sewage,heal
 updateSatisfactionDisplay(satisfaction);
 renderMenu();updateToolStatus();
 }
-function save(show){try{localStorage.setItem(KEY,JSON.stringify({materials:state.materials,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.level,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending}));if(show)toast('💾 セーブしたよ！')}catch(e){toast('保存できませんでした')}}
+let saveWritable=true;
+function save(show){if(!saveWritable){if(show)toast('読み込めないセーブは上書きしません');return;}try{localStorage.setItem(KEY,JSON.stringify({materials:state.materials,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.level,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending}));if(show)toast('💾 セーブしたよ！')}catch(e){toast('保存できませんでした')}}
 function normalizeCell(item){
 if(!item)return null;
 const id=typeof item==='string'?item:item.id;
@@ -618,8 +647,10 @@ state.grid[i]=item;cells.slice(1).forEach(index=>{state.grid[index]={id:'occupie
 }
 function load(){
 try{
-const d=JSON.parse(localStorage.getItem(KEY)||'null');
-if(!d||!Array.isArray(d.grid))return;
+const raw=localStorage.getItem(KEY)??localStorage.getItem(LEGACY_KEY);
+if(raw===null)return;
+const d=JSON.parse(raw);
+if(!d||!Array.isArray(d.grid)||![TOTAL,1296,324,81,25].includes(d.grid.length)){saveWritable=false;return;}
 state.materials=Object.fromEntries(Object.keys(MATERIALS).map(k=>[k,Math.max(0,Math.floor(Number(d.materials?.[k]??(k==='wood'?d.wood:0))||0))]));state.coin=Math.max(0,Number(d.coin)||0);
 state.population=Math.max(0,Number(d.population)||0);state.solved=Math.max(0,Number(d.solved)||0);
 state.level=townLevel(state.population);
@@ -644,7 +675,7 @@ d.grid.forEach((item,i)=>{if(item&&item.id!=='occupied')putMigratedCell(item,Mat
 state.grid=Array(TOTAL).fill(null);
 d.grid.forEach((item,i)=>{if(item&&item.id!=='occupied')putMigratedCell(item,(Math.floor(i/5)+2)*4,((i%5)+2)*4,4)});
 }
-}catch(e){}
+}catch(e){saveWritable=false;}
 }
 function getBuildingLimit(b){return Number.isFinite(b.maxCount)?b.maxCount:(b.id==='factory'?3:Infinity)}
 function buildingCount(id){return state.grid.filter(x=>x&&x.id===id).length}
@@ -827,10 +858,12 @@ box(w*.22,.38,.06,0x536575,.08+.19,0,d/2+.04);
 const chimney=add(new THREE.Mesh(new THREE.BoxGeometry(.19,.58,.19),mat(0x7b8790)),w*.27,.08+h+.35,-d*.2);box(.25,.07,.25,0x59636c,.08+h+.67,w*.27,-d*.2);
 box(w*.78,.09,d*.72,0xd5d9d8,.08+h+.12);
 }
-if(id==='workshop'){
-box(.96,.65,.94,0xd8b084,.405);box(1.03,.12,1.01,0x795b43,.79);
-box(.46,.38,.05,0x9a754e,.27,0,.49);box(.24,.2,.04,0x8bc8de,.49,.30,.49);
-for(const x of [-.31,.31])box(.18,.1,.28,0xad8251,.14,x,-.34);
+const store=STORE_BY_ID.get(id);
+if(store){
+box(.96,.65,.94,store.wall,.405);box(1.03,.12,1.01,store.trim,.79);
+box(.25,.36,.05,store.trim,.26,-.17,.49);box(.29,.21,.04,0x8bc8de,.49,.21,.49);
+box(.88,.09,.23,store.trim,.69,0,.46);box(.84,.05,.07,0xf5eee0,.65,0,.57);
+for(const x of [-.31,.31])box(.18,.1,.28,store.trim,.14,x,-.34);
 }
 if(id==='police_hq'){
 const w=1.62,d=1.62,h=1.02;box(w,h,d,0xe7edf4,.08+h/2);box(w+.08,.12,d+.08,0x315b83,.08+h+.06);box(w*.72,.38,.05,0x79c8e8,.08+h*.58,0,d/2+.03);box(w*.24,.48,.06,0x315b83,.08+.24,0,d/2+.04);box(w*.86,.08,d*.82,0xffffff,.08+h+.15);box(.36,.18,.08,0xf3d56a,.08+h+.26,0,d/2+.05);
@@ -1100,7 +1133,7 @@ box(w*.56,.045,d*.55,0xffda86,.08+h+.41);
 }
 }
 g.rotation.y=Math.floor(rand()*4)*Math.PI/2;
-const spec=BUILDINGS.find(b=>b.id===id),base={park:[1.58,1.58],house:[1.37,1.34],cafe:[1.56,1.45],tower:[1.14,1.14],factory:[1.1,1.1],workshop:[1.03,1.01],police_hq:[1.7,1.7],police_station:[1.1,1.1],koban:[.52,.52],clinic:[.9,.9],hospital:[1.42,1.42],university_hospital:[1.86,1.86],water_tower:[.96,.96],water_tank:[1.48,1.48],pumping_station:[1.84,1.63],garbage_site:[1.28,1.28],incinerator:[1.64,1.5],recycling_plant:[1.84,1.8],small_sewer_pipe:[1.52,1.48],sewer_pipe:[2.18,2.08],large_sewage_plant:[2.78,2.76],small_fire_station:[1.52,1.48],fire_station:[2.14,2.04],central_fire_station:[2.78,2.72],solar_plant:[1.48,1.48],wind_plant:[.75,.75],large_wind_plant:[.75,.75],oil_plant:[1.7,1.55],coal_plant:[1.72,1.55],nuclear_plant:[1.82,1.82],fusion_plant:[1.82,1.82],town_office:[1.48,1.42],city_hall:[1.55,1.48],mayor_residence:[1.58,1.52],storage_center:[2.02,1.48],bank:[1.55,1.42]}[id];
+const spec=BUILDINGS.find(b=>b.id===id),base={park:[1.58,1.58],house:[1.37,1.34],cafe:[1.56,1.45],tower:[1.14,1.14],factory:[1.1,1.1],police_hq:[1.7,1.7],police_station:[1.1,1.1],koban:[.52,.52],clinic:[.9,.9],hospital:[1.42,1.42],university_hospital:[1.86,1.86],water_tower:[.96,.96],water_tank:[1.48,1.48],pumping_station:[1.84,1.63],garbage_site:[1.28,1.28],incinerator:[1.64,1.5],recycling_plant:[1.84,1.8],small_sewer_pipe:[1.52,1.48],sewer_pipe:[2.18,2.08],large_sewage_plant:[2.78,2.76],small_fire_station:[1.52,1.48],fire_station:[2.14,2.04],central_fire_station:[2.78,2.72],solar_plant:[1.48,1.48],wind_plant:[.75,.75],large_wind_plant:[.75,.75],oil_plant:[1.7,1.55],coal_plant:[1.72,1.55],nuclear_plant:[1.82,1.82],fusion_plant:[1.82,1.82],town_office:[1.48,1.42],city_hall:[1.55,1.48],mayor_residence:[1.58,1.52],storage_center:[2.02,1.48],bank:[1.55,1.42]}[id]||(store?[1.03,1.16]:[1,1]);
 g.scale.set(spec.cols*CELL_SPACING*.9/base[0],1,spec.rows*CELL_SPACING*.9/base[1]);
 return g;
 }
@@ -1280,7 +1313,7 @@ function costMaterialUnlockLevel(cost){
 return Math.max(1,...Object.entries(cost).filter(([key,amount])=>key!=='coin'&&amount>0).map(([key])=>MATERIALS[key]?.level??Infinity));
 }
 function getLevelUnlocks(level){
-const materials=Object.entries(MATERIALS).filter(([,m])=>m.level===level).map(([id,m])=>{
+const materials=Object.entries(PRODUCTION_ITEMS).filter(([,m])=>m.level===level).map(([id,m])=>{
 const facility=BUILDINGS.find(b=>b.id===m.facility);
 return {id,emoji:m.emoji,name:m.name,detail:facility?'生産施設：'+facility.name:''};
 });
@@ -1299,7 +1332,7 @@ upgrades.push({id:id+':'+(index+2),emoji:b.emoji,name:b.name+' Lv.'+(index+2),de
 }
 });
 }));
-return [{name:'建材',items:materials},{name:'建物・インフラ施設',items:buildings},{name:'住宅アップグレード',items:upgrades}].filter(group=>group.items.length);
+return [{name:'素材・商品',items:materials},{name:'建物・インフラ施設',items:buildings},{name:'住宅アップグレード',items:upgrades}].filter(group=>group.items.length);
 }
 function renderNextLevelUnlocks(){
 const next=state.level+1,groups=getLevelUnlocks(next);
@@ -1577,7 +1610,7 @@ lastMapTap={x:clientX,y:clientY,time:Date.now()};
 if(!state.selected){
 const anchor=resolveAnchor(index);
 const item=state.grid[anchor];
-if(item?.id==='factory'||item?.id==='workshop'){
+if(PRODUCTION_FACILITIES.has(item?.id)){
 startFactoryQuiz(anchor);
 return;
 }
@@ -1923,6 +1956,6 @@ document.getElementById('actionConfirm').addEventListener('click',e=>{if(e.targe
 document.getElementById('closeFactoryQuiz').addEventListener('click',()=>setFactoryQuizOpen(false));
 document.getElementById('factoryQuizPanel').addEventListener('click',e=>{if(e.target.id==='factoryQuizPanel')setFactoryQuizOpen(false)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('.hud-dialog[open]')){closeActionConfirm();setMenuOpen(false);setFactoryQuizOpen(false)}});
-document.getElementById('reset').addEventListener('click',()=>{if(!confirm('街とセーブデータを最初からにする？'))return;clearPlacementPreview();localStorage.removeItem(KEY);state.materials=initialMaterials();state.coin=3;state.population=0;state.solved=0;state.level=1;state.infraGuideSeen=[];state.infraGuidePending=[];state.infraGuideFocus=[];state.grid=Array(TOTAL).fill(null);state.selected=null;state.activeFactory=null;setFactoryQuizOpen(false);meshes.forEach(m=>{if(m)scene.remove(m)});meshes=Array(TOTAL).fill(null);sync();update();save(false);toast('新しい街をスタート！')});
+document.getElementById('reset').addEventListener('click',()=>{if(!confirm('街とセーブデータを最初からにする？'))return;clearPlacementPreview();saveWritable=true;state.materials=initialMaterials();state.coin=3;state.population=0;state.solved=0;state.level=1;state.infraGuideSeen=[];state.infraGuidePending=[];state.infraGuideFocus=[];state.grid=Array(TOTAL).fill(null);state.selected=null;state.activeFactory=null;setFactoryQuizOpen(false);meshes.forEach(m=>{if(m)scene.remove(m)});meshes=Array(TOTAL).fill(null);sync();update();save(false);toast('新しい街をスタート！')});
 load();update();init3D();save(false);
 })();

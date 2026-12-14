@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=next-level-unlocks-20261214">
+<link rel="stylesheet" href="style.css?v=production-20261214">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -149,12 +149,12 @@
   </div>
   <div id="satisfactionDialogDetails"></div>
 </dialog>
-<dialog id="materialsDialog" class="hud-dialog" aria-labelledby="materialsDialogTitle"><div class="hud-dialog-heading"><h2 id="materialsDialogTitle">📦 建材一覧</h2><form method="dialog"><button class="close-menu" type="submit" aria-label="建材一覧を閉じる" autofocus>×</button></form></div><div id="materialInventory"></div></dialog>
+<dialog id="materialsDialog" class="hud-dialog" aria-labelledby="materialsDialogTitle"><div class="hud-dialog-heading"><h2 id="materialsDialogTitle">📦 素材・商品一覧</h2><form method="dialog"><button class="close-menu" type="submit" aria-label="素材・商品一覧を閉じる" autofocus>×</button></form></div><div id="materialInventory"></div></dialog>
 <div id="factoryQuizPanel" role="dialog" aria-modal="true" aria-labelledby="factoryQuizTitle" aria-hidden="true">
   <div class="factory-quiz-card">
     <div class="factory-quiz-heading">
       <div><strong id="factoryQuizTitle">🏭 工場</strong><small id="productionSubtitle">生産する建材を選んでね</small></div>
-      <button id="closeFactoryQuiz" class="close-menu" type="button" aria-label="クイズを閉じる">×</button>
+      <button id="closeFactoryQuiz" class="close-menu" type="button" aria-label="生産画面を閉じる">×</button>
     </div>
     <p id="productionStatus" class="sub" aria-live="polite"></p>
     <div id="productionChoices" class="buildings production-choices"></div>
@@ -198,6 +198,7 @@
 <div id="toolStatus" aria-live="polite"><span id="toolStatusText"></span><button id="cancelTool" class="tool-status-cancel" type="button">キャンセル</button></div>
 <button id="cameraPanToggle" class="stat hud-button" type="button" aria-pressed="false">✥ 視点移動</button>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="game.js?v=next-level-unlocks-20261214"></script>
+<script src="production-data.js?v=production-20261214"></script>
+<script src="game.js?v=production-20261214"></script>
 </body>
 </html>

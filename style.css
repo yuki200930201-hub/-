@@ -221,11 +221,16 @@ button.secondary{background:#e9eff4;color:#536273}
 .satisfaction-bonus-note{margin:12px 0 0;padding:8px 9px;border-radius:10px;background:#f3f8fb;color:#73869a;font-size:10px;font-weight:800;line-height:1.45}
 
 /* 建材・生産 */
+.material-inventory-group h3{margin:12px 0 2px;font-size:13px;padding:7px 8px;border-radius:8px;background:#eef4ef;color:#385347}
 .material-inventory-row{display:flex;justify-content:space-between;align-items:center;padding:12px 4px;border-bottom:1px solid #e8eef1;font-size:14px;gap:12px}
 .material-inventory-row strong{font-variant-numeric:tabular-nums;white-space:nowrap}
 .production-choices{margin:10px 0 16px;grid-template-columns:repeat(3,minmax(0,1fr))}
 .production-choice{min-height:78px;padding:8px 5px}
 .production-choice small{font-size:11px;overflow-wrap:anywhere}
+.production-ingredients{display:grid;gap:1px;margin:4px 0;text-align:left}
+.production-ingredients .ingredient-short{color:#893733}
+#factoryQuizContent{scroll-margin-top:72px}
+@media(max-width:480px){.production-choices{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #factoryQuizContent[hidden]{display:none!important}
 
 /* インフラの解放状況（未解放カテゴリも内容の確認はできる） */
