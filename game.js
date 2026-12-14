@@ -80,6 +80,21 @@ const BUILDINGS=[
 {id:'bank',name:'銀行',emoji:'🏦',wood:0,coin:0,pop:0,cols:3,rows:3,maxCount:1}
 ];
 const ROAD={id:'road',name:'道路',emoji:'🛣️',wood:0,coin:0,pop:0};
+const BUILDING_CATEGORIES=[
+{name:'住宅',emoji:'🏠',ids:['house','tower']},
+{name:'環境',emoji:'🌳',ids:['park']},
+{name:'警察',emoji:'🚓',ids:['police_hq','police_station','koban']},
+{name:'医療',emoji:'🏥',ids:['clinic','hospital','university_hospital']},
+{name:'消防',emoji:'🚒',ids:['small_fire_station','fire_station','central_fire_station']},
+{name:'水道',emoji:'💧',ids:['water_tower','water_tank','pumping_station']},
+{name:'ゴミ処理',emoji:'🗑️',ids:['garbage_site','incinerator','recycling_plant']},
+{name:'下水',emoji:'🚰',ids:['small_sewer_pipe','sewer_pipe','large_sewage_plant']},
+{name:'発電',emoji:'⚡',ids:['wind_plant','coal_plant','large_wind_plant','solar_plant','oil_plant','nuclear_plant','fusion_plant']},
+{name:'産業',emoji:'🏭',ids:['factory','workshop']},
+{name:'行政',emoji:'🏛️',ids:['town_office','city_hall','mayor_residence','storage_center','bank']},
+{name:'道路',emoji:'🛣️',ids:['road']},
+{name:'ツール',emoji:'🧰',ids:['bulldozer','move']}
+];
 const RESIDENTIAL_LEVELS={
 house:[
 {playerLevel:1},
@@ -636,21 +651,7 @@ function buildingCount(id){return state.grid.filter(x=>x&&x.id===id).length}
 function isAtBuildingLimit(b){return buildingCount(b.id)>=getBuildingLimit(b)}
 function renderMenu(){
 const root=document.getElementById('buildings');root.className='building-menu-content';root.innerHTML='';
-const groups=[
-{name:'住宅',emoji:'🏠',ids:['house','tower']},
-{name:'環境',emoji:'🌳',ids:['park']},
-{name:'警察',emoji:'🚓',ids:['police_hq','police_station','koban']},
-{name:'医療',emoji:'🏥',ids:['clinic','hospital','university_hospital']},
-{name:'消防',emoji:'🚒',ids:['small_fire_station','fire_station','central_fire_station']},
-{name:'水道',emoji:'💧',ids:['water_tower','water_tank','pumping_station']},
-{name:'ゴミ処理',emoji:'🗑️',ids:['garbage_site','incinerator','recycling_plant']},
-{name:'下水',emoji:'🚰',ids:['small_sewer_pipe','sewer_pipe','large_sewage_plant']},
-{name:'発電',emoji:'⚡',ids:['wind_plant','coal_plant','large_wind_plant','solar_plant','oil_plant','nuclear_plant','fusion_plant']},
-{name:'産業',emoji:'🏭',ids:['factory','workshop']},
-{name:'行政',emoji:'🏛️',ids:['town_office','city_hall','mayor_residence','storage_center','bank']},
-{name:'道路',emoji:'🛣️',ids:['road']},
-{name:'ツール',emoji:'🧰',ids:['bulldozer','move']}
-];
+const groups=BUILDING_CATEGORIES;
 const active=groups.find(group=>group.name===renderMenu.activeCategory);
 const satisfactionSection=document.getElementById('residentSatisfactionSection');
 if(satisfactionSection)satisfactionSection.hidden=Boolean(active);
@@ -1272,9 +1273,58 @@ for(const id of ['levelHudMeter','levelProgressMeter']){
 const meter=document.getElementById(id);
 meter.max=required;meter.value=progress;
 }
+if(document.getElementById('levelProgressDialog').open)renderNextLevelUnlocks();
+}
+// 解放予定は実際の建築メニューと既存の解放条件から生成する。表示専用でゲーム判定は変えない。
+function costMaterialUnlockLevel(cost){
+return Math.max(1,...Object.entries(cost).filter(([key,amount])=>key!=='coin'&&amount>0).map(([key])=>MATERIALS[key]?.level??Infinity));
+}
+function getLevelUnlocks(level){
+const materials=Object.entries(MATERIALS).filter(([,m])=>m.level===level).map(([id,m])=>{
+const facility=BUILDINGS.find(b=>b.id===m.facility);
+return {id,emoji:m.emoji,name:m.name,detail:facility?'生産施設：'+facility.name:''};
+});
+const buildings=[];
+const upgrades=[];
+BUILDING_CATEGORIES.forEach(group=>group.ids.forEach(id=>{
+const b=BUILDINGS.find(building=>building.id===id);
+if(!b)return;
+const requiredLevel=requiredConstructionLevel(b),materialLevel=costMaterialUnlockLevel(constructionCost(b));
+if(Math.max(requiredLevel,materialLevel)===level){
+buildings.push({id,emoji:b.emoji,name:b.name,detail:group.name+(materialLevel>requiredLevel?'・建材の解放により建築可能':'')});
+}
+(RESIDENTIAL_LEVELS[id]||[]).slice(1).forEach((next,index)=>{
+if(Math.max(next.playerLevel,costMaterialUnlockLevel(upgradeCost(next)))===level){
+upgrades.push({id:id+':'+(index+2),emoji:b.emoji,name:b.name+' Lv.'+(index+2),detail:'アップグレード可能'});
+}
+});
+}));
+return [{name:'建材',items:materials},{name:'建物・インフラ施設',items:buildings},{name:'住宅アップグレード',items:upgrades}].filter(group=>group.items.length);
+}
+function renderNextLevelUnlocks(){
+const next=state.level+1,groups=getLevelUnlocks(next);
+document.getElementById('nextLevelUnlockTitle').textContent='🔓 Lv.'+next+' で解放されるもの';
+const root=document.getElementById('nextLevelUnlockList');root.replaceChildren();
+if(!groups.length){
+const empty=document.createElement('p');empty.className='sub next-unlock-empty';empty.textContent='このレベルで新しく解放されるものはないよ。';root.appendChild(empty);return;
+}
+groups.forEach(group=>{
+const section=document.createElement('div');section.className='next-unlock-group';
+const heading=document.createElement('h4');heading.textContent=group.name;
+const list=document.createElement('ul');list.className='next-unlock-items';
+group.items.forEach(item=>{
+const row=document.createElement('li');row.className='next-unlock-item';
+const icon=document.createElement('span');icon.className='next-unlock-icon';icon.textContent=item.emoji;icon.setAttribute('aria-hidden','true');
+const info=document.createElement('span');info.className='next-unlock-info';
+const name=document.createElement('strong');name.textContent=item.name;
+const detail=document.createElement('small');detail.textContent=item.detail;info.append(name,detail);row.append(icon,info);list.appendChild(row);
+});
+section.append(heading,list);root.appendChild(section);
+});
 }
 function openLevelProgress(){
 updateLevelProgressDisplay();
+renderNextLevelUnlocks();
 document.getElementById('levelProgressDialog').showModal();
 }
 function openSatisfactionDetails(){

@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=level-hud-20261214">
+<link rel="stylesheet" href="style.css?v=next-level-unlocks-20261214">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -136,6 +136,11 @@
   <p id="levelProgressSummary" class="level-progress-summary"></p>
   <progress id="levelProgressMeter" class="level-progress-meter" aria-label="次のレベルまでの進捗"></progress>
   <p id="levelProgressPopulation" class="sub"></p>
+  <section class="next-level-unlocks" aria-labelledby="nextLevelUnlockTitle">
+    <h3 id="nextLevelUnlockTitle">🔓 Lv.2 で解放されるもの</h3>
+    <div id="nextLevelUnlockList"></div>
+    <p class="sub next-unlock-note">建築・アップグレードには、必要な資源や道路・インフラなどの条件も満たす必要があるよ。</p>
+  </section>
 </dialog>
 <dialog id="satisfactionDialog" class="hud-dialog" aria-labelledby="satisfactionDialogTitle">
   <div class="hud-dialog-heading">
@@ -193,6 +198,6 @@
 <div id="toolStatus" aria-live="polite"><span id="toolStatusText"></span><button id="cancelTool" class="tool-status-cancel" type="button">キャンセル</button></div>
 <button id="cameraPanToggle" class="stat hud-button" type="button" aria-pressed="false">✥ 視点移動</button>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="game.js?v=level-hud-20261214"></script>
+<script src="game.js?v=next-level-unlocks-20261214"></script>
 </body>
 </html>

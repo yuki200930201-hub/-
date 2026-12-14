@@ -263,3 +263,19 @@ button.secondary{background:#e9eff4;color:#536273}
 .level-hud-remaining{font-size:9px}
 #gameMenu{top:100px;max-height:calc(100dvh - 110px)}
 }
+
+/* 次のレベルの解放予定 */
+#levelProgressDialog{overflow-y:auto}
+.next-level-unlocks{border-top:1px solid #e8eef1;margin-top:16px;padding-top:13px}
+.next-level-unlocks h3{margin:0 0 11px;color:#855c26;font-size:15px;font-weight:800;line-height:1.4}
+.next-unlock-group+.next-unlock-group{margin-top:12px}
+.next-unlock-group h4{margin:0 0 6px;color:#65798b;font-size:11px;font-weight:800}
+.next-unlock-items{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.next-unlock-item{display:flex;align-items:center;gap:7px;padding:8px;border:1px solid #e1eaf0;border-radius:10px;background:#f5f9fc;min-width:0}
+.next-unlock-icon{font-size:22px;line-height:1.2;flex:none}
+.next-unlock-info{min-width:0;display:grid;gap:2px;overflow-wrap:anywhere;line-height:1.4}
+.next-unlock-info strong{font-size:12px;font-weight:800}
+.next-unlock-info small{font-size:10px;color:#718096}
+.next-unlock-note{margin-top:11px}
+.next-unlock-empty{padding:12px;border-radius:10px;background:#f3f6f8}
+@media(max-width:350px){.next-unlock-items{grid-template-columns:minmax(0,1fr)}}
