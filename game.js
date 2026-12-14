@@ -7,6 +7,7 @@ const MATERIALS={...PRODUCTION_ITEMS,stone:{name:'石材（旧資材）',emoji:'
 const RECIPES=PRODUCTION_RECIPES;
 const STORE_BY_ID=new Map(PRODUCTION_STORES.map(store=>[store.id,store]));
 const PRODUCTION_FACILITIES=new Set(['factory',...STORE_BY_ID.keys()]);
+const INDUSTRY_BUILD_LIMIT=1;
 function initialMaterials(){return Object.fromEntries(Object.keys(MATERIALS).map(k=>[k,k==='iron'?4:0]));}
 function populationForNextLevel(level){
 return level===1?FIRST_LEVEL_POPULATION:POPULATION_PER_LEVEL+Math.floor((level-1)/POPULATION_LEVEL_INTERVAL)*POPULATION_LEVEL_INCREMENT;
@@ -41,8 +42,8 @@ const BUILDINGS=[
 {id:'house',name:'家',emoji:'🏠',wood:2,coin:0,pop:5,serviceDemand:10,cols:2,rows:2},
 {id:'cafe',name:'カフェ',emoji:'☕',wood:3,coin:2,pop:12,cols:2,rows:3},
 {id:'tower',name:'ビル',emoji:'🏢',wood:5,coin:4,pop:25,serviceDemand:30,cols:2,rows:2},
-{id:'factory',name:'工場',emoji:'🏭',wood:0,coin:0,pop:0,cols:2,rows:2,maxCount:3},
-...PRODUCTION_STORES.map(({id,name,emoji,unlockLevel})=>({id,name,emoji,unlockLevel,wood:0,coin:0,pop:0,cols:2,rows:2})),
+{id:'factory',name:'工場',emoji:'🏭',wood:0,coin:0,pop:0,cols:2,rows:2,maxCount:INDUSTRY_BUILD_LIMIT},
+...PRODUCTION_STORES.map(({id,name,emoji,unlockLevel})=>({id,name,emoji,unlockLevel,wood:0,coin:0,pop:0,cols:2,rows:2,maxCount:INDUSTRY_BUILD_LIMIT})),
 {id:'police_hq',name:'警察本部',emoji:'🏢',wood:8,coin:8,pop:0,cols:3,rows:3,coverage:12,coverageRank:3,coverageType:'police',policeCapacity:400},
 {id:'police_station',name:'警察署',emoji:'🚔',wood:5,coin:4,pop:0,cols:2,rows:2,coverage:8,coverageRank:2,coverageType:'police',policeCapacity:200},
 {id:'koban',name:'交番',emoji:'🚨',wood:2,coin:2,pop:0,cols:1,rows:1,coverage:4,coverageRank:1,coverageType:'police',policeCapacity:100},
@@ -706,7 +707,7 @@ d.grid.forEach((item,i)=>{if(item&&item.id!=='occupied')putMigratedCell(item,(Ma
 }
 }catch(e){saveWritable=false;}
 }
-function getBuildingLimit(b){return Number.isFinite(b.maxCount)?b.maxCount:(b.id==='factory'?3:Infinity)}
+function getBuildingLimit(b){return Number.isFinite(b.maxCount)?b.maxCount:Infinity}
 function buildingCount(id){return state.grid.filter(x=>x&&x.id===id).length}
 function isAtBuildingLimit(b){return buildingCount(b.id)>=getBuildingLimit(b)}
 function renderMenu(){
@@ -717,15 +718,16 @@ const satisfactionSection=document.getElementById('residentSatisfactionSection')
 if(satisfactionSection)satisfactionSection.hidden=Boolean(active);
 renderInfraGuideLink(root);
 function makeBuildButton(b){
-const placedCount=buildingCount(b.id);
-const atLimit=isAtBuildingLimit(b);
+const placedCount=buildingCount(b.id),limit=getBuildingLimit(b);
+const atLimit=placedCount>=limit;
+const limitLabel=placedCount>limit?'既存 '+placedCount+'棟（建築上限 '+limit+'棟）':'設置 '+placedCount+'/'+limit;
 const requiredLevel=requiredConstructionLevel(b);
 const locked=state.level<requiredLevel;
 const affordable=canPay(constructionCost(b))&&!atLimit;
 const btn=document.createElement('button');
 btn.className='build'+(state.selected===b.id?' selected':'')+(b.id==='road'?' road-tool':'');
 btn.disabled=locked||(!affordable&&state.selected!==b.id)||(atLimit&&state.selected!==b.id);
-const detail=b.serviceDemand?'<small>需要 '+b.serviceDemand+'</small><small>人口 +'+b.pop+'人</small>':(b.policeCapacity?'<small>警察供給 '+b.policeCapacity+'</small>':(b.healthCapacity?'<small>医療供給 '+b.healthCapacity+'</small>':(b.waterCapacity?'<small>水道供給 '+b.waterCapacity+'</small>':(b.garbageCapacity?'<small>ゴミ処理 '+b.garbageCapacity+'</small>':(b.sewageCapacity?'<small>下水処理 '+b.sewageCapacity+'</small>':(b.fireCapacity?'<small>消防能力 '+b.fireCapacity+'</small>':(b.powerCapacity?'<small>電力供給 '+b.powerCapacity+'</small>':'<small>'+((Number.isFinite(b.maxCount)||b.id==='factory')?'設置 '+placedCount+'/'+getBuildingLimit(b):'人口 +'+b.pop)+'</small>')))))));
+const detail=b.serviceDemand?'<small>需要 '+b.serviceDemand+'</small><small>人口 +'+b.pop+'人</small>':(b.policeCapacity?'<small>警察供給 '+b.policeCapacity+'</small>':(b.healthCapacity?'<small>医療供給 '+b.healthCapacity+'</small>':(b.waterCapacity?'<small>水道供給 '+b.waterCapacity+'</small>':(b.garbageCapacity?'<small>ゴミ処理 '+b.garbageCapacity+'</small>':(b.sewageCapacity?'<small>下水処理 '+b.sewageCapacity+'</small>':(b.fireCapacity?'<small>消防能力 '+b.fireCapacity+'</small>':(b.powerCapacity?'<small>電力供給 '+b.powerCapacity+'</small>':'<small>'+(Number.isFinite(limit)?limitLabel:'人口 +'+b.pop)+'</small>')))))));
 btn.innerHTML='<span class="emoji">'+b.emoji+'</span><strong>'+b.name+'</strong>'+('<small>'+costLabel(constructionCost(b))+'</small>')+(b.coverage?'<small>'+(b.coverageType==='health'?'🩺':(b.coverageType==='fire'?'🚒':'🛡️'))+' 半径 '+b.coverage+'</small>':'')+(b.id==='road'?'<small>道路 1×1</small>':detail+'<small>敷地 '+b.cols+'×'+b.rows+'</small>');
 if(locked){
 const requirement=document.createElement('small');
