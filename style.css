@@ -55,15 +55,15 @@ button.secondary{background:#e9eff4;color:#536273}
 .tool-status-cancel:active{transform:scale(.97)}
 #toast{position:fixed;z-index:1002;left:50%;bottom:72px;max-width:calc(100vw - 30px);transform:translate(-50%,20px);padding:11px 18px;border-radius:30px;background:#334155;color:white;font-size:13px;text-align:center;opacity:0;transition:.2s;pointer-events:none}
 #toast.show{opacity:1;transform:translate(-50%,0)}
-@media(max-width:700px){
-#gameHud{top:9px;left:9px;right:9px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px}
+@media(max-width:1000px){
+#gameHud{top:9px;left:9px;right:9px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px}
 .brand{grid-column:1/-1;justify-self:start;padding:6px 9px;font-size:14px}
 .brand span{font-size:9px}
 .stats{width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;pointer-events:auto}
 .stats::-webkit-scrollbar{display:none}
 .stat{padding:5px 8px;font-size:11px}
 .menu-toggle{top:10px;right:9px;padding:10px 12px;font-size:13px}
-#gameMenu{top:86px;right:9px;width:min(370px,calc(100vw - 18px));max-height:calc(100dvh - 96px);padding:12px}
+#gameMenu{top:100px;right:9px;width:min(370px,calc(100vw - 18px));max-height:calc(100dvh - 110px);padding:12px}
 .menu-heading{top:-12px;margin:-12px -12px 10px;padding:12px}
 }
 @media(max-height:620px){
@@ -248,3 +248,18 @@ button.secondary{background:#e9eff4;color:#536273}
 .category-buildings .build.new-infra-building{border-color:#d9a337;box-shadow:inset 0 0 0 1px #eac36e;background:#fff9e8}
 .category-buildings .build.new-infra-building:disabled{opacity:1;background:#f5f4ef;color:#8190a1;cursor:not-allowed}
 .category-buildings .build .new-infra-label{color:#92671c;font-weight:800}
+
+/* レベルの常時人口ゲージ。資源の横スクロールとは独立した固定枠。 */
+.level-hud-stat{flex:0 0 auto;display:flex;flex-direction:column;justify-content:center;gap:4px;min-width:124px;padding:7px 10px;border-radius:13px;border-color:#efd69a;background:#fffcf2;color:#855c26;line-height:1.2}
+.level-hud-line{display:flex;align-items:center;justify-content:space-between;gap:9px;width:100%;white-space:nowrap}
+.level-hud-remaining{font-size:10px;color:#795e32;font-variant-numeric:tabular-nums}
+.level-hud-meter{display:block;width:100%;height:6px;margin:0;border:0;border-radius:9px;overflow:hidden;background:#eee5cf;appearance:none;-webkit-appearance:none;accent-color:#dba43b;pointer-events:none}
+.level-hud-meter::-webkit-progress-bar{background:#eee5cf;border-radius:9px}
+.level-hud-meter::-webkit-progress-value{background:#dba43b;border-radius:9px}
+.level-hud-meter::-moz-progress-bar{background:#dba43b;border-radius:9px}
+@media(max-width:1000px){
+#gameHud .level-hud-stat{min-width:103px;padding:6px 7px;gap:4px;border-radius:11px}
+.level-hud-line{gap:6px}
+.level-hud-remaining{font-size:9px}
+#gameMenu{top:100px;max-height:calc(100dvh - 110px)}
+}

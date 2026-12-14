@@ -544,7 +544,7 @@ document.getElementById('placementStatus').textContent='建築できたよ！次
 document.getElementById('confirmPlacement').disabled=true;
 }
 function update(){
-updateMaterialInventory();document.getElementById('coin').textContent=state.coin;document.getElementById('population').textContent=state.population;document.getElementById('solved').textContent=state.solved;document.getElementById('level').textContent=state.level;
+updateMaterialInventory();document.getElementById('coin').textContent=state.coin;document.getElementById('population').textContent=state.population;document.getElementById('solved').textContent=state.solved;updateLevelProgressDisplay();
 const police=calculatePoliceSupply();const summary=document.getElementById('policeCoverageSummary');if(summary)summary.textContent='警察：供給済み需要 '+police.servedDemand+' / '+police.totalDemand+'（供給能力 '+police.capacity+'）';
 const toggle=document.getElementById('coverageToggle');if(toggle)toggle.textContent='🛡️ 効果範囲表示：'+(policeCoverageVisible?'ON':'OFF');
 const health=calculateHealthSupply();const healthSummary=document.getElementById('healthCoverageSummary');if(healthSummary)healthSummary.textContent='医療：供給済み需要 '+health.servedDemand+' / '+health.totalDemand+'（供給能力 '+health.capacity+'）';
@@ -1253,14 +1253,28 @@ if(quantity)quantity.textContent=row.unlocked?row.servedDemand+' / '+result.tota
 if(fill)fill.style.width=row.unlocked?percent+'%':'0%';
 });
 }
-function openLevelProgress(){
-const targetPopulation=levelThreshold(state.level+1),startPopulation=levelThreshold(state.level);
+// 常時表示HUDと詳細ダイアログで同じ人口進捗を使用する。
+function levelProgressData(){
+const startPopulation=levelThreshold(state.level),targetPopulation=levelThreshold(state.level+1);
+const required=targetPopulation-startPopulation;
+const progress=Math.max(0,Math.min(required,state.population-startPopulation));
 const remaining=Math.max(0,targetPopulation-state.population);
+return {targetPopulation,required,progress,remaining};
+}
+function updateLevelProgressDisplay(){
+const {targetPopulation,required,progress,remaining}=levelProgressData();
+document.getElementById('level').textContent=state.level;
+document.getElementById('levelHudRemaining').textContent='あと'+remaining+'人';
+document.getElementById('openLevelProgress').setAttribute('aria-label','街 Lv.'+state.level+'、次のレベルまであと'+remaining+'人（'+progress+'／'+required+'人）');
 document.getElementById('levelProgressSummary').textContent='Lv.'+(state.level+1)+' まであと '+remaining+' 人';
 document.getElementById('levelProgressPopulation').textContent='現在の人口 '+state.population+'人 ／ 必要な人口 '+targetPopulation+'人';
-const meter=document.getElementById('levelProgressMeter');
-meter.max=targetPopulation-startPopulation;
-meter.value=Math.max(0,state.population-startPopulation);
+for(const id of ['levelHudMeter','levelProgressMeter']){
+const meter=document.getElementById(id);
+meter.max=required;meter.value=progress;
+}
+}
+function openLevelProgress(){
+updateLevelProgressDisplay();
 document.getElementById('levelProgressDialog').showModal();
 }
 function openSatisfactionDetails(){
