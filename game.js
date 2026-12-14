@@ -145,6 +145,7 @@ const amount=document.createElement('strong');amount.textContent=resourceCount(k
 }
 function openMaterialInventory(){updateMaterialInventory();document.getElementById('materialsDialog').showModal()}
 let scene,camera,renderer,controls,raycaster,mouse,tiles=[],meshes=Array(TOTAL).fill(null),down=null;
+let cameraPanActive=false;
 let pendingAction=null;
 let placementPreview=null,placementGhost=null,placementFootprint=null,placementOutline=null,placementIndex=null,placementBuildingId=null,placementSeed=null;
 let roadPreviewGroup=null,roadPreviewGeometry=null,roadPreviewMaterial=null,roadPreviewCells=new Set(),roadPreviewLastIndex=null;
@@ -520,7 +521,7 @@ new THREE.LineBasicMaterial({color:0xff453a,transparent:true,opacity:.95})
 placementOutline.position.y=.015;
 placementPreview.add(placementFootprint,placementOutline,placementGhost);
 scene.add(placementPreview);
-if(controls)controls.enabled=false;
+if(controls)controls.enabled=cameraPanActive;
 const panel=document.getElementById('placementControls');
 panel.classList.add('open');panel.setAttribute('aria-hidden','false');
 document.getElementById('placementTitle').textContent=b.emoji+' '+b.name+'を配置';
@@ -1454,12 +1455,26 @@ updateMoveHighlight();
 refreshResidentialServiceStatus();
 }
 function init3D(){
-const el=document.getElementById('world'),w=el.clientWidth,h=el.clientHeight;scene=new THREE.Scene();scene.fog=new THREE.Fog(0xcceeff,58,118);camera=new THREE.PerspectiveCamera(44,w/h,.1,220);camera.position.set(12,14,15);
+const el=document.getElementById('world'),w=el.clientWidth,h=el.clientHeight;scene=new THREE.Scene();scene.fog=new THREE.Fog(0xcceeff,58,118);camera=new THREE.PerspectiveCamera(44,w/h,.1,220);
+const initialDistance=Math.hypot(12,14,15),initialAzimuth=Math.atan2(12,15);
+camera.position.setFromSphericalCoords(initialDistance,THREE.MathUtils.degToRad(90-45),initialAzimuth);
 renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(w,h);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;el.appendChild(renderer.domElement);
 controls=new THREE.OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.minDistance=6;controls.maxDistance=110;
 // OrbitControls measures its polar angle from straight above the map.
-controls.minPolarAngle=THREE.MathUtils.degToRad(90-60);
-controls.maxPolarAngle=THREE.MathUtils.degToRad(90-45);
+controls.minPolarAngle=THREE.MathUtils.degToRad(90-80);
+controls.maxPolarAngle=THREE.MathUtils.degToRad(90-30);
+controls.screenSpacePanning=false;
+const mapEdge=SIZE*CELL_SPACING/2;
+controls.addEventListener('change',()=>{
+const target=controls.target;
+const x=THREE.MathUtils.clamp(target.x,-mapEdge,mapEdge);
+const z=THREE.MathUtils.clamp(target.z,-mapEdge,mapEdge);
+// Keep the camera offset from its target when the view reaches a map edge.
+camera.position.x+=x-target.x;
+camera.position.z+=z-target.z;
+target.x=x;
+target.z=z;
+});
 scene.add(new THREE.HemisphereLight(0xffffff,0x8bbd82,1.05));const sun=new THREE.DirectionalLight(0xfff2d6,.9);sun.position.set(8,16,10);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
 const ground=new THREE.Mesh(new THREE.BoxGeometry(41,.5,41),new THREE.MeshStandardMaterial({color:0x789581}));ground.position.y=-.34;ground.receiveShadow=true;scene.add(ground);
 const offset=(SIZE-1)*CELL_SPACING/2;
@@ -1511,7 +1526,20 @@ place(index);
 }
 let roadLongPressTimer=null;
 let roadLongPressTriggered=false;
+const cameraPanToggle=document.getElementById('cameraPanToggle');
+cameraPanToggle.addEventListener('click',()=>{
+cameraPanActive=!cameraPanActive;
+mapPointerDown=null;
+clearTimeout(roadLongPressTimer);
+roadLongPressTimer=null;
+roadLongPressTriggered=false;
+controls.mouseButtons.LEFT=cameraPanActive?THREE.MOUSE.PAN:THREE.MOUSE.ROTATE;
+controls.touches.ONE=cameraPanActive?THREE.TOUCH.PAN:THREE.TOUCH.ROTATE;
+controls.enabled=cameraPanActive||!isBuildingPlacementActive();
+cameraPanToggle.setAttribute('aria-pressed',String(cameraPanActive));
+});
 canvas.addEventListener('pointerdown',e=>{
+if(cameraPanActive)return;
 if(e.button!==undefined&&e.button!==0)return;
 if(e.isPrimary===false)return;
 mapPointerDown={x:e.clientX,y:e.clientY,id:e.pointerId};
@@ -1585,6 +1613,7 @@ handleMapTap(e.clientX,e.clientY);
 // iPad Safariでpointerupが取りこぼされた場合に備え、clickでも配置を拾う。
 // pointerup側で処理済みの同一タップは二重実行しない。
 canvas.addEventListener('click',e=>{
+if(cameraPanActive)return;
 if(lastMapTap&&Date.now()-lastMapTap.time<800&&Math.hypot(e.clientX-lastMapTap.x,e.clientY-lastMapTap.y)<30)return;
 handleMapTap(e.clientX,e.clientY);
 },true);

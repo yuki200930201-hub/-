@@ -195,6 +195,9 @@ button.secondary{background:#e9eff4;color:#536273}
 /* 上部HUDの詳細 */
 .hud-button{font-family:inherit;pointer-events:auto;cursor:pointer;touch-action:manipulation}
 .hud-button:focus-visible{outline:2px solid #24945a;outline-offset:2px}
+#cameraPanToggle{position:fixed;z-index:4;bottom:calc(12px + env(safe-area-inset-bottom));left:calc(12px + env(safe-area-inset-left));min-height:44px}
+#cameraPanToggle[aria-pressed="true"]{background:#30465f;border-color:#30465f;color:#fff}
+#placementControls.open ~ #cameraPanToggle,#toolStatus.show ~ #cameraPanToggle{bottom:calc(90px + env(safe-area-inset-bottom))}
 .hud-dialog{width:min(390px,calc(100% - 28px));max-height:calc(100dvh - 28px);padding:16px;border:1px solid #dce8df;border-radius:20px;background:#fff;color:var(--ink);box-shadow:0 22px 70px #13263b66;overscroll-behavior:contain}
 .hud-dialog::backdrop{background:#17253688}
 .hud-dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
