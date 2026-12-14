@@ -147,24 +147,24 @@ function refundCost(item,b){return Object.fromEntries(Object.entries(cleanCost(i
 function credit(cost){Object.entries(cost).forEach(([k,n])=>changeResource(k,n))}
 function updateMaterialInventory(){
 document.getElementById('materialSummary').textContent=state.level===1?'鉄 '+state.materials.iron:'資材・商品';
-if(!document.getElementById('materialsDialog').open)return;
+if(!materialsDialog.open)return;
 const root=document.getElementById('materialInventory');root.replaceChildren();
-const entries=Object.entries(MATERIALS);
-const groups=[['factory','基本素材'],...PRODUCTION_STORES.map(store=>[store.id,store.name]),['legacy','旧セーブから引き継いだ素材']];
+const entries=Object.entries(MATERIALS).filter(([k])=>resourceUnlocked(k));
+const groups=[['factory','基本素材'],...PRODUCTION_STORES.map(store=>[store.id,store.name])];
 for(const [facility,title] of groups){
-const items=entries.filter(([k,m])=>facility==='legacy'?m.legacy&&resourceCount(k)>0:m.facility===facility);
+const items=entries.filter(([,m])=>m.facility===facility);
 if(!items.length)continue;
 const section=document.createElement('section');section.className='material-inventory-group';
 const heading=document.createElement('h3');heading.textContent=title;section.appendChild(heading);
 for(const [k,m] of items){
 const row=document.createElement('div');row.className='material-inventory-row';
-const label=document.createElement('span');label.textContent=m.emoji+' '+m.name+(m.legacy?'・新規入手不可':(resourceUnlocked(k)?'':' 🔒 Lv.'+m.level));
+const label=document.createElement('span');label.textContent=m.emoji+' '+m.name;
 const amount=document.createElement('strong');amount.textContent=resourceCount(k)+' 個';row.append(label,amount);section.appendChild(row);
 }
 root.appendChild(section);
 }
 }
-function openMaterialInventory(){document.getElementById('materialsDialog').showModal();updateMaterialInventory();}
+function openMaterialInventory(){materialsDialog.showModal();updateMaterialInventory();}
 let scene,camera,renderer,controls,raycaster,mouse,tiles=[],meshes=Array(TOTAL).fill(null),down=null;
 let cameraPanActive=false;
 let pendingAction=null;
@@ -1969,6 +1969,13 @@ document.getElementById('next').addEventListener('click',nextQuiz);document.getE
 document.getElementById('menuToggle').addEventListener('click',()=>setMenuOpen(!document.getElementById('gameMenu').classList.contains('open')));
 document.getElementById('openLevelProgress').addEventListener('click',openLevelProgress);
 document.getElementById('openMaterials').addEventListener('click',openMaterialInventory);
+const materialsDialog=document.getElementById('materialsDialog');
+let materialsBlankPressed=false;
+materialsDialog.addEventListener('pointerdown',e=>{materialsBlankPressed=e.target===materialsDialog;});
+materialsDialog.addEventListener('click',e=>{
+if(materialsBlankPressed&&e.target===materialsDialog)materialsDialog.close();
+materialsBlankPressed=false;
+});
 document.getElementById('openSatisfactionDetails').addEventListener('click',openSatisfactionDetails);
 document.getElementById('openInfraUnlockCategory').addEventListener('click',showNextInfraCategory);
 document.getElementById('closeMenu').addEventListener('click',()=>setMenuOpen(false));
