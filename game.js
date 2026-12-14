@@ -166,6 +166,7 @@ root.appendChild(section);
 }
 function openMaterialInventory(){materialsDialog.showModal();updateMaterialInventory();}
 let scene,camera,renderer,controls,raycaster,mouse,tiles=[],meshes=Array(TOTAL).fill(null),down=null;
+const landscapeBatches=[];
 let cameraPanActive=false;
 const BUILDING_HOLD_MS=380,BUILDING_HOLD_SLOP=10;
 let previewGesture=null;
@@ -839,6 +840,106 @@ refreshResidentialServiceStatus();
 function seededRandom(seed){
 let x=(Number(seed)||1)>>>0;
 return function(){x+=0x6D2B79F5;let t=x;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296};
+}
+function terrainNoise(x,z){
+const col=Math.floor(x),row=Math.floor(z);
+const smooth=t=>t*t*(3-2*t);
+const sample=(c,r)=>{
+const n=Math.imul(c,374761393)+Math.imul(r,668265263);
+return ((Math.imul(n^(n>>>13),1274126177)>>>0)/4294967296);
+};
+const u=smooth(x-col),v=smooth(z-row);
+const upper=THREE.MathUtils.lerp(sample(col,row),sample(col+1,row),u);
+const lower=THREE.MathUtils.lerp(sample(col,row+1),sample(col+1,row+1),u);
+return THREE.MathUtils.lerp(upper,lower,v);
+}
+function sandCover(x,z){
+const shore=Math.hypot((x+12)/8,(z-14)/6)+(terrainNoise(x*.44,z*.44)-.5)*.48;
+return 1-THREE.MathUtils.smoothstep(shore,.89,1.04);
+}
+function makeGrassTexture(width){
+const canvas=document.createElement('canvas');
+const size=512;
+canvas.width=canvas.height=size;
+const context=canvas.getContext('2d');
+const image=context.createImageData(size,size),pixels=image.data;
+for(let row=0;row<size;row++)for(let col=0;col<size;col++){
+const x=(col/size-.5)*width,z=(row/size-.5)*width;
+const shade=terrainNoise(x*.19,z*.19)*.66+terrainNoise(x*.89,z*.89)*.24+terrainNoise(col*.71,row*.71)*.10;
+const sand=sandCover(x,z);
+const i=(row*size+col)*4;
+pixels[i]=THREE.MathUtils.lerp(47+43*shade,112+24*shade,sand);
+pixels[i+1]=THREE.MathUtils.lerp(71+53*shade,96+27*shade,sand);
+pixels[i+2]=THREE.MathUtils.lerp(25+23*shade,70+22*shade,sand);
+pixels[i+3]=255;
+}
+context.putImageData(image,0,0);
+return new THREE.CanvasTexture(canvas);
+}
+function createLandscape(){
+const material=new THREE.MeshLambertMaterial();
+const shadow=new THREE.MeshBasicMaterial({color:0x273722,transparent:true,opacity:.20,depthWrite:false});
+const batches={
+groundShadow:{geometry:new THREE.CircleGeometry(1,10).rotateX(-Math.PI/2),material:shadow,instances:[]},
+trunk:{geometry:new THREE.CylinderGeometry(.75,1,1,6),material,instances:[]},
+pine:{geometry:new THREE.ConeGeometry(1,1,8),material,instances:[]},
+foliage:{geometry:new THREE.IcosahedronGeometry(1,1),material,instances:[]},
+rock:{geometry:new THREE.DodecahedronGeometry(1),material,instances:[]}
+};
+const up=new THREE.Vector3(0,1,0),position=new THREE.Vector3(),rotation=new THREE.Quaternion(),scale=new THREE.Vector3();
+function add(type,index,x,y,z,w,h,d,color,yaw=0){
+const matrix=new THREE.Matrix4().compose(position.set(x,y,z),rotation.setFromAxisAngle(up,yaw),scale.set(w,h,d));
+batches[type].instances.push({index,matrix,color:new THREE.Color(color)});
+}
+tiles.forEach((tile,index)=>{
+const {x,z}=tile.position,rand=seededRandom(index+83291);
+const sand=sandCover(x,z),grove=terrainNoise(x*.18+14,z*.18+21);
+const radius=Math.hypot(x,z);
+const treeLimit=radius>7.4&&sand<.22 ? THREE.MathUtils.smoothstep(grove,.46,.81)*.57 : 0;
+const roll=rand();
+const px=x+(rand()-.5)*.095,pz=z+(rand()-.5)*.095;
+if(roll<treeLimit){
+const height=.58+rand()*.52,width=.14+rand()*.065,yaw=rand()*Math.PI*2;
+add('groundShadow',index,px+.045,.061,pz+.035,width*1.2,1,width*.9,0xffffff);
+add('trunk',index,px,.06+height*.26,pz,.025,height*.52,.025,0x795333,yaw);
+if(rand()<.64){
+const green=[0x285034,0x2e5e36,0x406d34][Math.floor(rand()*3)];
+add('pine',index,px,.06+height*.55,pz,width,height*.66,width,green,yaw);
+add('pine',index,px,.06+height*.79,pz,width*.75,height*.52,width*.75,green,yaw);
+}else{
+const green=[0x587f39,0x739948,0x3b7548][Math.floor(rand()*3)];
+add('foliage',index,px,.06+height*.67,pz,width,height*.32,width*.87,green,yaw);
+add('foliage',index,px-.05,.06+height*.59,pz+.04,width*.65,height*.23,width*.65,green,yaw+.8);
+}
+}else if(radius>6.1&&roll<treeLimit+(sand>.4?.023:.012)){
+const width=.09+rand()*.105,yaw=rand()*Math.PI*2;
+const color=[0x57675b,0x5e6976,0x706b56][Math.floor(rand()*3)];
+add('groundShadow',index,px+.035,.061,pz+.035,width*1.15,1,width*.95,0xffffff);
+add('rock',index,px,.06+width*.49,pz,width,width*.63,width*.84,color,yaw);
+}
+});
+for(const [name,{geometry,material,instances}] of Object.entries(batches)){
+const mesh=new THREE.InstancedMesh(geometry,material,instances.length);
+mesh.name='landscape-'+name;
+mesh.frustumCulled=false;
+mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+scene.add(mesh);
+landscapeBatches.push({mesh,instances});
+}
+}
+function refreshLandscape(){
+for(const {mesh,instances} of landscapeBatches){
+let count=0;
+for(const item of instances){
+if(state.grid[item.index])continue;
+mesh.setMatrixAt(count,item.matrix);
+mesh.setColorAt(count,item.color);
+count++;
+}
+mesh.count=count;
+mesh.instanceMatrix.needsUpdate=true;
+if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+}
 }
 function makeBuilding(id,seed,upgradeLevel=1){
 const g=new THREE.Group(),rand=seededRandom(seed),pick=a=>a[Math.floor(rand()*a.length)],range=(a,b)=>a+rand()*(b-a);
@@ -1515,15 +1616,14 @@ delete mat.userData.moveTintOriginal;
 }
 function updateMoveHighlight(){
 if(!tiles.length)return;
-const base=0xb8c4b5,highlight=0x176b2a;
-for(const tile of tiles){tile.material.color.setHex(base);tile.material.emissive.setHex(0x000000);tile.material.emissiveIntensity=0;}
+for(const tile of tiles)tile.visible=false;
 meshes.forEach(mesh=>setBuildingMoveTint(mesh,false));
 if(!Number.isInteger(state.moveSource))return;
 const source=state.moveSource,item=state.grid[source],b=item&&BUILDINGS.find(x=>x.id===item.id);
 if(!b)return;
 const row=Math.floor(source/SIZE),col=source%SIZE;
 for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++){
-const tile=tiles[(row+dr)*SIZE+col+dc];if(tile){tile.material.color.setHex(highlight);tile.material.emissive.setHex(0x064014);tile.material.emissiveIntensity=.48;}}
+const tile=tiles[(row+dr)*SIZE+col+dc];if(tile)tile.visible=true;}
 setBuildingMoveTint(meshes[source],true);
 }
 
@@ -1579,6 +1679,7 @@ material.color.copy(original).lerp(served.has(anchor)?suppliedColor:unsuppliedCo
 });
 }
 function sync(){
+refreshLandscape();
 for(let i=0;i<TOTAL;i++){
 const item=state.grid[i];
 if(meshes[i]&&(!item||item.id==='occupied'||item.id==='road')){scene.remove(meshes[i]);meshes[i]=null;}
@@ -1628,9 +1729,20 @@ target.x=x;
 target.z=z;
 });
 scene.add(new THREE.HemisphereLight(0xffffff,0x8bbd82,1.05));const sun=new THREE.DirectionalLight(0xfff2d6,.9);sun.position.set(8,16,10);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
-const ground=new THREE.Mesh(new THREE.BoxGeometry(41,.5,41),new THREE.MeshStandardMaterial({color:0x789581}));ground.position.y=-.34;ground.receiveShadow=true;scene.add(ground);
+const groundWidth=41;
+const ground=new THREE.Mesh(new THREE.BoxGeometry(groundWidth,.5,groundWidth),new THREE.MeshStandardMaterial({color:0x6e7950}));
+ground.position.y=-.22;scene.add(ground);
+const grass=new THREE.Mesh(new THREE.PlaneGeometry(groundWidth,groundWidth),new THREE.MeshStandardMaterial({map:makeGrassTexture(groundWidth),roughness:1}));
+grass.rotation.x=-Math.PI/2;grass.position.y=.055;grass.receiveShadow=true;grass.name='landscape-ground';scene.add(grass);
 const offset=(SIZE-1)*CELL_SPACING/2;
-for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++){const i=r*SIZE+c;const tile=new THREE.Mesh(new THREE.BoxGeometry(CELL_SIZE,.12,CELL_SIZE),new THREE.MeshStandardMaterial({color:0xb8c4b5,roughness:.95}));tile.position.set(c*CELL_SPACING-offset,0,r*CELL_SPACING-offset);tile.userData.index=i;tile.receiveShadow=true;scene.add(tile);tiles.push(tile)}
+const tileGeometry=new THREE.BoxGeometry(CELL_SIZE,.12,CELL_SIZE);
+const tileMaterial=new THREE.MeshStandardMaterial({color:0x176b2a,emissive:0x064014,emissiveIntensity:.48});
+for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++){
+const tile=new THREE.Mesh(tileGeometry,tileMaterial);
+tile.position.set(c*CELL_SPACING-offset,0,r*CELL_SPACING-offset);
+tile.visible=false;tile.receiveShadow=true;scene.add(tile);tiles.push(tile);
+}
+createLandscape();
 raycaster=new THREE.Raycaster();mouse=new THREE.Vector2();
 const canvas=renderer.domElement;
 canvas.style.touchAction='none';
