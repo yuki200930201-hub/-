@@ -318,7 +318,7 @@ state.moveSource=null;
 updateMoveHighlight();
 renderMenu.activeCategory=null;
 const guide=document.getElementById('guide');
-if(guide)guide.textContent='道路・建物・撤去を選んで、マップをタップしよう。';
+if(guide)guide.textContent='使うツールを選んでね。';
 updateToolStatus();
 renderMenu();
 toast('選択をキャンセルしたよ');
@@ -743,7 +743,7 @@ if(state.level<requiredConstructionLevel(b))return;
 state.selected=state.selected===b.id?null:b.id;
 state.moveSource=null;updateMoveHighlight();
 if(state.selected&&b.id!=='road')startBuildingPlacement(b);else clearPlacementPreview();
-document.getElementById('guide').textContent=state.selected?(b.id==='road'?'道路ツール：マスを長押しして、そのままドラッグ。薄いプレビューを✓でまとめて設置できるよ。':'建物プレビューをドラッグで動かして、✓で建築してね。✕で選択を解除できるよ。'):'ツールを選んでマップをタップしよう。';
+document.getElementById('guide').textContent=state.selected?(b.id==='road'?'道路ツール：マスを長押ししてプレビューを出そう。複数マスならそのままドラッグし、✓で設置してね。':'建物プレビューをドラッグで動かして、✓で建築してね。✕で選択を解除できるよ。'):'使うツールを選んでね。';
 renderMenu.activeCategory=null;
 renderMenu();updateToolStatus();setMenuOpen(false);
 });
@@ -1677,9 +1677,9 @@ roadLongPressTriggered=false;
 if(roadLongPressTimer)clearTimeout(roadLongPressTimer);
 roadLongPressTimer=setTimeout(()=>{
 if(!mapPointerDown||mapPointerDown.id!==e.pointerId||state.selected!=='road')return;
-roadLongPressTriggered=true;
 const index=getMapIndexAt(mapPointerDown.x,mapPointerDown.y);
 if(index>=0){
+roadLongPressTriggered=true;
 if(Number.isInteger(roadPreviewLastIndex))extendRoadPlacementPreview(roadPreviewLastIndex,index);
 else beginRoadPlacementPreview(index);
 }
@@ -1709,39 +1709,29 @@ if(index>=0&&index!==placementIndex)updatePlacementPreview(index);
 document.addEventListener('pointerup',e=>{
 if(!mapPointerDown||mapPointerDown.id!==e.pointerId)return;
 const start=mapPointerDown;
-const distance=Math.hypot(e.clientX-start.x,e.clientY-start.y);
+mapPointerDown=null;
 if(roadLongPressTimer){clearTimeout(roadLongPressTimer);roadLongPressTimer=null;}
 if(state.selected==='road'){
-const index=getMapIndexAt(e.clientX,e.clientY);
 if(roadLongPressTriggered){
+const index=getMapIndexAt(e.clientX,e.clientY);
 if(index>=0&&index!==roadPreviewLastIndex)extendRoadPlacementPreview(roadPreviewLastIndex,index);
-lastMapTap={x:e.clientX,y:e.clientY,time:Date.now()};
-roadLongPressTriggered=false;mapPointerDown=null;
+}
+roadLongPressTriggered=false;
 if(controls)controls.enabled=true;
 return;
 }
-mapPointerDown=null;
-if(controls)controls.enabled=true;
-if(distance>30){
-lastMapTap={x:e.clientX,y:e.clientY,time:Date.now()};
-return;
-}
-handleMapTap(e.clientX,e.clientY);
-return;
-}
-mapPointerDown=null;
 if(isBuildingPlacementActive()){
 const index=getMapIndexAt(e.clientX,e.clientY);
 if(index>=0)updatePlacementPreview(index);
 return;
 }
-if(distance>30)return;
+if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>30)return;
 handleMapTap(e.clientX,e.clientY);
 },true);
 // iPad Safariでpointerupが取りこぼされた場合に備え、clickでも配置を拾う。
 // pointerup側で処理済みの同一タップは二重実行しない。
 canvas.addEventListener('click',e=>{
-if(cameraPanActive)return;
+if(cameraPanActive||state.selected==='road')return;
 if(lastMapTap&&Date.now()-lastMapTap.time<800&&Math.hypot(e.clientX-lastMapTap.x,e.clientY-lastMapTap.y)<30)return;
 handleMapTap(e.clientX,e.clientY);
 },true);
@@ -1905,18 +1895,8 @@ showActionConfirm(b.name+'を撤去しますか？','この建物を撤去して
 }
 return;
 }
-if(state.selected==='road'){
-buildRoadAt(i);
-return;
-}
 const b=BUILDINGS.find(x=>x.id===state.selected);if(!b)return;
 updatePlacementPreview(i);
-}
-function buildRoadAt(i){
-if(state.grid[i]){toast('そこにはもう何かあるよ！');return;}
-state.grid[i]={id:'road'};
-toast('🛣️ 道路を敷いたよ！');
-sync();update();save(false);
 }
 function buildBuildingAt(i,b,seedOverride){
 if(state.selected!==b.id){toast('建築ツールを選び直してね');return false;}
