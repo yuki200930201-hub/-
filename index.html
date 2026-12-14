@@ -149,6 +149,17 @@
   </div>
   <div id="satisfactionDialogDetails"></div>
 </dialog>
+<dialog id="productionConfirm" class="hud-dialog" aria-labelledby="productionConfirmTitle" aria-describedby="productionConfirmOutput productionConfirmCost">
+  <div class="action-confirm-heading">
+    <span id="productionConfirmIcon" class="action-confirm-icon" aria-hidden="true">📦</span>
+    <div><strong id="productionConfirmTitle">加工の確認</strong><p id="productionConfirmOutput"></p></div>
+  </div>
+  <div id="productionConfirmCost" class="action-confirm-details"></div>
+  <div class="action-confirm-buttons">
+    <button id="cancelProduction" class="action-confirm-cancel" type="button" autofocus>キャンセル</button>
+    <button id="confirmProduction" class="action-confirm-yes" type="button">作る</button>
+  </div>
+</dialog>
 <dialog id="materialsDialog" class="hud-dialog" aria-labelledby="materialsDialogTitle"><div class="hud-dialog-heading"><h2 id="materialsDialogTitle">📦 素材・商品一覧</h2><form method="dialog"><button class="close-menu" type="submit" aria-label="素材・商品一覧を閉じる" autofocus>×</button></form></div><div id="materialInventory"></div></dialog>
 <div id="factoryQuizPanel" role="dialog" aria-modal="true" aria-labelledby="factoryQuizTitle" aria-hidden="true">
   <div class="factory-quiz-card">
@@ -199,6 +210,6 @@
 <button id="cameraPanToggle" class="stat hud-button" type="button" aria-pressed="false">✥ 視点移動</button>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="production-data.js?v=production-20261214"></script>
-<script src="game.js?v=production-20261214"></script>
+<script src="game.js?v=production-confirm-20261214"></script>
 </body>
 </html>

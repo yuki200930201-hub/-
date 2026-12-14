@@ -211,9 +211,10 @@ toggle.setAttribute('aria-expanded',String(open));
 refreshPoliceCoverage();refreshHealthCoverage();refreshFireCoverage();
 refreshResidentialServiceStatus();
 }
+let pendingProduction=null;
 function setFactoryQuizOpen(open){
 const panel=document.getElementById('factoryQuizPanel');panel.classList.toggle('open',open);panel.setAttribute('aria-hidden',String(!open));
-if(!open){state.activeFactory=null;state.activeMaterial=null;state.current=null;state.answered=true;}
+if(!open){closeProductionConfirm();state.activeFactory=null;state.activeMaterial=null;state.current=null;state.answered=true;}
 }
 function activeProductionFacility(){
 const id=Number.isInteger(state.activeFactory)?state.grid[state.activeFactory]?.id:null;
@@ -244,7 +245,7 @@ line.classList.toggle('ingredient-short',resourceCount(ingredient)<n||!resourceU
 }
 btn.appendChild(ingredients);
 }
-btn.appendChild(detail);btn.addEventListener('click',()=>facility==='factory'?chooseMaterial(k):produceMaterial(k));root.appendChild(btn);
+btn.appendChild(detail);btn.addEventListener('click',()=>facility==='factory'?chooseMaterial(k):openProductionConfirm(k));root.appendChild(btn);
 });
 }
 function chooseMaterial(k){
@@ -253,6 +254,34 @@ state.activeMaterial=k;const quiz=document.getElementById('factoryQuizContent');
 document.getElementById('quizHint').textContent='生産：'+MATERIALS[k].name+' ｜ 正解で素材 +1、コイン +1';
 nextQuiz();renderProductionChoices();
 quiz.scrollIntoView({block:'start'});
+}
+function openProductionConfirm(k){
+const dialog=document.getElementById('productionConfirm');
+if(!dialog){toast('加工するにはページを読み直してね');return;}
+const facility=activeProductionFacility(),recipe=Object.hasOwn(RECIPES,k)?RECIPES[k]:null;
+if(dialog.open||!facility||!recipe||PRODUCTION_ITEMS[k]?.facility!==facility||!resourceUnlocked(k)||!canPay(recipe.cost))return;
+pendingProduction={k,facility,anchor:state.activeFactory};
+const m=PRODUCTION_ITEMS[k];
+document.getElementById('productionConfirmIcon').textContent=m.emoji;
+document.getElementById('productionConfirmTitle').textContent=m.name+'を作る？';
+document.getElementById('productionConfirmOutput').textContent='できるもの：'+m.name+' ×'+recipe.amount;
+document.getElementById('productionConfirmCost').textContent='使うもの\n'+Object.entries(recipe.cost).map(([ingredient,n])=>MATERIALS[ingredient].name+' ×'+n+'（所持 '+resourceCount(ingredient)+' → '+(resourceCount(ingredient)-n)+'）').join('\n');
+dialog.showModal();
+}
+function closeProductionConfirm(){
+pendingProduction=null;
+const dialog=document.getElementById('productionConfirm');
+if(dialog?.open)dialog.close();
+}
+function confirmProduction(){
+const request=pendingProduction;
+if(!request||!document.getElementById('productionConfirm').open)return;
+closeProductionConfirm();
+if(request.anchor!==state.activeFactory||request.facility!==activeProductionFacility())return;
+if(!produceMaterial(request.k))return;
+// The refreshed product buttons are newly rendered after completing a recipe.
+const product=document.querySelector('#productionChoices [data-product="'+request.k+'"]');
+(product&&!product.disabled?product:document.getElementById('closeFactoryQuiz')).focus({preventScroll:true});
 }
 function produceMaterial(k){
 const facility=activeProductionFacility(),recipe=Object.hasOwn(RECIPES,k)?RECIPES[k]:null;
@@ -1953,6 +1982,11 @@ document.getElementById('cancelPlacement').addEventListener('click',cancelSelect
 document.getElementById('confirmPlacement').addEventListener('click',()=>{if(state.selected==='road')confirmRoadPlacement();else confirmBuildingPlacement();});
 document.getElementById('confirmAction').addEventListener('click',runConfirmedAction);
 document.getElementById('actionConfirm').addEventListener('click',e=>{if(e.target.id==='actionConfirm')closeActionConfirm()});
+const productionConfirmDialog=document.getElementById('productionConfirm');
+document.getElementById('cancelProduction')?.addEventListener('click',closeProductionConfirm);
+document.getElementById('confirmProduction')?.addEventListener('click',confirmProduction);
+productionConfirmDialog?.addEventListener('cancel',e=>{e.preventDefault();closeProductionConfirm();});
+productionConfirmDialog?.addEventListener('close',()=>{if(!productionConfirmDialog.open)pendingProduction=null;});
 document.getElementById('closeFactoryQuiz').addEventListener('click',()=>setFactoryQuizOpen(false));
 document.getElementById('factoryQuizPanel').addEventListener('click',e=>{if(e.target.id==='factoryQuizPanel')setFactoryQuizOpen(false)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('.hud-dialog[open]')){closeActionConfirm();setMenuOpen(false);setFactoryQuizOpen(false)}});
