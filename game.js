@@ -167,6 +167,8 @@ root.appendChild(section);
 function openMaterialInventory(){materialsDialog.showModal();updateMaterialInventory();}
 let scene,camera,renderer,controls,raycaster,mouse,tiles=[],meshes=Array(TOTAL).fill(null),down=null;
 let cameraPanActive=false;
+const BUILDING_HOLD_MS=380,BUILDING_HOLD_SLOP=10;
+let previewGesture=null;
 let pendingAction=null;
 let placementPreview=null,placementGhost=null,placementFootprint=null,placementOutline=null,placementIndex=null,placementBuildingId=null,placementSeed=null;
 let roadPreviewGroup=null,roadPreviewGeometry=null,roadPreviewMaterial=null,roadPreviewCells=new Set(),roadPreviewLastIndex=null;
@@ -420,6 +422,21 @@ cancelSelectedTool();
 function isBuildingPlacementActive(){
 return !!state.selected&&BUILDINGS.some(b=>b.id===state.selected);
 }
+function syncCameraGestureMode(){
+if(!controls)return;
+const pan=cameraPanActive||Boolean(placementPreview);
+controls.mouseButtons.LEFT=pan?THREE.MOUSE.PAN:THREE.MOUSE.ROTATE;
+controls.touches.ONE=pan?THREE.TOUCH.PAN:THREE.TOUCH.ROTATE;
+controls.enabled=!previewGesture?.held;
+}
+function cancelPreviewGesture(refresh=true){
+const wasHeld=previewGesture?.held;
+if(previewGesture?.timer)clearTimeout(previewGesture.timer);
+previewGesture=null;
+if(!wasHeld)return;
+syncCameraGestureMode();
+if(refresh&&placementPreview?.visible&&Number.isInteger(placementIndex))updatePlacementPreview(placementIndex);
+}
 function disposeRoadPreviewObjects(){
 if(roadPreviewGroup&&scene)scene.remove(roadPreviewGroup);
 if(roadPreviewGeometry)roadPreviewGeometry.dispose();
@@ -510,6 +527,7 @@ if(!canPay(constructionCost(b)))return {valid:false,reason:'必要な資源が�
 return {valid:true,reason:'ここに建築できるよ！ ✓を押して建てよう'};
 }
 function clearPlacementPreview(){
+cancelPreviewGesture(false);
 disposeRoadPreviewObjects();
 if(placementPreview&&scene){
 scene.remove(placementPreview);
@@ -522,7 +540,9 @@ materials.forEach(material=>material.dispose());
 });
 }
 placementPreview=null;placementGhost=null;placementFootprint=null;placementOutline=null;placementIndex=null;placementBuildingId=null;placementSeed=null;
-if(controls)controls.enabled=true;
+syncCameraGestureMode();
+const hint=document.getElementById('placementGestureHint');
+if(hint)hint.hidden=true;
 const panel=document.getElementById('placementControls');
 if(panel){panel.classList.remove('open');panel.setAttribute('aria-hidden','true');}
 const status=document.getElementById('toolStatus');
@@ -563,8 +583,8 @@ if(material.emissive){material.emissive.copy(tint);material.emissiveIntensity=.2
 }
 const statusText=document.getElementById('placementStatus');
 const confirm=document.getElementById('confirmPlacement');
-if(statusText)statusText.textContent=result.reason;
-if(confirm)confirm.disabled=!result.valid;
+if(statusText)statusText.textContent=previewGesture?.held?'建物を移動中…':result.reason;
+if(confirm)confirm.disabled=!result.valid||Boolean(previewGesture?.held);
 }
 function startBuildingPlacement(b){
 clearPlacementPreview();
@@ -594,26 +614,30 @@ new THREE.LineBasicMaterial({color:0xff453a,transparent:true,opacity:.95})
 placementOutline.position.y=.015;
 placementPreview.add(placementFootprint,placementOutline,placementGhost);
 scene.add(placementPreview);
-if(controls)controls.enabled=cameraPanActive;
+syncCameraGestureMode();
+const hint=document.getElementById('placementGestureHint');
+if(hint)hint.hidden=false;
 const panel=document.getElementById('placementControls');
 panel.classList.add('open');panel.setAttribute('aria-hidden','false');
 document.getElementById('placementTitle').textContent=b.emoji+' '+b.name+'を配置';
-document.getElementById('placementStatus').textContent='ドラッグして建てる場所を決めてね';
+document.getElementById('placementStatus').textContent='建物を長押しして建てる場所を選んでね';
 document.getElementById('confirmPlacement').disabled=true;
 document.getElementById('toolStatus').classList.add('placement-active');
-const center=Math.floor(SIZE/2)*SIZE+Math.floor(SIZE/2);
-updatePlacementPreview(center);
+const offset=(SIZE-1)*CELL_SPACING/2;
+const col=THREE.MathUtils.clamp(Math.round(((controls?.target.x??0)+offset)/CELL_SPACING),0,SIZE-b.cols);
+const row=THREE.MathUtils.clamp(Math.round(((controls?.target.z??0)+offset)/CELL_SPACING),0,SIZE-b.rows);
+updatePlacementPreview(row*SIZE+col);
 }
 function confirmBuildingPlacement(){
-if(!isBuildingPlacementActive()||!placementBuildingId)return;
+if(!isBuildingPlacementActive()||!placementBuildingId||previewGesture?.held)return;
 const b=BUILDINGS.find(item=>item.id===placementBuildingId);
-if(!b||!Number.isInteger(placementIndex)){toast('まず建物をドラッグして場所を決めてね');return;}
+if(!b||!Number.isInteger(placementIndex)){toast('建てたい場所をタップしてプレビューを出してね');return;}
 const check=checkBuildingPlacement(placementIndex,b);
 if(!check.valid){updatePlacementPreview(placementIndex);toast(check.reason);return;}
 if(!buildBuildingAt(placementIndex,b,placementSeed))return;
 placementIndex=null;
 if(placementPreview)placementPreview.visible=false;
-document.getElementById('placementStatus').textContent='建築できたよ！次の場所へドラッグしてね';
+document.getElementById('placementStatus').textContent='建築できたよ！次の場所をタップするとプレビューが出るよ';
 document.getElementById('confirmPlacement').disabled=true;
 }
 function update(){
@@ -743,7 +767,7 @@ if(state.level<requiredConstructionLevel(b))return;
 state.selected=state.selected===b.id?null:b.id;
 state.moveSource=null;updateMoveHighlight();
 if(state.selected&&b.id!=='road')startBuildingPlacement(b);else clearPlacementPreview();
-document.getElementById('guide').textContent=state.selected?(b.id==='road'?'道路ツール：マスを長押ししてプレビューを出そう。複数マスならそのままドラッグし、✓で設置してね。':'建物プレビューをドラッグで動かして、✓で建築してね。✕で選択を解除できるよ。'):'使うツールを選んでね。';
+document.getElementById('guide').textContent=state.selected?(b.id==='road'?'道路ツール：マスを長押ししてプレビューを出そう。複数マスならそのままドラッグし、✓で設置してね。':'ドラッグで視点移動。建物を長押ししてドラッグすると配置を変えられるよ。最後に✓で建築。'):'使うツールを選んでね。';
 renderMenu.activeCategory=null;
 renderMenu();updateToolStatus();setMenuOpen(false);
 });
@@ -1616,28 +1640,36 @@ canvas.addEventListener('contextmenu',e=>e.preventDefault());
 // pointerupはdocumentのcapture段階で受け取る（OrbitControlsのpointer処理より先）。
 let mapPointerDown=null;
 let lastMapTap=null;
-function getMapIndexAt(clientX,clientY){
+const mapPlane=new THREE.Plane(new THREE.Vector3(0,1,0),-0.06);
+function setMapRay(clientX,clientY){
 const rect=canvas.getBoundingClientRect();
-if(!rect.width||!rect.height||clientX<rect.left||clientX>rect.right||clientY<rect.top||clientY>rect.bottom)return -1;
+if(!rect.width||!rect.height||clientX<rect.left||clientX>rect.right||clientY<rect.top||clientY>rect.bottom)return false;
 mouse.x=(clientX-rect.left)/rect.width*2-1;
 mouse.y=-((clientY-rect.top)/rect.height*2-1);
+camera.updateMatrixWorld();
 raycaster.setFromCamera(mouse,camera);
-const mapPlane=new THREE.Plane(new THREE.Vector3(0,1,0),-0.06);
-const worldPoint=new THREE.Vector3();
-if(!raycaster.ray.intersectPlane(mapPlane,worldPoint))return -1;
-const offset=(SIZE-1)*CELL_SPACING/2;
+return true;
+}
+function projectToMap(clientX,clientY){
+return setMapRay(clientX,clientY)?raycaster.ray.intersectPlane(mapPlane,new THREE.Vector3()):null;
+}
+function mapIndexForWorld(worldPoint){
+if(!worldPoint)return -1;
 const col=Math.round((worldPoint.x+offset)/CELL_SPACING);
 const row=Math.round((worldPoint.z+offset)/CELL_SPACING);
-if(row<0||row>=SIZE||col<0||col>=SIZE)return -1;
-const centerX=col*CELL_SPACING-offset;
-const centerZ=row*CELL_SPACING-offset;
-if(Math.abs(worldPoint.x-centerX)>CELL_SPACING/2||Math.abs(worldPoint.z-centerZ)>CELL_SPACING/2)return -1;
-return row*SIZE+col;
+return row>=0&&row<SIZE&&col>=0&&col<SIZE?row*SIZE+col:-1;
+}
+function getMapIndexAt(clientX,clientY){
+return mapIndexForWorld(projectToMap(clientX,clientY));
 }
 function handleMapTap(clientX,clientY){
 const index=getMapIndexAt(clientX,clientY);
 if(index<0){toast('マップのマスをタップしてね');return;}
 lastMapTap={x:clientX,y:clientY,time:Date.now()};
+if(placementPreview){
+if(!placementPreview.visible)updatePlacementPreview(index);
+return;
+}
 if(!state.selected){
 const anchor=resolveAnchor(index);
 const item=state.grid[anchor];
@@ -1652,6 +1684,47 @@ return;
 }
 place(index);
 }
+function previewHit(x,y){
+if(!placementPreview?.visible||!setMapRay(x,y))return false;
+placementPreview.updateMatrixWorld(true);
+return raycaster.intersectObjects([placementGhost,placementFootprint],true).length>0;
+}
+function stopCameraMomentum(){
+if(!controls.enableDamping)return;
+// Flush OrbitControls' private damping accumulators without making the view jump.
+const position=camera.position.clone(),target=controls.target.clone();
+controls.enableDamping=false;
+controls.update();
+camera.position.copy(position);controls.target.copy(target);
+controls.update();
+controls.enableDamping=true;
+}
+function beginPreviewGesture(e){
+const gesture={id:e.pointerId,x:e.clientX,y:e.clientY,downTime:e.timeStamp,timer:null,held:false,moved:false,hidden:!placementPreview.visible,grabX:0,grabZ:0};
+previewGesture=gesture;
+if(!previewHit(gesture.x,gesture.y))return;
+stopCameraMomentum();
+gesture.timer=setTimeout(()=>{
+gesture.timer=null;
+if(previewGesture!==gesture||!placementPreview?.visible||!Number.isInteger(placementIndex))return;
+stopCameraMomentum();
+if(!previewHit(gesture.x,gesture.y))return;
+const ground=projectToMap(gesture.x,gesture.y);
+if(!ground)return;
+gesture.grabX=ground.x-((placementIndex%SIZE)*CELL_SPACING-offset);
+gesture.grabZ=ground.z-(Math.floor(placementIndex/SIZE)*CELL_SPACING-offset);
+gesture.held=true;
+syncCameraGestureMode();
+updatePlacementPreview(placementIndex);
+},BUILDING_HOLD_MS);
+}
+function dragPreviewTo(e,gesture){
+const point=projectToMap(e.clientX,e.clientY);
+if(!point)return;
+point.x-=gesture.grabX;point.z-=gesture.grabZ;
+const index=mapIndexForWorld(point);
+if(index>=0&&index!==placementIndex)updatePlacementPreview(index);
+}
 let roadLongPressTimer=null;
 let roadLongPressTriggered=false;
 const cameraPanToggle=document.getElementById('cameraPanToggle');
@@ -1661,12 +1734,19 @@ mapPointerDown=null;
 clearTimeout(roadLongPressTimer);
 roadLongPressTimer=null;
 roadLongPressTriggered=false;
-controls.mouseButtons.LEFT=cameraPanActive?THREE.MOUSE.PAN:THREE.MOUSE.ROTATE;
-controls.touches.ONE=cameraPanActive?THREE.TOUCH.PAN:THREE.TOUCH.ROTATE;
-controls.enabled=cameraPanActive||!isBuildingPlacementActive();
+cancelPreviewGesture();
+syncCameraGestureMode();
 cameraPanToggle.setAttribute('aria-pressed',String(cameraPanActive));
 });
 canvas.addEventListener('pointerdown',e=>{
+if(placementPreview){
+if(e.pointerType==='touch'&&(e.isPrimary===false||(previewGesture&&e.pointerId!==previewGesture.id))){
+cancelPreviewGesture();
+return;
+}
+if((e.button===0||e.button===undefined)&&!previewGesture)beginPreviewGesture(e);
+return;
+}
 if(cameraPanActive)return;
 if(e.button!==undefined&&e.button!==0)return;
 if(e.isPrimary===false)return;
@@ -1684,12 +1764,29 @@ if(Number.isInteger(roadPreviewLastIndex))extendRoadPlacementPreview(roadPreview
 else beginRoadPlacementPreview(index);
 }
 },380);
-}else if(isBuildingPlacementActive()){
-const index=getMapIndexAt(e.clientX,e.clientY);
-if(index>=0)updatePlacementPreview(index);
 }
 },true);
+// OrbitControls r128 uses touch events for one-finger panning.
+canvas.addEventListener('touchmove',e=>{
+if(e.touches.length===1&&previewGesture?.timer){
+const finger=e.touches[0];
+if(Math.hypot(finger.clientX-previewGesture.x,finger.clientY-previewGesture.y)<=BUILDING_HOLD_SLOP)e.stopImmediatePropagation();
+}
+},{capture:true,passive:true});
 document.addEventListener('pointermove',e=>{
+if(previewGesture&&previewGesture.id===e.pointerId){
+const distance=Math.hypot(e.clientX-previewGesture.x,e.clientY-previewGesture.y);
+if(previewGesture.held){
+// Honor a fast motion that was queued before the long-press timer ran.
+if(distance>BUILDING_HOLD_SLOP&&e.timeStamp-previewGesture.downTime<BUILDING_HOLD_MS){cancelPreviewGesture();return;}
+dragPreviewTo(e,previewGesture);
+}else if(distance>BUILDING_HOLD_SLOP){
+clearTimeout(previewGesture.timer);previewGesture.timer=null;previewGesture.moved=true;
+}else if(previewGesture.timer&&e.pointerType!=='touch'){
+e.stopPropagation();
+}
+return;
+}
 if(!mapPointerDown||mapPointerDown.id!==e.pointerId)return;
 if(state.selected==='road'){
 if(!roadLongPressTriggered){
@@ -1702,11 +1799,17 @@ const index=getMapIndexAt(e.clientX,e.clientY);
 if(index>=0&&index!==roadPreviewLastIndex)extendRoadPlacementPreview(roadPreviewLastIndex,index);
 return;
 }
-if(!isBuildingPlacementActive())return;
-const index=getMapIndexAt(e.clientX,e.clientY);
-if(index>=0&&index!==placementIndex)updatePlacementPreview(index);
 },true);
 document.addEventListener('pointerup',e=>{
+if(previewGesture&&previewGesture.id===e.pointerId){
+const gesture=previewGesture;
+const distance=Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y);
+if(gesture.held&&distance>0&&e.timeStamp-gesture.downTime>=BUILDING_HOLD_MS)dragPreviewTo(e,gesture);
+cancelPreviewGesture();
+lastMapTap={x:e.clientX,y:e.clientY,time:Date.now()};
+if(gesture.hidden&&!gesture.moved&&distance<=BUILDING_HOLD_SLOP)handleMapTap(e.clientX,e.clientY);
+return;
+}
 if(!mapPointerDown||mapPointerDown.id!==e.pointerId)return;
 const start=mapPointerDown;
 mapPointerDown=null;
@@ -1720,22 +1823,18 @@ roadLongPressTriggered=false;
 if(controls)controls.enabled=true;
 return;
 }
-if(isBuildingPlacementActive()){
-const index=getMapIndexAt(e.clientX,e.clientY);
-if(index>=0)updatePlacementPreview(index);
-return;
-}
 if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>30)return;
 handleMapTap(e.clientX,e.clientY);
 },true);
 // iPad Safariでpointerupが取りこぼされた場合に備え、clickでも配置を拾う。
 // pointerup側で処理済みの同一タップは二重実行しない。
 canvas.addEventListener('click',e=>{
-if(cameraPanActive||state.selected==='road')return;
+if((cameraPanActive&&!placementPreview)||state.selected==='road')return;
 if(lastMapTap&&Date.now()-lastMapTap.time<800&&Math.hypot(e.clientX-lastMapTap.x,e.clientY-lastMapTap.y)<30)return;
 handleMapTap(e.clientX,e.clientY);
 },true);
 document.addEventListener('pointercancel',e=>{
+if(previewGesture?.id===e.pointerId)cancelPreviewGesture();
 if(mapPointerDown&&mapPointerDown.id===e.pointerId){
 mapPointerDown=null;
 if(roadLongPressTimer){clearTimeout(roadLongPressTimer);roadLongPressTimer=null;}
@@ -1743,6 +1842,7 @@ roadLongPressTriggered=false;
 if(controls)controls.enabled=true;
 }
 },true);
+window.addEventListener('blur',()=>cancelPreviewGesture());
 window.addEventListener('resize',()=>{const ww=el.clientWidth,hh=el.clientHeight;camera.aspect=ww/hh;camera.updateProjectionMatrix();renderer.setSize(ww,hh)});
 sync();(function animate(){requestAnimationFrame(animate);meshes.forEach(m=>{if(m&&m.scale.x<(m.userData.targetScale||1)-.005){const target=m.userData.targetScale||1;m.scale.x+=(target-m.scale.x)*.14;m.scale.y+=(1-m.scale.y)*.14;m.scale.z+=(target-m.scale.z)*.14}});controls.update();renderer.render(scene,camera)})();
 }
