@@ -115,6 +115,7 @@
     <h2>💾 データ管理</h2>
     <div class="account-menu-row">
       <button id="openAccount" class="action" type="button" aria-haspopup="dialog" aria-controls="accountDialog">👤 アカウント</button>
+      <button id="openFriends" class="action secondary" type="button" aria-haspopup="dialog" aria-controls="friendsDialog">👥 フレンド</button>
       <span id="accountMenuStatus" class="sub" aria-live="polite">ゲスト・端末保存</span>
     </div>
     <div class="actions">
@@ -132,6 +133,40 @@
     <p id="townNameHelp" class="sub">空欄で保存すると「English Town 3D」に戻ります。</p>
     <div class="actions"><button id="cancelTownName" class="action secondary" type="button">キャンセル</button><button class="action" type="submit">保存</button></div>
   </form>
+</dialog>
+<dialog id="friendsDialog" class="hud-dialog friends-dialog" aria-labelledby="friendsTitle">
+  <div class="hud-dialog-heading"><h2 id="friendsTitle">👥 フレンド</h2><form method="dialog"><button class="close-menu" aria-label="閉じる">×</button></form></div>
+  <p id="friendNotice" class="sub" role="status" aria-live="polite"></p>
+  <section id="friendPanel" hidden>
+    <form id="friendRegister">
+      <label for="friendAlias">フレンドに見せる名前（メールアドレスは入れないでね）</label>
+      <input id="friendAlias" type="text" required maxlength="24" autocomplete="off">
+      <button class="action">フレンドコードを作る</button>
+    </form>
+    <section id="friendManagement" hidden>
+      <div class="friend-actions"><strong>自分のコード</strong> <code id="myFriendCode"></code> <button id="copyFriendCode" type="button" class="action secondary">コピー</button></div>
+      <form id="friendRequestForm">
+        <label for="friendCodeInput">相手のフレンドコード</label>
+        <input id="friendCodeInput" type="text" required maxlength="28" autocapitalize="characters" autocomplete="off" spellcheck="false">
+        <button class="action">申請する</button>
+      </form>
+      <div class="friend-actions">
+        <button id="publishVisitTown" class="action secondary" type="button">今の街をフレンドに見せる</button>
+        <button id="unpublishVisitTown" class="action secondary" type="button" hidden>街を非公開にする</button>
+        <button id="refreshFriends" class="action secondary" type="button">一覧を更新</button>
+      </div>
+      <p class="sub">フレンドに見せるのは配置の写しだけ。セーブや所持アイテムは共有されないよ。</p>
+      <div id="friendList"></div>
+    </section>
+  </section>
+  <section id="friendVisit" hidden>
+    <button id="leaveVisit" class="action secondary" type="button">フレンド一覧に戻る</button>
+    <h3 id="friendVisitTitle"></h3>
+    <p class="sub">見学専用。横・縦にスクロールして街を見渡せるよ。</p>
+    <label for="friendZoom">拡大</label> <input id="friendZoom" type="range" min="1" max="8" value="1">
+    <div class="friend-map"><canvas id="friendMap" aria-label="道路と建物の配置を示す地図"></canvas></div>
+    <p class="sub">灰色：道路　橙：住宅　黄：建設予定地　青：商業・産業　紫：施設　緑：公園</p>
+  </section>
 </dialog>
 <dialog id="accountDialog" class="hud-dialog" aria-labelledby="accountTitle">
   <div class="hud-dialog-heading"><h2 id="accountTitle">👤 アカウント</h2><form method="dialog"><button class="close-menu" type="submit" aria-label="閉じる">×</button></form></div>
@@ -260,7 +295,8 @@
 <button id="cameraPanToggle" class="stat hud-button" type="button" aria-pressed="false">✥ 視点移動</button>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="production-data.js?v=production-20261214"></script>
-<script src="cloud-save.js?v=developer-resources-20261215"></script>
-<script src="game.js?v=custom-town-name"></script>
+<script src="friends.js?v=friends-20261215"></script>
+<script src="cloud-save.js?v=friends-20261215"></script>
+<script src="game.js?v=friends-20261215"></script>
 </body>
 </html>

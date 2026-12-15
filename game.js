@@ -2413,8 +2413,25 @@ document.getElementById('factoryQuizPanel').addEventListener('click',e=>{if(e.ta
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('.hud-dialog[open]')){closeActionConfirm();setMenuOpen(false);setFactoryQuizOpen(false)}});
 document.getElementById('reset').addEventListener('click',()=>{if(!confirm(townCloud?.active()?'アカウントの街を最初からにしますか？ クラウドにも反映されます。':'ゲストの街とセーブデータを最初からにする？'))return;clearPlacementPreview();saveWritable=true;state.townName='';state.materials=initialMaterials();state.coin=3;state.population=0;state.solved=0;state.level=1;state.infraGuideSeen=[];state.infraGuidePending=[];state.infraGuideFocus=[];state.grid=Array(TOTAL).fill(null);state.selected=null;state.activeFactory=null;setFactoryQuizOpen(false);meshes.forEach(m=>{if(m)scene.remove(m)});meshes=Array(TOTAL).fill(null);sync();update();save(false);toast('新しい街をスタート！')});
 load();update();init3D();save(false);
+// Strip the city down to a display-only map. Never share the save or player inventory.
+function townVisitLayout(){
+const industry=new Set(BUILDING_CATEGORIES.find(category=>category.name==='産業').ids);
+const layout=Array(TOTAL).fill('0');
+state.grid.forEach((cell,i)=>{
+if(!cell||cell.id==='occupied')return;
+if(cell.id==='road'){layout[i]='1';return;}
+const b=BUILDINGS.find(spec=>spec.id===cell.id);
+if(!b)return;
+const color=RESIDENTIAL_LEVELS[b.id]?(residentialLevel(cell)===0?'3':'2'):b.id==='park'?'6':industry.has(b.id)?'4':'5';
+for(let row=0;row<b.rows;row++){
+layout.fill(color,i+row*MAP_COLS,i+row*MAP_COLS+b.cols);
+}
+});
+return {layout:layout.join(''),cols:MAP_COLS,rows:MAP_ROWS};
+}
 if(typeof window.createTownCloud==='function'){
 townCloud=window.createTownCloud({snapshot:()=>saveWritable?townSnapshot():null,blank:blankTownSnapshot,apply:applyCloudTown,guest:restoreGuestTown,refreshResources:update});
 townCloud.start();
 }
+if(typeof window.setupTownFriends==='function')window.setupTownFriends(()=>townCloud?.friendSession(),townVisitLayout);
 })();

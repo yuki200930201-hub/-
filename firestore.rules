@@ -1,0 +1,80 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function verified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function codeOK(code) {
+      return code is string && code.matches('^[0-9A-F]{20}$');
+    }
+    function aliasOK(name) {
+      return name is string && name.size() >= 1 && name.size() <= 24 && !name.matches('.*@.*');
+    }
+    function member(d) {
+      return d.from == request.auth.uid || d.to == request.auth.uid;
+    }
+    function edgePath(a, b) {
+      return /databases/$(database)/documents/friendships/$(a + '~' + b);
+    }
+    function accepted(a, b) {
+      return exists(edgePath(a,b)) && get(edgePath(a,b)).data.status == 'accepted';
+    }
+
+    // Preserve the existing account-only save permissions.
+    match /saves/{uid} {
+      allow get, create, update, delete: if owner(uid);
+    }
+
+    match /friendProfiles/{uid} {
+      allow get: if verified() && owner(uid);
+      allow create: if verified() && owner(uid)
+        && request.resource.data.keys().hasOnly(['code', 'name'])
+        && codeOK(request.resource.data.code) && aliasOK(request.resource.data.name)
+        && getAfter(/databases/$(database)/documents/friendCodes/$(request.resource.data.code)).data.uid == uid;
+    }
+
+    match /friendCodes/{code} {
+      allow get: if verified();
+      allow create: if verified() && codeOK(code)
+        && request.resource.data.keys().hasOnly(['uid', 'name'])
+        && owner(request.resource.data.uid) && aliasOK(request.resource.data.name)
+        && getAfter(/databases/$(database)/documents/friendProfiles/$(request.auth.uid)).data.code == code
+        && getAfter(/databases/$(database)/documents/friendProfiles/$(request.auth.uid)).data.name == request.resource.data.name;
+    }
+
+    match /friendships/{edge} {
+      allow get: if verified() && member(resource.data);
+      allow list: if verified() && member(resource.data) && request.query.limit <= 100;
+      allow create: if verified() && validRequest(request.resource.data);
+      allow update: if verified()
+        && resource.data.to == request.auth.uid && resource.data.status == 'pending'
+        && request.resource.data.status == 'accepted'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+      allow delete: if verified() && member(resource.data);
+
+      function validRequest(d) {
+        return d.keys().hasOnly(['from','to','fromName','toName','toCode','status'])
+          && d.from == request.auth.uid && d.to is string && d.to != d.from
+          && edge == d.from + '~' + d.to && !existsAfter(edgePath(d.to,d.from))
+          && d.status == 'pending' && codeOK(d.toCode)
+          && aliasOK(d.fromName) && aliasOK(d.toName)
+          && get(/databases/$(database)/documents/friendProfiles/$(d.from)).data.name == d.fromName
+          && get(/databases/$(database)/documents/friendCodes/$(d.toCode)).data.uid == d.to
+          && get(/databases/$(database)/documents/friendCodes/$(d.toCode)).data.name == d.toName;
+      }
+    }
+
+    match /visitableTowns/{uid} {
+      allow get: if verified() && (owner(uid) || accepted(request.auth.uid,uid) || accepted(uid,request.auth.uid));
+      allow create, update: if verified() && owner(uid)
+        && request.resource.data.keys().hasOnly(['layout','cols','rows','updatedAt'])
+        && request.resource.data.cols == 288 && request.resource.data.rows == 144
+        && request.resource.data.layout is string && request.resource.data.layout.size() == 41472
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if verified() && owner(uid);
+    }
+  }
+}

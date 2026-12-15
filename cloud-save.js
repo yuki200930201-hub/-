@@ -50,6 +50,7 @@ async function connectFirebase(){
 const [app,auth,fire]=await Promise.all([import(SDK+'firebase-app.js'),import(SDK+'firebase-auth.js'),import(SDK+'firebase-firestore.js')]);
 const instance=app.initializeApp(config),a=auth.getAuth(instance),db=fire.getFirestore(instance);
 a.languageCode='ja';
+const friendAPI=uid=>createTownFriendAPI(fire,db,uid,()=>a.currentUser?.uid===uid&&a.currentUser.emailVerified===true);
 const ref=uid=>fire.doc(db,'saves',uid);
 function versionOf(snap){
 if(!snap.exists())return null;
@@ -58,6 +59,7 @@ if(typeof v!=='string'||!v)throw Error('Unknown cloud save version');
 return v;
 }
 return {
+friendAPI,
 watch:(callback,error)=>auth.onAuthStateChanged(a,callback,error),
 login:()=>auth.signInWithPopup(a,new auth.GoogleAuthProvider()),
 emailLogin:(email,password)=>auth.signInWithEmailAndPassword(a,email,password),
@@ -108,6 +110,7 @@ function clearEmailPasswords(){el('emailPassword').value='';el('emailPasswordCon
 const dialog=()=>el('accountDialog');
 function status(text){message=text;render();}
 function render(){
+if(!session||!user?.emailVerified)env.document.getElementById('friendsDialog')?.close();
 el('accountName').textContent=user?(user.displayName||user.email||'アカウント')+(session?'（アカウントの街）':'（ゲストの街を表示中）'):'ゲスト';
 el('cloudStatus').textContent=message+(cacheWarning?'\n端末への保存にも失敗したよ。ページを閉じる前にクラウド保存を確認してね。':'');
 const verify=needsVerification(user);
@@ -375,7 +378,7 @@ el('googleSignOut').addEventListener('click',logout);
 env.addEventListener('online',()=>{if(session?.dirty&&!session.conflict)void flush();});
 env.addEventListener('pagehide',()=>{if(session?.dirty)persist(session);});
 render();
-return {start,capture,active:()=>!!session,developerResourcesEnabled,login,logout,begin,flush,readRemote,keepLocal,authChanged,inspect:()=>({user,session,known,remote,busy,message})};
+return {start,capture,friendSession:()=>session&&user?.emailVerified&&api?.friendAPI?api.friendAPI(user.uid):null,active:()=>!!session,developerResourcesEnabled,login,logout,begin,flush,readRemote,keepLocal,authChanged,inspect:()=>({user,session,known,remote,busy,message})};
 }
 window.createTownCloud=createTownCloud;
 })();

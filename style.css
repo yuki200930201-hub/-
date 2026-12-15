@@ -322,3 +322,14 @@ button.secondary{background:#e9eff4;color:#536273}
 /* 開発者の試験用資源無限モード */
 .developer-mode-note{font-size:12px;font-weight:800;color:#326549;background:#edf9f0;border:1px solid #bfdfc9;border-radius:10px;padding:9px 11px;margin:8px 0}
 .developer-mode-note[hidden]{display:none}
+/* Friends and the read-only town preview */
+.friends-dialog {width:min(94vw,680px);max-height:88dvh;overflow:auto}
+.friends-dialog [hidden] {display:none!important}
+.friends-dialog form:not([method=dialog]),.friend-row,.friend-actions {display:flex;flex-wrap:wrap;align-items:center;gap:.55rem;margin:.65rem 0}
+.friends-dialog form:not([method=dialog]) label {width:100%}
+.friends-dialog input:not([type=range]) {min-width:0;flex:1 1 180px;border:1px solid #647684;border-radius:.45rem;padding:.55rem;background:#162732;color:#fff;font:inherit}
+.friend-row {border-bottom:1px solid #617984;padding-bottom:.55rem}
+.friend-row strong {flex:1 1 7em;overflow-wrap:anywhere}
+#myFriendCode {user-select:all;overflow-wrap:anywhere}
+.friend-map {max-width:100%;max-height:56dvh;overflow:auto;background:#284d57;border-radius:.4rem;border:1px solid #75958f}
+.friend-map canvas {display:block;height:auto;max-width:none;image-rendering:pixelated}

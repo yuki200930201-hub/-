@@ -1,0 +1,191 @@
+(function(root){
+'use strict';
+const FORMAT=/^[0-9A-F]{20}$/;
+const formatCode=code=>code.match(/.{1,5}/g).join('-');
+const COLORS=['#b3c997','#63717b','#e2854c','#e7ba47','#3d8ba7','#7668a4','#66a66a'];
+const msg={
+  'permission-denied':'アクセスできなかったよ。ログイン状態とフレンドの承認を確認してね。',
+  'unavailable':'接続できないよ。通信が戻ってから試してね。'
+};
+function createTownFriendAPI(fire,db,uid,alive){
+  const ref=(col,id)=>fire.doc(db,col,id);
+  const myProfile=ref('friendProfiles',uid);
+  const townRef=id=>ref('visitableTowns',id);
+  const edge=(from,to)=>from+'~'+to;
+  const enforce=()=>{if(!alive())throw Error('アカウントが切り替わったよ。');};
+  const get=async r=>{
+    enforce();
+    const s=await fire.getDocFromServer(r);
+    enforce();
+    return s.exists()?s.data():null;
+  };
+  return {
+    uid, profile:()=>get(myProfile), town:peer=>get(townRef(peer)),
+    async register(name){
+      enforce();
+      const code=Array.from(crypto.getRandomValues(new Uint8Array(10)),x=>x.toString(16).padStart(2,'0')).join('').toUpperCase();
+      const batch=fire.writeBatch(db);
+      batch.set(myProfile,{code,name});
+      batch.set(ref('friendCodes',code),{uid,name});
+      await batch.commit();
+      enforce();
+    },
+    async rows(){
+      enforce();
+      const read=field=>fire.getDocsFromServer(fire.query(fire.collection(db,'friendships'),fire.where(field,'==',uid),fire.limit(100)));
+      const lists=await Promise.all([read('from'),read('to')]);
+      enforce();
+      return lists.flatMap(s=>s.docs.map(x=>({id:x.id,...x.data()})));
+    },
+    async request(code){
+      enforce();
+      if(!FORMAT.test(code))throw Error('フレンドコードを確認してね。');
+      const [mine,other]=await Promise.all([get(myProfile),get(ref('friendCodes',code))]);
+      if(!other)throw Error('そのコードは見つからなかったよ。');
+      if(other.uid===uid)throw Error('自分には申請できないよ。');
+      if(!mine)throw Error('先に自分のコードを作ってね。');
+      try{
+        await fire.setDoc(ref('friendships',edge(uid,other.uid)),{from:uid,to:other.uid,fromName:mine.name,toName:other.name,toCode:code,status:'pending'});
+      }catch(e){
+        if(e?.code==='permission-denied'&&alive()){
+          const rs=await this.rows();
+          if(rs.some(row=>row.from===other.uid||row.to===other.uid))throw Error('すでにフレンドか、申請済みだよ。');
+        }
+        throw e;
+      }
+      enforce();
+    },
+    async accept(id){enforce();await fire.updateDoc(ref('friendships',id),{status:'accepted'});enforce();},
+    async remove(id){enforce();await fire.deleteDoc(ref('friendships',id));enforce();},
+    async publish(city){enforce();await fire.setDoc(townRef(uid),{...city,updatedAt:fire.serverTimestamp()});enforce();},
+    async hide(){enforce();await fire.deleteDoc(townRef(uid));enforce();}
+  };
+}
+function setupTownFriends(session,townLayout,env=root){
+  const $=id=>env.document.getElementById(id),dialog=$('friendsDialog');
+  if(!dialog||!$('openFriends'))return;
+  const notice=text=>{$('friendNotice').textContent=text;};
+  let token=0,current=null,busy=false,visited=null;
+  const clean=()=>{
+    token++; current=null;busy=false;visited=null;
+    $('friendVisit').hidden=true;$('friendPanel').hidden=true;
+    $('friendManagement').hidden=true;$('friendList').replaceChildren();
+    $('friendAlias').value='';$('friendCodeInput').value='';$('myFriendCode').textContent='';
+    $('friendVisitTitle').textContent='';$('friendMap').width=1;
+  };
+  const valid=t=>t===token&&dialog.open&&current&&current.uid===session()?.uid;
+  const run=async (operation)=>{
+    if(busy||!current)return;
+    const t=token,f=current;
+    busy=true;
+    try{await operation(f,t);}
+    catch(e){if(valid(t))notice(msg[e?.code]||(e?.code?'操作できなかったよ。少し待ってから試してね。':e.message||'操作できなかったよ。'));}
+    finally{if(valid(t))busy=false;}
+  };
+  function makeButton(text,operation){
+    const b=env.document.createElement('button');
+    b.type='button';b.className='action secondary';b.textContent=text;
+    b.addEventListener('click',()=>void run(operation));return b;
+  }
+  const renderRows=(f,rows)=>{
+    const sections=[
+      ['受け取った申請',r=>r.status==='pending'&&r.to===f.uid],
+      ['送った申請',r=>r.status==='pending'&&r.from===f.uid],
+      ['フレンド',r=>r.status==='accepted']
+    ];
+    const list=$('friendList');list.replaceChildren();
+    for(const [label,include] of sections){
+      const title=env.document.createElement('h3');title.textContent=label;list.append(title);
+      const items=rows.filter(include);
+      if(!items.length){const empty=env.document.createElement('p');empty.className='sub';empty.textContent='まだいないよ';list.append(empty);}
+      for(const r of items){
+        const incoming=r.to===f.uid,peer=incoming?r.from:r.to,name=incoming?r.fromName:r.toName;
+        const row=env.document.createElement('div');row.className='friend-row';
+        const alias=env.document.createElement('strong');alias.textContent=name;row.append(alias);
+        if(r.status==='pending'&&incoming)row.append(makeButton('承認',async(api,t)=>{await api.accept(r.id);await refresh(api,t,'フレンドに追加したよ。');}));
+        if(r.status==='accepted')row.append(makeButton('街を見る',async(api,t)=>{
+          const layout=await api.town(peer);
+          if(!valid(t))return;
+          if(!layout){notice('このフレンドはまだ街を公開していないよ。');return;}
+          openVisit(layout,name);
+        }));
+        const removeLabel=r.status==='accepted'?'フレンド解除':incoming?'拒否':'申請を取り消す';
+        row.append(makeButton(removeLabel,async(api,t)=>{
+          if(r.status==='accepted'&&!env.confirm('このフレンドとのつながりを解除する？'))return;
+          await api.remove(r.id);await refresh(api,t,'一覧を更新したよ。');
+        }));list.append(row);
+      }
+    }
+  };
+  async function refresh(f,t,status=''){
+    const profile=await f.profile();
+    if(!valid(t))return;
+    $('friendPanel').hidden=false;$('friendRegister').hidden=!!profile;$('friendManagement').hidden=!profile;
+    if(!profile){notice('表示名を決めて、自分のフレンドコードを作ろう。');return;}
+    const [rows,own]=await Promise.all([f.rows(),f.town(f.uid)]);
+    if(!valid(t))return;
+    $('myFriendCode').textContent=formatCode(profile.code);
+    $('unpublishVisitTown').hidden=!own;
+    $('publishVisitTown').textContent=own?'見学用の街を更新':'今の街をフレンドに見せる';
+    renderRows(f,rows);notice(status||'コードを知っている相手にフレンド申請できるよ。');
+  }
+  function draw(){
+    const map=$('friendMap');
+    if(!visited)return;
+    const {cols,rows,layout}=visited, zoom=Number($('friendZoom').value);
+    const scale=2;
+    map.width=cols*scale;map.height=rows*scale;
+    map.style.width=(cols*zoom)+'px';
+    const ctx=map.getContext('2d');
+    for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+      ctx.fillStyle=COLORS[Number(layout[r*cols+c])]||COLORS[0];
+      ctx.fillRect(c*scale,r*scale,scale,scale);
+    }
+  }
+  function openVisit(data,name){
+    if(data.cols!==288||data.rows!==144||typeof data.layout!=='string'||!/^[0-6]{41472}$/.test(data.layout))throw Error('この街の地図は表示できなかったよ。');
+    visited=data;$('friendPanel').hidden=true;$('friendVisit').hidden=false;
+    $('friendZoom').value='1';$('friendVisitTitle').textContent=name+'の街';
+    draw();notice('見学中。自分や相手の街は変更されないよ。');
+  }
+  $('openFriends').addEventListener('click',()=>{
+    clean();
+    current=session();
+    if(!dialog.open)dialog.showModal();
+    if(!current){notice('フレンド機能を使うには、アカウントにログインして自分の街を開いてね。');return;}
+    notice('読み込み中…');void run(refresh);
+  });
+  dialog.addEventListener('close',()=>{if(!dialog.open)clean();});
+  $('friendRegister').addEventListener('submit',e=>{
+    e.preventDefault();void run(async(f,t)=>{
+      const name=$('friendAlias').value.trim();
+      if(!name||name.length>24||name.includes('@'))throw Error('メールアドレスではなく、24文字以内の表示名を入力してね。');
+      await f.register(name);await refresh(f,t,'フレンドコードを作ったよ。');
+    });
+  });
+  $('friendRequestForm').addEventListener('submit',e=>{
+    e.preventDefault();void run(async(f,t)=>{
+      const code=$('friendCodeInput').value.replace(/[-\s]/g,'').toUpperCase();
+      await f.request(code);
+      if(valid(t))$('friendCodeInput').value='';
+      await refresh(f,t,'フレンド申請を送ったよ。');
+    });
+  });
+  $('copyFriendCode').addEventListener('click',async()=>{
+    const code=$('myFriendCode').textContent,t=token;
+    if(!code)return;
+    try{await env.navigator.clipboard.writeText(code);if(valid(t))notice('コードをコピーしたよ。');}
+    catch{if(valid(t))notice('表示されているコードを長押ししてコピーしてね。');}
+  });
+  $('refreshFriends').onclick=()=>void run(refresh);
+  $('publishVisitTown').onclick=()=>void run(async(f,t)=>{
+    if(!env.confirm('今の街の配置を、承認済みのフレンドだけに見せる？'))return;
+    await f.publish(townLayout());await refresh(f,t,'フレンドが街を見学できるようになったよ。');
+  });
+  $('unpublishVisitTown').onclick=()=>void run(async(f,t)=>{await f.hide();await refresh(f,t,'街を非公開にしたよ。');});
+  $('leaveVisit').onclick=()=>{visited=null;$('friendMap').width=1;$('friendVisit').hidden=true;$('friendPanel').hidden=false;notice('フレンド一覧に戻ったよ。');};
+  $('friendZoom').oninput=draw;
+}
+root.createTownFriendAPI=createTownFriendAPI;
+root.setupTownFriends=setupTownFriends;
+})(typeof window==='undefined'?globalThis:window);
