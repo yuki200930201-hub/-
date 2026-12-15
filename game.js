@@ -670,18 +670,16 @@ const check=checkBuildingPlacement(placementIndex,b);
 if(!check.valid){updatePlacementPreview(placementIndex);toast(check.reason);return;}
 const anchor=placementIndex;
 if(!buildBuildingAt(anchor,b,placementSeed))return;
-if(RESIDENTIAL_LEVELS[b.id]){
+// End building selection only after successful construction.
 clearPlacementPreview();
 state.selected=null;
-document.getElementById('guide').textContent='建設予定地をタップすると、必要な建材を確認できるよ。';
-update();
-showResidentialDetails(anchor);
-return;
-}
-placementIndex=null;
-if(placementPreview)placementPreview.visible=false;
-document.getElementById('placementStatus').textContent='建築できたよ！次の場所をタップするとプレビューが出るよ';
-document.getElementById('confirmPlacement').disabled=true;
+state.moveSource=null;
+const residential=Boolean(RESIDENTIAL_LEVELS[b.id]);
+const guide=document.getElementById('guide');
+if(guide)guide.textContent=residential?'建設予定地をタップすると、必要な建材を確認できるよ。':'使うツールを選んでね。';
+updateToolStatus();
+renderMenu();
+if(residential)showResidentialDetails(anchor);
 }
 function updateTownNameDisplay(){
 const suffix=state.townName?'の街':'';
