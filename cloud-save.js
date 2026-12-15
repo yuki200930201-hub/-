@@ -110,6 +110,15 @@ let api=null,user=null,session=null,known=false,remote=null,busy=true,epoch=0,ti
 let message='ログイン状態を確認中…',cacheWarning=false,emailMode='login',emailWorking=false;
 let authPending=true;
 let developerUid=null;
+let friendClient=null;
+function verifiedFriends(){
+if(user?.emailVerified!==true||!api?.friendAPI)return null;
+return friendClient??=api.friendAPI(user.uid);
+}
+async function prepareFriendCode(){
+try{await verifiedFriends()?.register();}
+catch{ /* Retry when the player opens Friends or reconnects. */ }
+}
 function developerResourcesEnabled(){
 return !!session&&!!user&&user.emailVerified===true&&developerUid===user.uid&&session.uid===user.uid;
 }
@@ -180,6 +189,7 @@ return '接続または保存に失敗したよ。再試行してね。'+(code?'
 }
 async function readAccount(u,token){
 busy=true;known=false;remote=null;status('クラウドのセーブを確認中…');
+void prepareFriendCode();
 try{
 const isDeveloper=await verifiedDeveloperEmail(u,env.crypto);
 if(token!==epoch||user?.uid!==u.uid)return;
@@ -207,7 +217,7 @@ showDialog();
 }finally{if(token===epoch){busy=false;render();}}
 }
 async function authChanged(next){
-const token=++epoch;stopTimer();developerUid=null;authPending=false;
+const token=++epoch;stopTimer();developerUid=null;authPending=false;friendClient=null;
 if(session){persist(session);session=null;bridge.guest();}
 user=next;known=false;remote=null;cacheWarning=false;emailMode='login';clearEmailPasswords();
 if(!next){el('emailAddress').value='';busy=false;status(api?.persistent===false?'ゲストでプレイ中。このブラウザではログイン状態を保持できない場合があるよ。':'ゲストでプレイ中。街はこの端末に保存されるよ。');return;}
@@ -383,10 +393,10 @@ el('cloudSaveNow').addEventListener('click',()=>{stopTimer();void flush();});
 el('cloudLoadRemote').addEventListener('click',readRemote);
 el('cloudKeepLocal').addEventListener('click',keepLocal);
 el('googleSignOut').addEventListener('click',logout);
-env.addEventListener('online',()=>{if(session?.dirty&&!session.conflict)void flush();});
+env.addEventListener('online',()=>{if(session?.dirty&&!session.conflict)void flush();void prepareFriendCode();});
 env.addEventListener('pagehide',()=>{if(session?.dirty)persist(session);});
 render();
-return {start,capture,friendSession:()=>session&&user?.emailVerified&&api?.friendAPI?api.friendAPI(user.uid):null,active:()=>!!session,developerResourcesEnabled,login,logout,begin,flush,readRemote,keepLocal,authChanged,inspect:()=>({user,session,known,remote,busy,message})};
+return {start,capture,friendSession:()=>session?verifiedFriends():null,active:()=>!!session,developerResourcesEnabled,login,logout,begin,flush,readRemote,keepLocal,authChanged,inspect:()=>({user,session,known,remote,busy,message})};
 }
 window.createTownCloud=createTownCloud;
 })();

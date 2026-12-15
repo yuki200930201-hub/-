@@ -17,10 +17,27 @@ try{
  const b=createTownFriendAPI(fire,bob,'bob',()=>true);
  const c=createTownFriendAPI(fire,charlie,'charlie',()=>true);
  const ref=(d,col,id)=>fire.doc(d,col,id);
- await assertSucceeds(a.register('Alice'));
+ const legacy=await assertSucceeds(a.register('Alice'));
+ assert.deepEqual(await a.register(),legacy);
+ await assertFails(createTownFriendAPI(fire,unverified,'nope',()=>true).register());
+ const secondDevice=createTownFriendAPI(fire,charlie,'charlie',()=>true);
+ const [auto,otherDevice]=await Promise.all([c.register(),secondDevice.register()]);
+ assert.match(auto.code,/^[0-9A-F]{20}$/);
+ assert.equal(auto.name,'プレイヤー '+auto.code.slice(-5));
+ assert.deepEqual(otherDevice,auto);
+ assert.deepEqual(await c.profile(),auto);
+ await env.withSecurityRulesDisabled(async context=>{
+   const codes=await fire.getDocs(fire.query(fire.collection(context.firestore(),'friendCodes'),fire.where('uid','==','charlie')));
+   assert.equal(codes.size,1);
+ });
  await assertSucceeds(b.register('Bob'));
- await assertSucceeds(c.register('Charlie'));
+ await assertFails(fire.updateDoc(ref(alice,'friendProfiles','alice'),{name:'One side only'}));
+ await assertFails(fire.updateDoc(ref(bob,'friendCodes',legacy.code),{name:'Other account'}));
+ await assertFails(a.rename('mail@example.invalid'));
+ await assertSucceeds(a.rename('桜の街'));
  const A=await a.profile(),B=await b.profile();
+ assert.deepEqual(A,{code:legacy.code,name:'桜の街'});
+ assert.deepEqual((await fire.getDocFromServer(ref(bob,'friendCodes',A.code))).data(),{uid:'alice',name:'桜の街'});
  await assertFails(fire.getDocFromServer(ref(guest,'friendCodes',A.code)));
  await assertFails(fire.getDocFromServer(ref(unverified,'friendCodes',A.code)));
  await assertFails(fire.getDocsFromServer(fire.collection(bob,'friendCodes')));
@@ -33,6 +50,7 @@ try{
  await assertFails(fire.setDoc(ref(charlie,'visitableTowns','alice'),{...city,updatedAt:fire.serverTimestamp()}));
  await assertFails(a.publish({...city,coins:20}));
  await assertSucceeds(a.request(B.code));
+ assert.equal((await b.rows())[0].fromName,'桜の街');
  await assert.rejects(()=>b.request(A.code),/申請済み/);
  assert.equal((await a.rows())[0].status,'pending');
  assert.equal((await b.rows())[0].status,'pending');

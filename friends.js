@@ -19,14 +19,43 @@ function createTownFriendAPI(fire,db,uid,alive){
     enforce();
     return s.exists()?s.data():null;
   };
+  let registering;
+  async function ensureProfile(name){
+    const existing=await get(myProfile);
+    if(existing)return existing;
+    for(let attempt=0;attempt<4;attempt++){
+      const code=Array.from(crypto.getRandomValues(new Uint8Array(10)),x=>x.toString(16).padStart(2,'0')).join('').toUpperCase();
+      const codeRef=ref('friendCodes',code);
+      const profile=await fire.runTransaction(db,async transaction=>{
+        enforce();
+        const own=await transaction.get(myProfile);
+        if(own.exists())return own.data();
+        const reserved=await transaction.get(codeRef);
+        enforce();
+        if(reserved.exists())return null;
+        const profile={code,name:name??'プレイヤー '+code.slice(-5)};
+        transaction.set(myProfile,profile);
+        transaction.set(codeRef,{uid,name:profile.name});
+        return profile;
+      });
+      enforce();
+      if(profile)return profile;
+    }
+    throw Error('コードを作れなかったよ。もう一度試してね。');
+  }
   return {
     uid, profile:()=>get(myProfile), town:peer=>get(townRef(peer)),
-    async register(name){
-      enforce();
-      const code=Array.from(crypto.getRandomValues(new Uint8Array(10)),x=>x.toString(16).padStart(2,'0')).join('').toUpperCase();
+    register(name){
+      registering??=ensureProfile(name).finally(()=>{registering=null;});
+      return registering;
+    },
+    async rename(name){
+      const profile=await get(myProfile);
+      if(!profile)throw Error('フレンドコードを読み込んでから試してね。');
+      if(profile.name===name)return;
       const batch=fire.writeBatch(db);
-      batch.set(myProfile,{code,name});
-      batch.set(ref('friendCodes',code),{uid,name});
+      batch.update(myProfile,{name});
+      batch.update(ref('friendCodes',profile.code),{name});
       await batch.commit();
       enforce();
     },
@@ -69,6 +98,7 @@ function setupTownFriends(session,townLayout,env=root){
   const clean=()=>{
     token++; current=null;busy=false;visited=null;
     $('friendVisit').hidden=true;$('friendPanel').hidden=true;
+    $('retryFriendCode').hidden=true;
     $('friendManagement').hidden=true;$('friendList').replaceChildren();
     $('friendAlias').value='';$('friendCodeInput').value='';$('myFriendCode').textContent='';
     $('friendVisitTitle').textContent='';$('friendMap').width=1;
@@ -79,7 +109,10 @@ function setupTownFriends(session,townLayout,env=root){
     const t=token,f=current;
     busy=true;
     try{await operation(f,t);}
-    catch(e){if(valid(t))notice(msg[e?.code]||(e?.code?'操作できなかったよ。少し待ってから試してね。':e.message||'操作できなかったよ。'));}
+    catch(e){if(valid(t)){
+      $('retryFriendCode').hidden=!!$('myFriendCode').textContent;
+      notice(msg[e?.code]||(e?.code?'操作できなかったよ。少し待ってから試してね。':e.message||'操作できなかったよ。'));
+    }}
     finally{if(valid(t))busy=false;}
   };
   function makeButton(text,operation){
@@ -118,13 +151,14 @@ function setupTownFriends(session,townLayout,env=root){
     }
   };
   async function refresh(f,t,status=''){
-    const profile=await f.profile();
-    if(!valid(t))return;
-    $('friendPanel').hidden=false;$('friendRegister').hidden=!!profile;$('friendManagement').hidden=!profile;
-    if(!profile){notice('表示名を決めて、自分のフレンドコードを作ろう。');return;}
-    const [rows,own]=await Promise.all([f.rows(),f.town(f.uid)]);
+    $('retryFriendCode').hidden=true;
+    const profile=await f.register();
     if(!valid(t))return;
     $('myFriendCode').textContent=formatCode(profile.code);
+    $('friendAlias').value=profile.name;
+    $('friendPanel').hidden=false;$('friendManagement').hidden=false;
+    const [rows,own]=await Promise.all([f.rows(),f.town(f.uid)]);
+    if(!valid(t))return;
     $('unpublishVisitTown').hidden=!own;
     $('publishVisitTown').textContent=own?'見学用の街を更新':'今の街をフレンドに見せる';
     renderRows(f,rows);notice(status||'コードを知っている相手にフレンド申請できるよ。');
@@ -156,11 +190,11 @@ function setupTownFriends(session,townLayout,env=root){
     notice('読み込み中…');void run(refresh);
   });
   dialog.addEventListener('close',()=>{if(!dialog.open)clean();});
-  $('friendRegister').addEventListener('submit',e=>{
+  $('friendNameForm').addEventListener('submit',e=>{
     e.preventDefault();void run(async(f,t)=>{
       const name=$('friendAlias').value.trim();
       if(!name||name.length>24||name.includes('@'))throw Error('メールアドレスではなく、24文字以内の表示名を入力してね。');
-      await f.register(name);await refresh(f,t,'フレンドコードを作ったよ。');
+      await f.rename(name);await refresh(f,t,'表示名を変更したよ。');
     });
   });
   $('friendRequestForm').addEventListener('submit',e=>{
@@ -178,6 +212,7 @@ function setupTownFriends(session,townLayout,env=root){
     catch{if(valid(t))notice('表示されているコードを長押ししてコピーしてね。');}
   });
   $('refreshFriends').onclick=()=>void run(refresh);
+  $('retryFriendCode').onclick=()=>void run(refresh);
   $('publishVisitTown').onclick=()=>void run(async(f,t)=>{
     if(!env.confirm('今の街の配置を、承認済みのフレンドだけに見せる？'))return;
     await f.publish(townLayout());await refresh(f,t,'フレンドが街を見学できるようになったよ。');

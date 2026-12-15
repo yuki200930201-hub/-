@@ -1,5 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
+const {createHash}=require('node:crypto');
 const vm=require('node:vm');
 const fs=require('node:fs');
 const source=fs.readFileSync('cloud-save.js','utf8').replaceAll('import(SDK+', 'mockImport(SDK+');
@@ -9,8 +10,8 @@ const alice={uid:'alice',email:'player@example.test',emailVerified:true,provider
 const aliceUnverified={...alice,emailVerified:false};
 const sleep=()=>new Promise(resolve=>setImmediate(resolve));
 
-function browser({unsupported=[]}={}){
-  const elements=new Map(),applied=[],writes=[],reads=[],attempts=[];
+function browser({unsupported=[],friendError=false}={}){
+  const elements=new Map(),applied=[],writes=[],reads=[],attempts=[],friendSignIns=[];
   const a={currentUser:remembered.get('auth')??null};
   let notify=null,persist=false,handlers={};
   const auth={
@@ -30,13 +31,19 @@ function browser({unsupported=[]}={}){
     return elements.get(id);
   };
   const window={
-    document:{getElementById:element},crypto:globalThis.crypto,
+    document:{getElementById:element},
+    crypto:{subtle:{async digest(algorithm,input){return createHash(algorithm).update(input).digest();}}},
     localStorage:{getItem:k=>remembered.get(k)??null,setItem(k,v){writes.push([k,v]);remembered.set(k,v);}},
     addEventListener(){},setTimeout,clearTimeout
   };
-  vm.runInNewContext(source,{window,TextDecoder,TextEncoder,mockImport:async url=>url.endsWith('firebase-app.js')?{initializeApp:()=>({})}:url.endsWith('firebase-auth.js')?auth:fire});
+  const createTownFriendAPI=(_fire,_db,uid,alive)=>({async register(){
+    assert.equal(alive(),true);
+    friendSignIns.push(uid);
+    if(friendError)throw Error('friend service unavailable');
+  }});
+  vm.runInNewContext(source,{window,TextDecoder,TextEncoder,createTownFriendAPI,mockImport:async url=>url.endsWith('firebase-app.js')?{initializeApp:()=>({})}:url.endsWith('firebase-auth.js')?auth:fire});
   const c=window.createTownCloud({snapshot:()=>'{"town":"guest"}',apply:raw=>{applied.push(JSON.parse(raw).town);return raw;},guest:()=>applied.push('guest')});
-  return {c,element,handlers,applied,writes,reads,attempts};
+  return {c,element,handlers,applied,writes,reads,attempts,friendSignIns};
 }
 async function settle(){for(let i=0;i<8;i++)await sleep();}
 (async()=>{
@@ -49,12 +56,14 @@ async function settle(){for(let i=0;i<8;i++)await sleep();}
   first.element('emailPassword').value='mock-password';
   await first.handlers['emailAuthForm.submit']({preventDefault(){}});await settle();
   assert.deepEqual(first.applied,['Alice']);
+  assert.deepEqual(first.friendSignIns,['alice']);
   assert.equal(first.element('emailPassword').value,'');
   assert(!first.writes.some(([,v])=>v.includes('mock-password')));
-  const restarted=browser();
+  const restarted=browser({friendError:true});
   await restarted.c.start();await settle();
   assert.deepEqual(restarted.applied,['Alice']);
   assert.deepEqual(restarted.reads,[['saves','alice']]);
+  assert.deepEqual(restarted.friendSignIns,['alice']);
   assert.equal(restarted.c.active(),true);
   await restarted.c.logout();await settle();
   assert.equal(restarted.c.active(),false);
@@ -67,6 +76,7 @@ async function settle(){for(let i=0;i<8;i++)await sleep();}
   const unverified=browser();
   await unverified.c.start();await settle();
   assert.deepEqual(unverified.reads,[]);
+  assert.deepEqual(unverified.friendSignIns,[]);
   assert.match(unverified.element('accountMenuStatus').textContent,/メール確認待ち/);
   rememberClear();
   const fallback=browser({unsupported:['local']});await fallback.c.start();await settle();

@@ -137,14 +137,15 @@
 <dialog id="friendsDialog" class="hud-dialog friends-dialog" aria-labelledby="friendsTitle">
   <div class="hud-dialog-heading"><h2 id="friendsTitle">👥 フレンド</h2><form method="dialog"><button class="close-menu" aria-label="閉じる">×</button></form></div>
   <p id="friendNotice" class="sub" role="status" aria-live="polite"></p>
+  <button id="retryFriendCode" class="action secondary" type="button" hidden>コードを再読み込み</button>
   <section id="friendPanel" hidden>
-    <form id="friendRegister">
-      <label for="friendAlias">フレンドに見せる名前（メールアドレスは入れないでね）</label>
-      <input id="friendAlias" type="text" required maxlength="24" autocomplete="off">
-      <button class="action">フレンドコードを作る</button>
-    </form>
     <section id="friendManagement" hidden>
       <div class="friend-actions"><strong>自分のコード</strong> <code id="myFriendCode"></code> <button id="copyFriendCode" type="button" class="action secondary">コピー</button></div>
+      <form id="friendNameForm">
+        <label for="friendAlias">フレンドに見せる名前（メールアドレスは入れないでね）</label>
+        <input id="friendAlias" type="text" required maxlength="24" autocomplete="off">
+        <button class="action">表示名を保存</button>
+      </form>
       <form id="friendRequestForm">
         <label for="friendCodeInput">相手のフレンドコード</label>
         <input id="friendCodeInput" type="text" required maxlength="28" autocapitalize="characters" autocomplete="off" spellcheck="false">
@@ -296,8 +297,8 @@
 <button id="cameraPanToggle" class="stat hud-button" type="button" aria-pressed="false">✥ 視点移動</button>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="production-data.js?v=production-20261214"></script>
-<script src="friends.js?v=friends-20261215"></script>
-<script src="cloud-save.js?v=auto-login-20261215"></script>
+<script src="friends.js?v=automatic-friend-code"></script>
+<script src="cloud-save.js?v=automatic-friend-code"></script>
 <script src="game.js?v=town-name-suffix"></script>
 </body>
 </html>

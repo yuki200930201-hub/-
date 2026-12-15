@@ -34,6 +34,11 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['code', 'name'])
         && codeOK(request.resource.data.code) && aliasOK(request.resource.data.name)
         && getAfter(/databases/$(database)/documents/friendCodes/$(request.resource.data.code)).data.uid == uid;
+      allow update: if verified() && owner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+        && aliasOK(request.resource.data.name)
+        && getAfter(/databases/$(database)/documents/friendCodes/$(resource.data.code)).data.uid == uid
+        && getAfter(/databases/$(database)/documents/friendCodes/$(resource.data.code)).data.name == request.resource.data.name;
     }
 
     match /friendCodes/{code} {
@@ -43,6 +48,11 @@ service cloud.firestore {
         && owner(request.resource.data.uid) && aliasOK(request.resource.data.name)
         && getAfter(/databases/$(database)/documents/friendProfiles/$(request.auth.uid)).data.code == code
         && getAfter(/databases/$(database)/documents/friendProfiles/$(request.auth.uid)).data.name == request.resource.data.name;
+      allow update: if verified() && owner(resource.data.uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+        && aliasOK(request.resource.data.name)
+        && getAfter(/databases/$(database)/documents/friendProfiles/$(resource.data.uid)).data.code == code
+        && getAfter(/databases/$(database)/documents/friendProfiles/$(resource.data.uid)).data.name == request.resource.data.name;
     }
 
     match /friendships/{edge} {
