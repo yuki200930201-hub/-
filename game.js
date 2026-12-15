@@ -1750,6 +1750,18 @@ function refreshWaterIndicators(){
 if(waterIndicatorsGroup&&scene)scene.remove(waterIndicatorsGroup);
 waterIndicatorsGroup=null;
 }
+// Match the lime range overlay across all three services. Brighter ranks
+// remain distinct from each other and from the housing supply colors.
+let infrastructureCoverageMaterials=null;
+function coverageMaterials(){
+if(!infrastructureCoverageMaterials){
+infrastructureCoverageMaterials=[null,
+new THREE.MeshBasicMaterial({color:0xbde946,transparent:true,opacity:.46,depthWrite:false}),
+new THREE.MeshBasicMaterial({color:0xd3f45c,transparent:true,opacity:.56,depthWrite:false}),
+new THREE.MeshBasicMaterial({color:0xe6ff80,transparent:true,opacity:.66,depthWrite:false})];
+}
+return infrastructureCoverageMaterials;
+}
 function refreshPoliceCoverage(){
 if(!scene||!tiles.length)return;
 if(policeCoverageGroup){scene.remove(policeCoverageGroup);policeCoverageGroup=null;}
@@ -1758,11 +1770,7 @@ const menu=document.getElementById('gameMenu');
 const categoryActive=!!menu&&menu.classList.contains('open')&&renderMenu.activeCategory==='警察';
 if(!policeCoverageVisible||!categoryActive)return;
 policeCoverageGroup=new THREE.Group();
-const materials={
-1:new THREE.MeshBasicMaterial({color:0x5da9e8,transparent:true,opacity:.28,depthWrite:false}),
-2:new THREE.MeshBasicMaterial({color:0x43b58b,transparent:true,opacity:.28,depthWrite:false}),
-3:new THREE.MeshBasicMaterial({color:0xe6ad45,transparent:true,opacity:.30,depthWrite:false})
-};
+const materials=coverageMaterials();
 const planeGeometry=new THREE.PlaneGeometry(CELL_SIZE*.96,CELL_SIZE*.96);
 policeCoverageRanks.forEach((rank,i)=>{
 if(!rank)return;
@@ -1779,7 +1787,7 @@ const menu=document.getElementById('gameMenu');
 const categoryActive=!!menu&&menu.classList.contains('open')&&renderMenu.activeCategory==='消防';
 if(!fireCoverageVisible||!categoryActive)return;
 fireCoverageGroup=new THREE.Group();
-const materials={1:new THREE.MeshBasicMaterial({color:0xf0a05a,transparent:true,opacity:.30,depthWrite:false}),2:new THREE.MeshBasicMaterial({color:0xe56b45,transparent:true,opacity:.30,depthWrite:false}),3:new THREE.MeshBasicMaterial({color:0xc94747,transparent:true,opacity:.32,depthWrite:false})};
+const materials=coverageMaterials();
 const planeGeometry=new THREE.PlaneGeometry(CELL_SIZE*.96,CELL_SIZE*.96);
 fireCoverageRanks.forEach((rank,i)=>{if(!rank)return;const tile=tiles[i],overlay=new THREE.Mesh(planeGeometry,materials[rank]);overlay.rotation.x=-Math.PI/2;overlay.position.set(tile.x,.081,tile.z);overlay.renderOrder=3;fireCoverageGroup.add(overlay);});
 scene.add(fireCoverageGroup);
@@ -1792,11 +1800,7 @@ const menu=document.getElementById('gameMenu');
 const categoryActive=!!menu&&menu.classList.contains('open')&&renderMenu.activeCategory==='医療';
 if(!healthCoverageVisible||!categoryActive)return;
 healthCoverageGroup=new THREE.Group();
-const materials={
-1:new THREE.MeshBasicMaterial({color:0x55c4d2,transparent:true,opacity:.30,depthWrite:false}),
-2:new THREE.MeshBasicMaterial({color:0x4c91d8,transparent:true,opacity:.30,depthWrite:false}),
-3:new THREE.MeshBasicMaterial({color:0x9876d4,transparent:true,opacity:.32,depthWrite:false})
-};
+const materials=coverageMaterials();
 const planeGeometry=new THREE.PlaneGeometry(CELL_SIZE*.96,CELL_SIZE*.96);
 healthCoverageRanks.forEach((rank,i)=>{
 if(!rank)return;
