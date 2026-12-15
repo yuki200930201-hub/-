@@ -87,7 +87,8 @@ const BUILDINGS=[
 {id:'city_hall',name:'市役所',emoji:'🏢',wood:0,coin:0,pop:0,cols:3,rows:3,maxCount:1},
 {id:'mayor_residence',name:'市長の邸宅',emoji:'🏡',wood:0,coin:0,pop:0,cols:3,rows:3,maxCount:1},
 {id:'storage_center',name:'貯蔵センター',emoji:'🏬',wood:0,coin:0,pop:0,cols:4,rows:3,maxCount:1},
-{id:'bank',name:'銀行',emoji:'🏦',wood:0,coin:0,pop:0,cols:3,rows:3,maxCount:1}
+{id:'bank',name:'銀行',emoji:'🏦',wood:0,coin:0,pop:0,cols:3,rows:3,maxCount:1},
+{id:'trade_center',name:'貿易センター',emoji:'📦',wood:0,coin:0,pop:0,cols:3,rows:3,maxCount:1,unlockLevel:8}
 ];
 const ROAD={id:'road',name:'道路',emoji:'🛣️',wood:0,coin:0,pop:0};
 const BUILDING_CATEGORIES=[
@@ -101,7 +102,7 @@ const BUILDING_CATEGORIES=[
 {name:'下水',emoji:'🚰',ids:['small_sewer_pipe','sewer_pipe','large_sewage_plant']},
 {name:'発電',emoji:'⚡',ids:['wind_plant','coal_plant','large_wind_plant','solar_plant','oil_plant','nuclear_plant','fusion_plant']},
 {name:'産業',emoji:'🏭',ids:[...PRODUCTION_FACILITIES]},
-{name:'行政',emoji:'🏛️',ids:['town_office','city_hall','mayor_residence','storage_center','bank']},
+{name:'行政',emoji:'🏛️',ids:['town_office','city_hall','mayor_residence','storage_center','bank','trade_center']},
 {name:'道路',emoji:'🛣️',ids:['road']},
 {name:'ツール',emoji:'🧰',ids:['bulldozer','move']}
 ];
@@ -338,7 +339,7 @@ document.getElementById('closeFactoryQuiz').focus({preventScroll:true});
 function updateToolStatus(){
 const el=document.getElementById('toolStatus');
 const text=document.getElementById('toolStatusText');
-const labels={road:'道路',park:'公園',house:'家',cafe:'カフェ',tower:'ビル',factory:'工場',...Object.fromEntries(PRODUCTION_STORES.map(({id,name})=>[id,name])),town_office:'町役場',city_hall:'市役所',mayor_residence:'市長の邸宅',storage_center:'貯蔵センター',bank:'銀行',water_tower:'貯水塔',water_tank:'貯水槽',pumping_station:'ポンプ場',garbage_site:'ゴミ集積所',incinerator:'ゴミ焼却場',recycling_plant:'リサイクル工場',small_fire_station:'小さな消防署',fire_station:'消防署',central_fire_station:'中央消防署',small_sewer_pipe:'小型下水パイプ',sewer_pipe:'下水パイプ',large_sewage_plant:'大型下水処理施設',solar_plant:'太陽光発電',wind_plant:'風力発電所',large_wind_plant:'大型風力発電所',oil_plant:'石油発電所',coal_plant:'石炭発電所',nuclear_plant:'原子力発電所',fusion_plant:'核融合発電所',bulldozer:'撤去',move:'移動'};
+const labels={road:'道路',park:'公園',house:'家',cafe:'カフェ',tower:'ビル',factory:'工場',...Object.fromEntries(PRODUCTION_STORES.map(({id,name})=>[id,name])),town_office:'町役場',city_hall:'市役所',mayor_residence:'市長の邸宅',storage_center:'貯蔵センター',bank:'銀行',trade_center:'貿易センター',water_tower:'貯水塔',water_tank:'貯水槽',pumping_station:'ポンプ場',garbage_site:'ゴミ集積所',incinerator:'ゴミ焼却場',recycling_plant:'リサイクル工場',small_fire_station:'小さな消防署',fire_station:'消防署',central_fire_station:'中央消防署',small_sewer_pipe:'小型下水パイプ',sewer_pipe:'下水パイプ',large_sewage_plant:'大型下水処理施設',solar_plant:'太陽光発電',wind_plant:'風力発電所',large_wind_plant:'大型風力発電所',oil_plant:'石油発電所',coal_plant:'石炭発電所',nuclear_plant:'原子力発電所',fusion_plant:'核融合発電所',bulldozer:'撤去',move:'移動'};
 text.textContent=state.selected?'選択中：'+(labels[state.selected]||state.selected)+(state.selected==='road'?' ｜ 長押ししてドラッグ':' ｜ マップをタップしてね'):'';
 el.classList.toggle('show',!!state.selected);
 }
@@ -1413,6 +1414,20 @@ const pediment=add(new THREE.Mesh(new THREE.ConeGeometry(.92,.38,3),mat(0xc8bda8
 box(.36,.42,.055,0x6c5947,.34,0,.64);box(.5,.08,.06,0xd4b86b,.91,0,.66);
 }
 
+if(id==='trade_center'){
+// 積み荷と庇のある、低層の貿易センター。
+box(1.55,.10,1.48,0x829099,.13);
+box(1.40,.76,1.06,0xe7deca,.56,0,-.13);
+box(1.50,.12,1.16,0x147d79,1,0,-.13);
+box(1.36,.10,.32,0x276667,.82,0,.48);
+box(.38,.50,.06,0x3d5a62,.43,-.30,.42);
+box(.41,.25,.055,0x91cad8,.60,.29,.42);
+for(const [x,y,z,color] of [[.42,.28,.59,0xb46b3e],[.18,.27,.60,0xd19a50],[.42,.45,.59,0x517e9c]]){
+box(.20,.16,.22,color,y,x,z);
+box(.205,.025,.023,0xeed9a9,y,x,z+.11);
+}
+}
+
 if(id==='tower'){
 const baseFloors=3+Math.floor(rand()*4),floorH=range(.38,.52),w=range(.82,1.14),d=range(.82,1.14);
 const floors=baseFloors+Math.max(0,upgradeLevel-2)*2,h=floors*floorH;
@@ -1438,7 +1453,7 @@ box(w*.56,.045,d*.55,0xffda86,.08+h+.41);
 }
 }
 g.rotation.y=Math.floor(rand()*4)*Math.PI/2;
-const spec=BUILDINGS.find(b=>b.id===id),base={park:[1.58,1.58],house:[1.37,1.34],cafe:[1.56,1.45],tower:[1.14,1.14],factory:[1.1,1.1],police_hq:[1.7,1.7],police_station:[1.1,1.1],koban:[.52,.52],clinic:[.9,.9],hospital:[1.42,1.42],university_hospital:[1.86,1.86],water_tower:[.96,.96],water_tank:[1.48,1.48],pumping_station:[1.84,1.63],garbage_site:[1.28,1.28],incinerator:[1.64,1.5],recycling_plant:[1.84,1.8],small_sewer_pipe:[1.52,1.48],sewer_pipe:[2.18,2.08],large_sewage_plant:[2.78,2.76],small_fire_station:[1.52,1.48],fire_station:[2.14,2.04],central_fire_station:[2.78,2.72],solar_plant:[1.48,1.48],wind_plant:[.75,.75],large_wind_plant:[.75,.75],oil_plant:[1.7,1.55],coal_plant:[1.72,1.55],nuclear_plant:[1.82,1.82],fusion_plant:[1.82,1.82],town_office:[1.48,1.42],city_hall:[1.55,1.48],mayor_residence:[1.58,1.52],storage_center:[2.02,1.48],bank:[1.55,1.42]}[id]||(store?[1.03,1.16]:[1,1]);
+const spec=BUILDINGS.find(b=>b.id===id),base={park:[1.58,1.58],house:[1.37,1.34],cafe:[1.56,1.45],tower:[1.14,1.14],factory:[1.1,1.1],police_hq:[1.7,1.7],police_station:[1.1,1.1],koban:[.52,.52],clinic:[.9,.9],hospital:[1.42,1.42],university_hospital:[1.86,1.86],water_tower:[.96,.96],water_tank:[1.48,1.48],pumping_station:[1.84,1.63],garbage_site:[1.28,1.28],incinerator:[1.64,1.5],recycling_plant:[1.84,1.8],small_sewer_pipe:[1.52,1.48],sewer_pipe:[2.18,2.08],large_sewage_plant:[2.78,2.76],small_fire_station:[1.52,1.48],fire_station:[2.14,2.04],central_fire_station:[2.78,2.72],solar_plant:[1.48,1.48],wind_plant:[.75,.75],large_wind_plant:[.75,.75],oil_plant:[1.7,1.55],coal_plant:[1.72,1.55],nuclear_plant:[1.82,1.82],fusion_plant:[1.82,1.82],town_office:[1.48,1.42],city_hall:[1.55,1.48],mayor_residence:[1.58,1.52],storage_center:[2.02,1.48],bank:[1.55,1.42],trade_center:[1.55,1.48]}[id]||(store?[1.03,1.16]:[1,1]);
 g.scale.set(spec.cols*CELL_SPACING*.9/base[0],1,spec.rows*CELL_SPACING*.9/base[1]);
 return g;
 }
@@ -1934,6 +1949,10 @@ return;
 if(!state.selected){
 const anchor=resolveAnchor(index);
 const item=state.grid[anchor];
+if(item?.id==='trade_center'){
+toast('貿易センター：売買・交換は準備中');
+return;
+}
 if(PRODUCTION_FACILITIES.has(item?.id)){
 startFactoryQuiz(anchor);
 return;
