@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=town-name-suffix">
+<link rel="stylesheet" href="style.css?v=starter-guide">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -28,6 +28,14 @@
   </div>
   <button id="openSatisfactionDetails" class="stat hud-button satisfaction-hud-stat" type="button" aria-haspopup="dialog" aria-controls="satisfactionDialog">😊 満足度 <span id="satisfactionHud">100</span>%</button>
 </header>
+<section id="starterGuide" aria-label="チュートリアル" hidden>
+  <div class="starter-guide-content" aria-live="polite" aria-atomic="true">
+    <div id="starterGuideProgress"></div>
+    <h2 id="starterGuideTitle"></h2>
+    <p id="starterGuideText"></p>
+  </div>
+  <button id="closeStarterGuide" class="action secondary" type="button">あとで</button>
+</section>
 <button id="menuToggle" class="menu-toggle" type="button" aria-controls="gameMenu" aria-expanded="false">☰ メニュー</button>
 <aside id="gameMenu" aria-hidden="true">
   <div class="menu-heading">
@@ -39,6 +47,7 @@
     <p class="sub">建物はマスをタップするか、プレビューをドラッグして場所を選び、✓で建築しよう。道路はマスを長押ししてプレビューを出し、✓で設置しよう。</p>
     <div id="buildings" class="building-menu-content"></div>
     <div id="guide" class="sub guide">使うツールを選んでね。</div>
+    <div class="actions"><button id="openStarterGuide" class="action secondary" type="button" aria-controls="starterGuide">チュートリアル</button></div>
   </section>
   <section id="policeSystemInfo" class="menu-section system-info-item" hidden>
     <h2>🛡️ 治安システム</h2>
@@ -299,6 +308,6 @@
 <script src="production-data.js?v=production-20261214"></script>
 <script src="friends.js?v=automatic-friend-code"></script>
 <script src="cloud-save.js?v=automatic-friend-code"></script>
-<script src="game.js?v=auto-clear-building-20261215"></script>
+<script src="game.js?v=starter-guide"></script>
 </body>
 </html>

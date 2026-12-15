@@ -7,6 +7,7 @@ const MAP_OFFSET_X=MAP_EDGE_X-CELL_SPACING/2,MAP_OFFSET_Z=MAP_EDGE_Z-CELL_SPACIN
 const SAVE_KEYS=['english-town-3d-save-v6','english-town-3d-save-v5','english-town-3d-save-v4','english-town-3d-save-v3','english-town-3d-save-v2'];
 const [KEY]=SAVE_KEYS;
 const DEFAULT_TOWN_NAME='English Town 3D';
+const NEW_TOWN_STARTER_GUIDE='active';
 // The older layouts keep their previous placement within the central 72×72 area.
 const PREVIOUS_LAYOUTS=new Map([
 [PREVIOUS_MAP_SIZE**2,{size:PREVIOUS_MAP_SIZE,scale:1,offset:0}],
@@ -141,7 +142,7 @@ const QUIZ=[
 ['environment','環境',['経験','環境','文化']],['improve','改善する',['改善する','想像する','招待する']],['culture','文化',['文化','自然','歴史']],['opportunity','機会',['理由','機会','結果']],
 ['comfortable','快適な',['快適な','複雑な','危険な']],['instead','その代わりに',['たとえば','その代わりに','さらに']],['prepare','準備する',['準備する','参加する','比較する']],['successful','成功した',['失敗した','成功した','有名な']]
 ];
-let state={townName:'',materials:initialMaterials(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,selected:null,moveSource:null,current:null,answered:false,activeFactory:null,activeMaterial:null,infraGuideSeen:[],infraGuidePending:[],infraGuideFocus:[]};
+let state={townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,materials:initialMaterials(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,selected:null,moveSource:null,current:null,answered:false,activeFactory:null,activeMaterial:null,infraGuideSeen:[],infraGuidePending:[],infraGuideFocus:[]};
 // wood/coin の旧定義は旧建物の返金互換に使い、新しい費用はこの関数で管理。
 function legacyCost(b){return Object.fromEntries(Object.entries({wood:b.wood||0,coin:b.coin||0}).filter(([,n])=>n>0))}
 function constructionCost(b){
@@ -689,7 +690,44 @@ document.getElementById('townNameText').textContent=name;
 document.getElementById('townNameSuffix').textContent=suffix;
 document.getElementById('openTownName').title=name+suffix;
 }
+const starterGuideSteps=[
+['道路を敷こう','メニューで「道路」を選ぼう。地面を長押しして、✓で道路を敷けるよ。'],
+['家の建設予定地を置こう','メニューの「住宅」から「家」を選ぼう。道路の横の空き地をタップして、✓で予定地を置こう。'],
+['家を建てて街Lv.2へ','建設予定地の詳細で「建設する」を押そう。鉄を使って家が完成すると、人口が増えて街Lv.2になるよ。'],
+['工場を建てよう','メニューの「産業」から「工場」を選び、道路の横に置いて✓を押そう。'],
+['英語クイズに挑戦しよう','工場をタップして「鉄」を選ぼう。英語クイズに1問正解して、鉄とコインを手に入れよう。']
+];
+const starterGuidePanel=document.getElementById('starterGuide');
+let starterGuideOpen=false;
+function starterGuideStep(){
+if(!state.grid.some(cell=>cell?.id==='road'))return 0;
+if(!state.grid.some(cell=>RESIDENTIAL_LEVELS[cell?.id]))return 1;
+if(!state.grid.some(cell=>RESIDENTIAL_LEVELS[cell?.id]&&residentialLevel(cell)>0))return 2;
+if(!state.grid.some(cell=>cell?.id==='factory'))return 3;
+return state.solved>0?starterGuideSteps.length:4;
+}
+function updateStarterGuide(){
+starterGuidePanel.hidden=!starterGuideOpen;
+if(!starterGuideOpen)return;
+const step=state.starterGuide==='complete'?starterGuideSteps.length:starterGuideStep();
+const done=step===starterGuideSteps.length;
+if(done)state.starterGuide='complete';
+const [title,text]=done?['チュートリアル完了','街Lv.のボタンから、次に解放される建物や素材を確認できるよ。']:starterGuideSteps[step];
+const heading=document.getElementById('starterGuideTitle');
+if(heading.textContent===title)return;
+document.getElementById('starterGuideProgress').textContent=done?'':('チュートリアル '+(step+1)+' / '+starterGuideSteps.length);
+heading.textContent=title;
+document.getElementById('starterGuideText').textContent=text;
+document.getElementById('closeStarterGuide').textContent=done?'閉じる':'あとで';
+}
+function setStarterGuideOpen(open){
+starterGuideOpen=open;
+if(state.starterGuide!=='complete')state.starterGuide=open?'active':'paused';
+updateStarterGuide();
+save(false);
+}
 function update(){
+updateStarterGuide();
 updateTownNameDisplay();
 updateMaterialInventory();document.getElementById('coin').textContent=resourceLabel('coin');document.getElementById('population').textContent=state.population;document.getElementById('solved').textContent=state.solved;updateLevelProgressDisplay();
 const police=calculatePoliceSupply();const summary=document.getElementById('policeCoverageSummary');if(summary)summary.textContent='警察：供給済み需要 '+police.servedDemand+' / '+police.totalDemand+'（供給能力 '+police.capacity+'）';
@@ -708,8 +746,8 @@ renderMenu();updateToolStatus();
 }
 let saveWritable=true;
 let townCloud=null;
-function townSnapshot(){return JSON.stringify({townName:state.townName,materials:state.materials,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.level,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending});}
-function blankTownSnapshot(){return JSON.stringify({townName:'',materials:initialMaterials(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,infraGuideSeen:[],infraGuidePending:[]});}
+function townSnapshot(){return JSON.stringify({townName:state.townName,starterGuide:state.starterGuide,materials:state.materials,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.level,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending});}
+function blankTownSnapshot(){return JSON.stringify({townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,materials:initialMaterials(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,infraGuideSeen:[],infraGuidePending:[]});}
 function save(show){
 if(!saveWritable){if(show)toast('読み込めないセーブは上書きしません');return false;}
 try{
@@ -770,6 +808,7 @@ if(!d||!Array.isArray(d.grid))throw Error('invalid-save');
 const layout=PREVIOUS_LAYOUTS.get(d.grid.length);
 if(d.grid.length!==TOTAL&&!layout)throw Error('unsupported-map-size');
 state.townName=typeof d.townName==='string'?d.townName.trim():'';
+state.starterGuide=['active','paused','complete'].includes(d.starterGuide)?d.starterGuide:'paused';
 state.materials=Object.fromEntries(Object.keys(MATERIALS).map(k=>[k,Math.max(0,Math.floor(Number(d.materials?.[k]??(k==='wood'?d.wood:0))||0))]));state.coin=Math.max(0,Number(d.coin)||0);
 state.population=Math.max(0,Number(d.population)||0);state.solved=Math.max(0,Number(d.solved)||0);
 state.level=townLevel(state.population);
@@ -801,6 +840,7 @@ if(raw!==null)applyTownSave(JSON.parse(raw));
 // アカウントの街とゲストの街を切り替える。既存のセーブ移行処理を共有する。
 function refreshSwitchedTown(){
 clearPlacementPreview();closeActionConfirm();setFactoryQuizOpen(false);
+starterGuideOpen=state.starterGuide==='active';
 state.selected=null;state.moveSource=null;state.infraGuideFocus=[];
 for(const dialog of document.querySelectorAll('.hud-dialog[open]')){if(dialog.id!=='accountDialog')dialog.close();}
 if(scene){meshes.forEach(m=>{if(m)scene.remove(m)});meshes=Array(TOTAL).fill(null);sync();}
@@ -2365,6 +2405,15 @@ document.getElementById('next').disabled=false;update();save(false);renderProduc
 document.getElementById('speak').addEventListener('click',()=>{if(!state.current)return;if(!('speechSynthesis'in window)){toast('このブラウザでは発音機能を使えません');return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(state.current[0]);u.lang='en-US';u.rate=.85;speechSynthesis.speak(u)});
 document.getElementById('next').addEventListener('click',nextQuiz);document.getElementById('save').addEventListener('click',()=>save(true));
 document.getElementById('menuToggle').addEventListener('click',()=>setMenuOpen(!document.getElementById('gameMenu').classList.contains('open')));
+document.getElementById('openStarterGuide').addEventListener('click',()=>{
+setMenuOpen(false);
+setStarterGuideOpen(true);
+document.getElementById('closeStarterGuide').focus({preventScroll:true});
+});
+document.getElementById('closeStarterGuide').addEventListener('click',()=>{
+setStarterGuideOpen(false);
+document.getElementById('menuToggle').focus({preventScroll:true});
+});
 const townNameDialog=document.getElementById('townNameDialog');
 const townNameInput=document.getElementById('townNameInput');
 document.getElementById('openTownName').addEventListener('click',()=>{
@@ -2416,8 +2465,8 @@ productionConfirmDialog?.addEventListener('close',()=>{if(!productionConfirmDial
 document.getElementById('closeFactoryQuiz').addEventListener('click',()=>setFactoryQuizOpen(false));
 document.getElementById('factoryQuizPanel').addEventListener('click',e=>{if(e.target.id==='factoryQuizPanel')setFactoryQuizOpen(false)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('.hud-dialog[open]')){closeActionConfirm();setMenuOpen(false);setFactoryQuizOpen(false)}});
-document.getElementById('reset').addEventListener('click',()=>{if(!confirm(townCloud?.active()?'アカウントの街を最初からにしますか？ クラウドにも反映されます。':'ゲストの街とセーブデータを最初からにする？'))return;clearPlacementPreview();saveWritable=true;state.townName='';state.materials=initialMaterials();state.coin=3;state.population=0;state.solved=0;state.level=1;state.infraGuideSeen=[];state.infraGuidePending=[];state.infraGuideFocus=[];state.grid=Array(TOTAL).fill(null);state.selected=null;state.activeFactory=null;setFactoryQuizOpen(false);meshes.forEach(m=>{if(m)scene.remove(m)});meshes=Array(TOTAL).fill(null);sync();update();save(false);toast('新しい街をスタート！')});
-load();update();init3D();save(false);
+document.getElementById('reset').addEventListener('click',()=>{if(!confirm(townCloud?.active()?'アカウントの街を最初からにしますか？ クラウドにも反映されます。':'ゲストの街とセーブデータを最初からにする？'))return;saveWritable=true;applyTownSave(JSON.parse(blankTownSnapshot()));refreshSwitchedTown();save(false);toast('新しい街をスタート！')});
+load();starterGuideOpen=state.starterGuide==='active';update();init3D();save(false);
 // Strip the city down to a display-only map. Never share the save or player inventory.
 function townVisitLayout(){
 const industry=new Set(BUILDING_CATEGORIES.find(category=>category.name==='産業').ids);

@@ -9,6 +9,13 @@ body{background:#a9e0fb;color:var(--ink);font-family:"M PLUS Rounded 1c",sans-se
 .town-name-label{display:inline-flex;min-width:0}
 #townNameText{overflow:hidden;text-overflow:ellipsis}
 #townNameSuffix{flex:none}
+.starter-guide-content{margin-bottom:7px}
+#starterGuide{position:fixed;z-index:5;top:70px;left:14px;width:min(290px,calc(100vw - 28px));padding:11px 13px;border:1px solid #e0ecd8;border-left:4px solid #4b9866;border-radius:16px;background:#fffffff0;box-shadow:0 6px 22px #24384b26}
+#starterGuideProgress{margin-bottom:3px;color:#55745f;font-size:11px;font-weight:800}
+#starterGuideProgress:empty{display:none}
+#starterGuideTitle{margin:0 0 4px;color:#294b36;font-size:14px}
+#starterGuideText{margin:0;font-size:12px;line-height:1.6}
+#closeStarterGuide{min-height:36px}
 .brand-subtitle{font-size:11px;color:#9b8a70}
 .brand-edit{color:#96631e;font-size:14px}
 .stats{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
@@ -61,6 +68,7 @@ button.secondary{background:#e9eff4;color:#536273}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 @media(max-width:1000px){
 #gameHud{top:9px;left:9px;right:9px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px}
+#starterGuide{top:110px;left:9px;width:min(245px,calc(100vw - 18px))}
 .brand{grid-column:1/-1;justify-self:start;max-width:calc(100% - 108px);padding:6px 9px;font-size:14px}
 .brand-subtitle{font-size:9px}
 .stats{width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;pointer-events:auto}
