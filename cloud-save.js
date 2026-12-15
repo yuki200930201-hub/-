@@ -50,6 +50,13 @@ async function connectFirebase(){
 const [app,auth,fire]=await Promise.all([import(SDK+'firebase-app.js'),import(SDK+'firebase-auth.js'),import(SDK+'firebase-firestore.js')]);
 const instance=app.initializeApp(config),a=auth.getAuth(instance),db=fire.getFirestore(instance);
 a.languageCode='ja';
+// Use Firebase's own persistent session storage, not a stored email/password.
+// setPersistence also migrates the current SDK session when storage is switched.
+let persistent=false;
+for(const mode of [auth.browserLocalPersistence,auth.indexedDBLocalPersistence]){
+if(!mode)continue;
+try{await auth.setPersistence(a,mode);persistent=true;break;}catch(e){/* SDK default still works if storage is restricted. */}
+}
 const friendAPI=uid=>createTownFriendAPI(fire,db,uid,()=>a.currentUser?.uid===uid&&a.currentUser.emailVerified===true);
 const ref=uid=>fire.doc(db,'saves',uid);
 function versionOf(snap){
@@ -59,7 +66,7 @@ if(typeof v!=='string'||!v)throw Error('Unknown cloud save version');
 return v;
 }
 return {
-friendAPI,
+friendAPI,persistent,
 watch:(callback,error)=>auth.onAuthStateChanged(a,callback,error),
 login:()=>auth.signInWithPopup(a,new auth.GoogleAuthProvider()),
 emailLogin:(email,password)=>auth.signInWithEmailAndPassword(a,email,password),
@@ -100,7 +107,8 @@ return version;
 function createTownCloud(bridge,connect=connectFirebase,env=window){
 const el=id=>env.document.getElementById(id);
 let api=null,user=null,session=null,known=false,remote=null,busy=true,epoch=0,timer=null,initializing=false;
-let message='Firebaseに接続中…',cacheWarning=false,emailMode='login',emailWorking=false;
+let message='ログイン状態を確認中…',cacheWarning=false,emailMode='login',emailWorking=false;
+let authPending=true;
 let developerUid=null;
 function developerResourcesEnabled(){
 return !!session&&!!user&&user.emailVerified===true&&developerUid===user.uid&&session.uid===user.uid;
@@ -111,11 +119,11 @@ const dialog=()=>el('accountDialog');
 function status(text){message=text;render();}
 function render(){
 if(!session||!user?.emailVerified)env.document.getElementById('friendsDialog')?.close();
-el('accountName').textContent=user?(user.displayName||user.email||'アカウント')+(session?'（アカウントの街）':'（ゲストの街を表示中）'):'ゲスト';
+el('accountName').textContent=user?(user.displayName||user.email||'アカウント')+(session?'（アカウントの街）':'（ゲストの街を表示中）'):authPending?'ログイン確認中…':'ゲスト';
 el('cloudStatus').textContent=message+(cacheWarning?'\n端末への保存にも失敗したよ。ページを閉じる前にクラウド保存を確認してね。':'');
 const verify=needsVerification(user);
 el('developerModeNote').hidden=!developerResourcesEnabled();
-el('accountMenuStatus').textContent=session?(session.conflict?'同期の競合':session.dirty?'クラウド未同期':'クラウド保存済み'):verify?'メール確認待ち':user?'ログイン済み・未接続':'ゲスト・端末保存';
+el('accountMenuStatus').textContent=authPending?'ログイン確認中…':session?(session.conflict?'同期の競合':session.dirty?'クラウド未同期':'クラウド保存済み'):verify?'メール確認待ち':user?'ログイン済み・未接続':'ゲスト・端末保存';
 const choose=!!user&&!verify&&known&&!remote&&!session;
 const rules={googleSignIn:!user,cloudRetry:!api||!!user&&!verify&&!session&&!choose,cloudImportGuest:choose,cloudNewTown:choose,cloudSaveNow:!!session&&!session.conflict,cloudLoadRemote:!!session,cloudKeepLocal:!!session&&session.conflict,googleSignOut:!!user,emailVerifyResend:verify,emailVerifyRefresh:verify};
 for(const [id,visible] of Object.entries(rules)){el(id).hidden=!visible;el(id).disabled=busy||emailWorking||(id==='googleSignIn'&&!api)||(id==='cloudImportGuest'&&!bridge.snapshot());}
@@ -199,10 +207,10 @@ showDialog();
 }finally{if(token===epoch){busy=false;render();}}
 }
 async function authChanged(next){
-const token=++epoch;stopTimer();developerUid=null;
+const token=++epoch;stopTimer();developerUid=null;authPending=false;
 if(session){persist(session);session=null;bridge.guest();}
 user=next;known=false;remote=null;cacheWarning=false;emailMode='login';clearEmailPasswords();
-if(!next){el('emailAddress').value='';busy=false;status('ゲストでプレイ中。街はこの端末に保存されるよ。');return;}
+if(!next){el('emailAddress').value='';busy=false;status(api?.persistent===false?'ゲストでプレイ中。このブラウザではログイン状態を保持できない場合があるよ。':'ゲストでプレイ中。街はこの端末に保存されるよ。');return;}
 if(needsVerification(next)){
 busy=false;status('メールアドレスの確認が必要だよ。確認メールのリンクを開いてから「メール確認を再チェック」を押してね。');showDialog();return;
 }
@@ -210,11 +218,11 @@ await readAccount(next,token);
 }
 async function start(){
 if(initializing||api)return;
-initializing=true;busy=true;status('Firebaseに接続中…');
+initializing=true;busy=true;authPending=true;status('ログイン状態を確認中…');
 try{
 api=await connect();
-api.watch(next=>{authChanged(next).catch(e=>{busy=false;status(describeError(e));});},e=>{busy=false;status(describeError(e));});
-}catch(e){api=null;busy=false;status('Firebaseに接続できなかったよ。ゲストでも遊べるよ。再試行してね。');}
+api.watch(next=>{authChanged(next).catch(e=>{busy=false;status(describeError(e));});},e=>{authPending=false;busy=false;status(describeError(e));});
+}catch(e){api=null;authPending=false;busy=false;status('Firebaseに接続できなかったよ。ゲストでも遊べるよ。再試行してね。');}
 finally{initializing=false;render();}
 }
 async function login(){

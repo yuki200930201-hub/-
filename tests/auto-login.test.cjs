@@ -1,0 +1,78 @@
+'use strict';
+const assert=require('node:assert/strict');
+const vm=require('node:vm');
+const fs=require('node:fs');
+const source=fs.readFileSync('cloud-save.js','utf8').replaceAll('import(SDK+', 'mockImport(SDK+');
+const remembered=new Map();
+const towns={alice:{schema:1,version:'alice-v1',encoding:'json',payload:{toUint8Array:()=>new TextEncoder().encode('{"town":"Alice"}')}}};
+const alice={uid:'alice',email:'player@example.test',emailVerified:true,providerData:[{providerId:'password'}]};
+const aliceUnverified={...alice,emailVerified:false};
+const sleep=()=>new Promise(resolve=>setImmediate(resolve));
+
+function browser({unsupported=[]}={}){
+  const elements=new Map(),applied=[],writes=[],reads=[],attempts=[];
+  const a={currentUser:remembered.get('auth')??null};
+  let notify=null,persist=false,handlers={};
+  const auth={
+    getAuth:()=>a,browserLocalPersistence:'local',indexedDBLocalPersistence:'idb',
+    async setPersistence(_,mode){attempts.push(mode);if(unsupported.includes(mode))throw Error('disabled');persist=true;},
+    onAuthStateChanged(_,fn){notify=fn;queueMicrotask(()=>fn(a.currentUser));return ()=>{};},
+    async signInWithEmailAndPassword(_,email,password){assert.equal(email,alice.email);assert.equal(password,'mock-password');a.currentUser=alice;if(persist)remembered.set('auth',alice);notify(alice);},
+    async signOut(){remembered.delete('auth');a.currentUser=null;notify(null);}
+  };
+  const fire={
+    getFirestore:()=>({}),doc:(_,col,id)=>({col,id}),
+    async getDocFromServer({col,id}){reads.push([col,id]);const v=towns[id];return {exists:()=>!!v,data:()=>v};}
+  };
+  const element=id=>{
+    if(!elements.has(id)){const obj={value:'',addEventListener(ev,fn){handlers[id+'.'+ev]=fn;},
+      checkValidity:()=>true,showModal(){obj.open=true;},close(){obj.open=false;}};elements.set(id,obj);}
+    return elements.get(id);
+  };
+  const window={
+    document:{getElementById:element},crypto:globalThis.crypto,
+    localStorage:{getItem:k=>remembered.get(k)??null,setItem(k,v){writes.push([k,v]);remembered.set(k,v);}},
+    addEventListener(){},setTimeout,clearTimeout
+  };
+  vm.runInNewContext(source,{window,TextDecoder,TextEncoder,mockImport:async url=>url.endsWith('firebase-app.js')?{initializeApp:()=>({})}:url.endsWith('firebase-auth.js')?auth:fire});
+  const c=window.createTownCloud({snapshot:()=>'{"town":"guest"}',apply:raw=>{applied.push(JSON.parse(raw).town);return raw;},guest:()=>applied.push('guest')});
+  return {c,element,handlers,applied,writes,reads,attempts};
+}
+async function settle(){for(let i=0;i<8;i++)await sleep();}
+(async()=>{
+  const first=browser();
+  assert.match(first.element('accountMenuStatus').textContent,/ログイン確認中/);
+  await first.c.start();await settle();
+  assert.deepEqual(first.attempts,['local']);
+  assert.match(first.element('accountMenuStatus').textContent,/ゲスト/);
+  first.element('emailAddress').value=alice.email;
+  first.element('emailPassword').value='mock-password';
+  await first.handlers['emailAuthForm.submit']({preventDefault(){}});await settle();
+  assert.deepEqual(first.applied,['Alice']);
+  assert.equal(first.element('emailPassword').value,'');
+  assert(!first.writes.some(([,v])=>v.includes('mock-password')));
+  const restarted=browser();
+  await restarted.c.start();await settle();
+  assert.deepEqual(restarted.applied,['Alice']);
+  assert.deepEqual(restarted.reads,[['saves','alice']]);
+  assert.equal(restarted.c.active(),true);
+  await restarted.c.logout();await settle();
+  assert.equal(restarted.c.active(),false);
+  assert.deepEqual(restarted.applied,['Alice','guest']);
+  const loggedOut=browser();
+  await loggedOut.c.start();await settle();
+  assert.deepEqual(loggedOut.reads,[]);
+  assert.equal(loggedOut.c.active(),false);
+  remembered.set('auth',aliceUnverified);
+  const unverified=browser();
+  await unverified.c.start();await settle();
+  assert.deepEqual(unverified.reads,[]);
+  assert.match(unverified.element('accountMenuStatus').textContent,/メール確認待ち/);
+  rememberClear();
+  const fallback=browser({unsupported:['local']});await fallback.c.start();await settle();
+  assert.deepEqual(fallback.attempts,['local','idb']);
+  const restricted=browser({unsupported:['local','idb']});await restricted.c.start();await settle();
+  assert.match(restricted.element('cloudStatus').textContent,/保持できない場合/);
+  console.log('Mocked Firebase: initial sign-in, restart with same town, logout persistence, unverified account and storage fallback validated.');
+})().catch(e=>{console.error(e);process.exitCode=1});
+function rememberClear(){remembered.delete('auth');}
