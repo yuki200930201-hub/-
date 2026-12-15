@@ -5,8 +5,10 @@ body{background:#a9e0fb;color:var(--ink);font-family:"M PLUS Rounded 1c",sans-se
 #world{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;overflow:hidden;background:linear-gradient(#a9e0fb,#e7f8ff);touch-action:none}
 #world canvas{display:block;width:100%;height:100%;outline:none}
 #gameHud{position:fixed;z-index:4;top:12px;left:14px;right:160px;display:flex;align-items:center;gap:12px;pointer-events:none}
-.brand{flex:0 0 auto;padding:8px 12px;border:1px solid #ffffffb8;border-radius:15px;background:#ffffffd9;backdrop-filter:blur(10px);box-shadow:0 4px 18px #40566b16;color:#96631e;font-size:17px;font-weight:800;white-space:nowrap}
-.brand span{font-size:11px;color:#9b8a70}
+.brand{display:inline-flex;align-items:center;gap:6px;min-width:0;min-height:44px;max-width:min(45%,30rem);padding:8px 12px;border:1px solid #ffffffb8;border-radius:15px;background:#ffffffd9;backdrop-filter:blur(10px);box-shadow:0 4px 18px #40566b16;color:#96631e;font-size:17px;font-weight:800;white-space:nowrap}
+.town-name-label{overflow:hidden;text-overflow:ellipsis}
+.brand-subtitle{font-size:11px;color:#9b8a70}
+.brand-edit{color:#96631e;font-size:14px}
 .stats{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
 .stat{padding:7px 11px;border:1px solid #ffffffc9;border-radius:30px;background:#ffffffdc;backdrop-filter:blur(10px);box-shadow:0 3px 12px #40566b12;font-size:13px;font-weight:800;white-space:nowrap;color:#35445b}
 .menu-toggle{position:fixed;z-index:9;top:12px;right:14px;border:0;border-radius:15px;padding:12px 17px;background:#30465f;color:#fff;font:inherit;font-size:15px;font-weight:800;box-shadow:0 5px 18px #1d344733;cursor:pointer}
@@ -57,8 +59,8 @@ button.secondary{background:#e9eff4;color:#536273}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 @media(max-width:1000px){
 #gameHud{top:9px;left:9px;right:9px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px}
-.brand{grid-column:1/-1;justify-self:start;padding:6px 9px;font-size:14px}
-.brand span{font-size:9px}
+.brand{grid-column:1/-1;justify-self:start;max-width:calc(100% - 108px);padding:6px 9px;font-size:14px}
+.brand-subtitle{font-size:9px}
 .stats{width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;pointer-events:auto}
 .stats::-webkit-scrollbar{display:none}
 .stat{padding:5px 8px;font-size:11px}
@@ -66,6 +68,7 @@ button.secondary{background:#e9eff4;color:#536273}
 #gameMenu{top:100px;right:9px;width:min(370px,calc(100vw - 18px));max-height:calc(100dvh - 110px);padding:12px}
 .menu-heading{top:-12px;margin:-12px -12px 10px;padding:12px}
 }
+@media(max-width:480px){.brand-subtitle{display:none}}
 @media(max-height:620px){
 #gameMenu{max-height:calc(100dvh - 82px);top:68px}
 .menu-section{padding-bottom:8px}
@@ -206,6 +209,12 @@ button.secondary{background:#e9eff4;color:#536273}
 .hud-dialog::backdrop{background:#17253688}
 .hud-dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .hud-dialog-heading h2{margin:0}
+#townNameForm{display:grid;gap:8px}
+#townNameForm h2{margin:0}
+#townNameForm label{font-size:12px;font-weight:800}
+#townNameInput{width:100%;min-height:44px;padding:9px 10px;border:1px solid #cad9e3;border-radius:9px;color:inherit;font-family:inherit;font-size:16px}
+#townNameForm .actions{justify-content:flex-end}
+#townNameForm button{min-height:44px}
 .level-progress-summary{margin:12px 0 4px;color:#855c26;font-size:21px;font-weight:800}
 .level-progress-meter{width:100%;height:10px;margin-bottom:5px;accent-color:var(--gold)}
 

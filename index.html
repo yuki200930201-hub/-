@@ -9,12 +9,14 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=developer-resources-20261215">
+<link rel="stylesheet" href="style.css?v=custom-town-name">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
 <header id="gameHud">
-  <div class="brand">🏙️ English Town 3D <span>英語で街づくり</span></div>
+  <button id="openTownName" class="brand hud-button" type="button" aria-label="街の名前を変更" aria-describedby="townNameLabel" aria-haspopup="dialog" aria-controls="townNameDialog">
+    <span aria-hidden="true">🏙️</span><span id="townNameLabel" class="town-name-label" dir="auto">English Town 3D</span><span class="brand-subtitle" aria-hidden="true">英語で街づくり</span><span class="brand-edit" aria-hidden="true">✎</span>
+  </button>
   <button id="openLevelProgress" class="stat hud-button level-hud-stat" type="button" aria-haspopup="dialog" aria-controls="levelProgressDialog" aria-label="街 Lv.1、次のレベルまであと5人">
     <span class="level-hud-line"><span>⭐ Lv.<span id="level">1</span></span><span id="levelHudRemaining" class="level-hud-remaining">あと5人</span></span>
     <progress id="levelHudMeter" class="level-hud-meter" max="5" value="0" aria-hidden="true"></progress>
@@ -122,6 +124,15 @@
   </section>
   <div class="menu-foot">ゲストは端末保存、ログイン中はアカウントの街をクラウドに保存します。</div>
 </aside>
+<dialog id="townNameDialog" class="hud-dialog" aria-labelledby="townNameTitle">
+  <form id="townNameForm">
+    <h2 id="townNameTitle">街の名前を変更</h2>
+    <label for="townNameInput">街の名前</label>
+    <input id="townNameInput" type="text" placeholder="English Town 3D" aria-describedby="townNameHelp" autocomplete="off" dir="auto" autofocus>
+    <p id="townNameHelp" class="sub">空欄で保存すると「English Town 3D」に戻ります。</p>
+    <div class="actions"><button id="cancelTownName" class="action secondary" type="button">キャンセル</button><button class="action" type="submit">保存</button></div>
+  </form>
+</dialog>
 <dialog id="accountDialog" class="hud-dialog" aria-labelledby="accountTitle">
   <div class="hud-dialog-heading"><h2 id="accountTitle">👤 アカウント</h2><form method="dialog"><button class="close-menu" type="submit" aria-label="閉じる">×</button></form></div>
   <p id="accountName" class="account-name">ゲスト</p>
@@ -250,6 +261,6 @@
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="production-data.js?v=production-20261214"></script>
 <script src="cloud-save.js?v=developer-resources-20261215"></script>
-<script src="game.js?v=developer-resources-20261215"></script>
+<script src="game.js?v=custom-town-name"></script>
 </body>
 </html>
