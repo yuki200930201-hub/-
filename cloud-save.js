@@ -38,6 +38,7 @@ return new TextDecoder('utf-8',{fatal:true}).decode(bytes);
 async function connectFirebase(){
 const [app,auth,fire]=await Promise.all([import(SDK+'firebase-app.js'),import(SDK+'firebase-auth.js'),import(SDK+'firebase-firestore.js')]);
 const instance=app.initializeApp(config),a=auth.getAuth(instance),db=fire.getFirestore(instance);
+a.languageCode='ja';
 const ref=uid=>fire.doc(db,'saves',uid);
 function versionOf(snap){
 if(!snap.exists())return null;
@@ -48,6 +49,20 @@ return v;
 return {
 watch:(callback,error)=>auth.onAuthStateChanged(a,callback,error),
 login:()=>auth.signInWithPopup(a,new auth.GoogleAuthProvider()),
+emailLogin:(email,password)=>auth.signInWithEmailAndPassword(a,email,password),
+emailRegister:(email,password)=>auth.createUserWithEmailAndPassword(a,email,password),
+resetPassword:email=>auth.sendPasswordResetEmail(a,email),
+sendVerification:uid=>{
+if(a.currentUser?.uid!==uid)throw Error('Account changed');
+return auth.sendEmailVerification(a.currentUser);
+},
+async refreshUser(uid){
+const current=a.currentUser;
+if(current?.uid!==uid)throw Error('Account changed');
+await auth.reload(current);await current.getIdToken(true);
+if(a.currentUser?.uid!==uid)throw Error('Account changed');
+return current;
+},
 logout:()=>auth.signOut(a),
 async read(uid){
 const snap=await fire.getDocFromServer(ref(uid)),version=versionOf(snap);
@@ -72,16 +87,31 @@ return version;
 function createTownCloud(bridge,connect=connectFirebase,env=window){
 const el=id=>env.document.getElementById(id);
 let api=null,user=null,session=null,known=false,remote=null,busy=true,epoch=0,timer=null,initializing=false;
-let message='Firebaseに接続中…',cacheWarning=false;
+let message='Firebaseに接続中…',cacheWarning=false,emailMode='login',emailWorking=false;
+function needsVerification(u){return !!u&&!u.emailVerified&&(u.providerData||[]).some(p=>p.providerId==='password')&&!(u.providerData||[]).some(p=>p.providerId==='google.com');}
+function clearEmailPasswords(){el('emailPassword').value='';el('emailPasswordConfirm').value='';}
 const dialog=()=>el('accountDialog');
 function status(text){message=text;render();}
 function render(){
-el('accountName').textContent=user?(user.displayName||user.email||'Googleアカウント')+(session?'（アカウントの街）':'（ゲストの街を表示中）'):'ゲスト';
+el('accountName').textContent=user?(user.displayName||user.email||'アカウント')+(session?'（アカウントの街）':'（ゲストの街を表示中）'):'ゲスト';
 el('cloudStatus').textContent=message+(cacheWarning?'\n端末への保存にも失敗したよ。ページを閉じる前にクラウド保存を確認してね。':'');
-el('accountMenuStatus').textContent=session?(session.conflict?'同期の競合':session.dirty?'クラウド未同期':'クラウド保存済み'):user?'ログイン済み・未接続':'ゲスト・端末保存';
-const choose=!!user&&known&&!remote&&!session;
-const rules={googleSignIn:!user,cloudRetry:!api||!!user&&!session&&!choose,cloudImportGuest:choose,cloudNewTown:choose,cloudSaveNow:!!session&&!session.conflict,cloudLoadRemote:!!session,cloudKeepLocal:!!session&&session.conflict,googleSignOut:!!user};
-for(const [id,visible] of Object.entries(rules)){el(id).hidden=!visible;el(id).disabled=busy||(id==='googleSignIn'&&!api)||(id==='cloudImportGuest'&&!bridge.snapshot());}
+const verify=needsVerification(user);
+el('accountMenuStatus').textContent=session?(session.conflict?'同期の競合':session.dirty?'クラウド未同期':'クラウド保存済み'):verify?'メール確認待ち':user?'ログイン済み・未接続':'ゲスト・端末保存';
+const choose=!!user&&!verify&&known&&!remote&&!session;
+const rules={googleSignIn:!user,cloudRetry:!api||!!user&&!verify&&!session&&!choose,cloudImportGuest:choose,cloudNewTown:choose,cloudSaveNow:!!session&&!session.conflict,cloudLoadRemote:!!session,cloudKeepLocal:!!session&&session.conflict,googleSignOut:!!user,emailVerifyResend:verify,emailVerifyRefresh:verify};
+for(const [id,visible] of Object.entries(rules)){el(id).hidden=!visible;el(id).disabled=busy||emailWorking||(id==='googleSignIn'&&!api)||(id==='cloudImportGuest'&&!bridge.snapshot());}
+const registration=emailMode==='register';
+el('emailAuthForm').hidden=!!user;
+el('emailAuthTitle').textContent=registration?'メールアドレスで新規登録':'メールアドレスでログイン';
+el('emailPassword').autocomplete=registration?'new-password':'current-password';
+el('emailConfirmRow').hidden=!registration;
+el('emailPasswordConfirm').required=registration;
+el('emailPasswordConfirm').disabled=!registration||busy||emailWorking||!api;
+el('emailSubmit').textContent=registration?'新規登録する':'メールでログイン';
+el('emailModeSwitch').textContent=registration?'アカウントをお持ちの方：ログイン':'初めての方：新規登録';
+el('emailReset').hidden=registration;
+for(const id of ['emailAddress','emailPassword','emailSubmit','emailModeSwitch','emailReset'])el(id).disabled=busy||emailWorking||!api;
+el('emailVerifyNote').hidden=!verify;
 if(session?.writing){for(const id of ['cloudSaveNow','cloudLoadRemote','cloudKeepLocal','googleSignOut'])el(id).disabled=true;}
 }
 function showDialog(){if(!dialog().open)dialog().showModal();}
@@ -105,6 +135,13 @@ if(dirty&&!conflict)schedule();
 }
 function describeError(error){
 const code=String(error?.code||'');
+if(code==='auth/operation-not-allowed')return 'Firebaseでメール / パスワードのログイン方法を有効にしてね。';
+if(['auth/invalid-credential','auth/invalid-login-credentials','auth/wrong-password','auth/user-not-found'].includes(code))return 'メールアドレスまたはパスワードが正しくないよ。';
+if(code==='auth/invalid-email')return 'メールアドレスの形式を確認してね。';
+if(code==='auth/email-already-in-use'||code==='auth/account-exists-with-different-credential')return '新規登録できなかったよ。すでにアカウントがある場合は以前のログイン方法を使ってね。';
+if(code==='auth/weak-password'||code==='auth/password-does-not-meet-requirements')return 'パスワードがFirebaseの強度条件を満たしていないよ。';
+if(code==='auth/too-many-requests')return '試行回数が多すぎるよ。時間をおいて再試行してね。';
+if(code==='auth/user-disabled')return 'このアカウントは利用できないよ。';
 if(code.includes('popup-blocked'))return 'ログイン画面がブロックされたよ。ブラウザでポップアップを許可して再試行してね。';
 if(code.includes('popup-closed')||code.includes('cancelled-popup'))return 'ログインがキャンセルされたよ。';
 if(code.includes('unauthorized-domain'))return 'Firebaseの承認済みドメインを確認してね。';
@@ -141,8 +178,11 @@ showDialog();
 async function authChanged(next){
 const token=++epoch;stopTimer();
 if(session){persist(session);session=null;bridge.guest();}
-user=next;known=false;remote=null;cacheWarning=false;
-if(!next){busy=false;status('ゲストでプレイ中。街はこの端末に保存されるよ。');return;}
+user=next;known=false;remote=null;cacheWarning=false;emailMode='login';clearEmailPasswords();
+if(!next){el('emailAddress').value='';busy=false;status('ゲストでプレイ中。街はこの端末に保存されるよ。');return;}
+if(needsVerification(next)){
+busy=false;status('メールアドレスの確認が必要だよ。確認メールのリンクを開いてから「メール確認を再チェック」を押してね。');showDialog();return;
+}
 await readAccount(next,token);
 }
 async function start(){
@@ -155,13 +195,68 @@ api.watch(next=>{authChanged(next).catch(e=>{busy=false;status(describeError(e))
 finally{initializing=false;render();}
 }
 async function login(){
-if(!api||busy||user)return;
+if(!api||busy||emailWorking||user)return;
 busy=true;status('Googleログイン画面を開いているよ…');
 try{await api.login();}
 catch(e){busy=false;status(describeError(e));}
 }
+function setEmailMode(){
+if(user||busy||emailWorking||!api)return;
+emailMode=emailMode==='register'?'login':'register';
+clearEmailPasswords();render();
+}
+async function submitEmail(event){
+event?.preventDefault();
+if(!api||busy||emailWorking||user)return;
+const email=el('emailAddress').value.trim(),password=el('emailPassword').value,registration=emailMode==='register';
+if(!email||!el('emailAddress').checkValidity()||!password){status('メールアドレスとパスワードを入力してね。');return;}
+if(registration&&password.length<6){status('パスワードは6文字以上にしてね。');return;}
+if(registration&&password!==el('emailPasswordConfirm').value){status('確認用パスワードが一致していないよ。');return;}
+emailWorking=true;clearEmailPasswords();status(registration?'アカウントを登録中…':'メールアドレスでログイン中…');
+try{
+if(registration){
+const result=await api.emailRegister(email,password);
+try{
+await api.sendVerification(result.user.uid);
+if(user?.uid===result.user.uid&&needsVerification(user))status('確認メールを送信したよ。メール内のリンクを開いてから「メール確認を再チェック」を押してね。');
+}catch(e){
+if(user?.uid===result.user.uid&&needsVerification(user))status('登録はできたけど、確認メールを送信できなかったよ。「確認メールを再送信」を押してね。'+describeError(e));
+}
+}else await api.emailLogin(email,password);
+}catch(e){status(describeError(e));}
+finally{emailWorking=false;render();}
+}
+async function resetEmailPassword(){
+if(!api||busy||emailWorking||user)return;
+const email=el('emailAddress').value.trim();
+if(!email||!el('emailAddress').checkValidity()){status('再設定するメールアドレスを入力してね。');return;}
+emailWorking=true;clearEmailPasswords();status('再設定メールをリクエスト中…');
+const notice='登録済みのメールアドレスなら、パスワード再設定メールが届くよ。迷惑メールフォルダも確認してね。';
+try{await api.resetPassword(email);status(notice);}
+catch(e){status(e?.code==='auth/user-not-found'?notice:describeError(e));}
+finally{emailWorking=false;render();}
+}
+async function resendVerification(){
+if(!api||busy||emailWorking||!needsVerification(user))return;
+const uid=user.uid;emailWorking=true;status('確認メールを送信中…');
+try{await api.sendVerification(uid);if(user?.uid===uid)status('確認メールを再送信したよ。メール内のリンクを開いてね。');}
+catch(e){if(user?.uid===uid)status(describeError(e));}
+finally{emailWorking=false;render();}
+}
+async function refreshVerification(){
+if(!api||busy||emailWorking||!needsVerification(user))return;
+const uid=user.uid;emailWorking=true;status('メールの確認状態をチェック中…');
+try{
+const verified=await api.refreshUser(uid);
+if(user?.uid!==uid)return;
+user=verified;
+if(needsVerification(verified)){status('まだメール確認が完了していないよ。メール内のリンクを開いてね。');return;}
+await readAccount(verified,epoch);
+}catch(e){if(user?.uid===uid)status(describeError(e));}
+finally{emailWorking=false;render();}
+}
 function begin(useGuest){
-if(!user||!known||remote||session||busy)return;
+if(!user||needsVerification(user)||!known||remote||session||busy||emailWorking)return;
 const raw=useGuest?bridge.snapshot():bridge.blank();
 if(!raw){status('ゲストのセーブを読み込めないため、引き継ぎできないよ。');return;}
 try{activate(user.uid,raw,null,true);stopTimer();void flush();}
@@ -232,7 +327,7 @@ await flush();
 finally{if(epoch===token){busy=false;render();}}
 }
 async function logout(){
-if(!user||busy||session?.writing)return;
+if(!user||busy||emailWorking||session?.writing)return;
 const s=session;
 if(s?.dirty){
 if(!s.conflict){await flush();if(session!==s)return;}
@@ -244,7 +339,13 @@ try{await api.logout();}catch(e){busy=false;status(describeError(e));}
 }
 el('openAccount').addEventListener('click',()=>{render();showDialog();});
 el('googleSignIn').addEventListener('click',login);
-el('cloudRetry').addEventListener('click',()=>{if(!api)void start();else if(user&&!session)void readAccount(user,epoch);});
+el('emailAuthForm').addEventListener('submit',submitEmail);
+el('emailModeSwitch').addEventListener('click',setEmailMode);
+el('emailReset').addEventListener('click',resetEmailPassword);
+el('emailVerifyResend').addEventListener('click',resendVerification);
+el('emailVerifyRefresh').addEventListener('click',refreshVerification);
+dialog().addEventListener('close',clearEmailPasswords);
+el('cloudRetry').addEventListener('click',()=>{if(!api)void start();else if(user&&!session&&!needsVerification(user))void readAccount(user,epoch);});
 el('cloudImportGuest').addEventListener('click',()=>begin(true));
 el('cloudNewTown').addEventListener('click',()=>begin(false));
 el('cloudSaveNow').addEventListener('click',()=>{stopTimer();void flush();});

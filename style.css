@@ -293,3 +293,15 @@ button.secondary{background:#e9eff4;color:#536273}
 .account-actions button{min-height:44px}
 .account-actions button[hidden]{display:none}
 .account-note{margin-top:12px}
+
+/* メールとパスワードの認証 */
+#accountDialog{overflow-y:auto}
+.email-auth-form{display:grid;gap:7px;border:1px solid #e0e9ef;border-radius:12px;padding:12px;margin-top:12px}
+.email-auth-form h3{margin:0 0 3px;font-size:14px;color:#405c74}
+.email-auth-form label{font-size:12px;font-weight:800;color:#405c74}
+.email-auth-form input{box-sizing:border-box;width:100%;min-width:0;border:1px solid #cad9e3;background:#fff;border-radius:9px;padding:9px 10px;min-height:44px;color:#35445b;font-family:inherit;font-size:16px}
+.email-auth-form button{min-height:44px}
+.email-confirm-row{display:grid;gap:6px}
+.email-auth-form[hidden],.email-auth-form [hidden],#emailVerifyNote[hidden]{display:none}
+.account-text-button{border:0;background:none;color:#276a96;font:inherit;font-size:12px;font-weight:800;cursor:pointer;text-decoration:underline}
+.account-text-button:disabled{opacity:.45;cursor:default}

@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=cloud-save-20261215">
+<link rel="stylesheet" href="style.css?v=email-login-20261215">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -126,7 +126,25 @@
   <div class="hud-dialog-heading"><h2 id="accountTitle">👤 アカウント</h2><form method="dialog"><button class="close-menu" type="submit" aria-label="閉じる">×</button></form></div>
   <p id="accountName" class="account-name">ゲスト</p>
   <p id="cloudStatus" class="account-status" role="status" aria-live="polite">ログインすると別の端末でも同じ街で遊べるよ。</p>
+  <form id="emailAuthForm" class="email-auth-form">
+    <h3 id="emailAuthTitle">メールアドレスでログイン</h3>
+    <label for="emailAddress">メールアドレス</label>
+    <input id="emailAddress" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required disabled placeholder="example@email.com">
+    <label for="emailPassword">パスワード</label>
+    <input id="emailPassword" type="password" autocomplete="current-password" required disabled>
+    <div id="emailConfirmRow" class="email-confirm-row" hidden>
+      <label for="emailPasswordConfirm">パスワード（確認）</label>
+      <input id="emailPasswordConfirm" type="password" autocomplete="new-password" disabled>
+      <p class="sub">6文字以上。ほかのサービスと同じパスワードは使わないでね。</p>
+    </div>
+    <button id="emailSubmit" class="action" type="submit" disabled>メールでログイン</button>
+    <button id="emailReset" class="account-text-button" type="button" disabled>パスワードを忘れた方</button>
+    <button id="emailModeSwitch" class="account-text-button" type="button" disabled>初めての方：新規登録</button>
+  </form>
+  <p id="emailVerifyNote" class="sub account-note" hidden>メール確認後にアカウントの街を利用できるよ。今のゲストの街はそのまま残るよ。</p>
   <div class="account-actions">
+    <button id="emailVerifyResend" class="action secondary" type="button" hidden>確認メールを再送信</button>
+    <button id="emailVerifyRefresh" class="action" type="button" hidden>メール確認を再チェック</button>
     <button id="googleSignIn" class="action" type="button" disabled>Googleでログイン</button>
     <button id="cloudRetry" class="action secondary" type="button" hidden>接続を再試行</button>
     <button id="cloudImportGuest" class="action" type="button" hidden>今のゲストの街を引き継ぐ</button>
@@ -230,7 +248,7 @@
 <button id="cameraPanToggle" class="stat hud-button" type="button" aria-pressed="false">✥ 視点移動</button>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="production-data.js?v=production-20261214"></script>
-<script src="cloud-save.js?v=cloud-save-20261215"></script>
+<script src="cloud-save.js?v=email-login-20261215"></script>
 <script src="game.js?v=cloud-save-20261215"></script>
 </body>
 </html>
