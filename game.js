@@ -1,6 +1,16 @@
 (function(){
 'use strict';
-const SIZE=72,TOTAL=SIZE*SIZE,CELL_SPACING=.55,CELL_SIZE=.53,KEY='english-town-3d-save-v4',PREVIOUS_KEY='english-town-3d-save-v3',LEGACY_KEY='english-town-3d-save-v2';
+const SIZE=144,TOTAL=SIZE*SIZE,CELL_SPACING=.55,CELL_SIZE=.53,OLD_MAP_SIZE=72;
+const SAVE_KEYS=['english-town-3d-save-v5','english-town-3d-save-v4','english-town-3d-save-v3','english-town-3d-save-v2'];
+const [KEY]=SAVE_KEYS;
+// The older layouts keep their previous placement within the central 72×72 area.
+const PREVIOUS_LAYOUTS=new Map([
+[OLD_MAP_SIZE*OLD_MAP_SIZE,{size:OLD_MAP_SIZE,scale:1,offset:0}],
+[36*36,{size:36,scale:1,offset:18}],
+[18*18,{size:18,scale:2,offset:0}],
+[9*9,{size:9,scale:4,offset:0}],
+[5*5,{size:5,scale:4,offset:8}]
+]);
 // プレイヤーの人口レベル設定。Lv.1のみチュートリアル用の必要人口。
 const FIRST_LEVEL_POPULATION=5,POPULATION_PER_LEVEL=15,POPULATION_LEVEL_INTERVAL=5,POPULATION_LEVEL_INCREMENT=5;
 const MATERIALS={...PRODUCTION_ITEMS,stone:{name:'石材（旧資材）',emoji:'🪨',level:Infinity,legacy:true}};
@@ -179,7 +189,7 @@ root.appendChild(section);
 }
 }
 function openMaterialInventory(){materialsDialog.showModal();updateMaterialInventory();}
-let scene,camera,renderer,controls,raycaster,mouse,tiles=[],meshes=Array(TOTAL).fill(null),down=null;
+let scene,camera,renderer,controls,raycaster,mouse,tiles=[],moveFootprint,meshes=Array(TOTAL).fill(null),down=null;
 const landscapeBatches=[];
 let cameraPanActive=false;
 const BUILDING_HOLD_MS=380,BUILDING_HOLD_SLOP=10;
@@ -476,7 +486,7 @@ scene.add(roadPreviewGroup);
 }
 const mesh=new THREE.Mesh(roadPreviewGeometry,roadPreviewMaterial);
 const tile=tiles[index];
-mesh.position.set(tile.position.x,.085,tile.position.z);
+mesh.position.set(tile.x,.085,tile.z);
 mesh.renderOrder=5;
 roadPreviewGroup.add(mesh);
 roadPreviewCells.add(index);
@@ -730,10 +740,16 @@ state.grid[i]=item;cells.slice(1).forEach(index=>{state.grid[index]={id:'occupie
 }
 function load(){
 try{
-const raw=localStorage.getItem(KEY)??localStorage.getItem(PREVIOUS_KEY)??localStorage.getItem(LEGACY_KEY);
+let raw=null;
+for(const key of SAVE_KEYS){
+raw=localStorage.getItem(key);
+if(raw!==null)break;
+}
 if(raw===null)return;
 const d=JSON.parse(raw);
-if(!d||!Array.isArray(d.grid)||![TOTAL,1296,324,81,25].includes(d.grid.length)){saveWritable=false;return;}
+if(!d||!Array.isArray(d.grid)){saveWritable=false;return;}
+const layout=PREVIOUS_LAYOUTS.get(d.grid.length);
+if(d.grid.length!==TOTAL&&!layout){saveWritable=false;return;}
 state.materials=Object.fromEntries(Object.keys(MATERIALS).map(k=>[k,Math.max(0,Math.floor(Number(d.materials?.[k]??(k==='wood'?d.wood:0))||0))]));state.coin=Math.max(0,Number(d.coin)||0);
 state.population=Math.max(0,Number(d.population)||0);state.solved=Math.max(0,Number(d.solved)||0);
 state.level=townLevel(state.population);
@@ -743,20 +759,14 @@ const guideSeen=new Set(state.infraGuideSeen);
 state.infraGuidePending=validInfraGuideIds(d.infraGuidePending).filter(id=>!guideSeen.has(id));state.infraGuideFocus=[];
 if(d.grid.length===TOTAL){
 state.grid=d.grid.map(normalizeCell);rebuildOccupancy();
-}else if(d.grid.length===1296){
+}else{
 state.grid=Array(TOTAL).fill(null);
-// 36×36の旧フィールドを中央に配置し、既存の街の位置を維持する。
-d.grid.forEach((item,i)=>{if(item&&item.id!=='occupied')putMigratedCell(item,Math.floor(i/36)+18,(i%36)+18,1)});
-rebuildOccupancy();
-}else if(d.grid.length===324){
-state.grid=Array(TOTAL).fill(null);
-d.grid.forEach((item,i)=>{if(item&&item.id!=='occupied')putMigratedCell(item,Math.floor(i/18)*2,(i%18)*2,2)});
-}else if(d.grid.length===81){
-state.grid=Array(TOTAL).fill(null);
-d.grid.forEach((item,i)=>{if(item&&item.id!=='occupied')putMigratedCell(item,Math.floor(i/9)*4,(i%9)*4,4)});
-}else if(d.grid.length===25){
-state.grid=Array(TOTAL).fill(null);
-d.grid.forEach((item,i)=>{if(item&&item.id!=='occupied')putMigratedCell(item,(Math.floor(i/5)+2)*4,((i%5)+2)*4,4)});
+const {size,scale,offset}=layout;
+const shift=(SIZE-OLD_MAP_SIZE)/2+offset;
+d.grid.forEach((item,i)=>{
+if(item&&item.id!=='occupied')putMigratedCell(item,Math.floor(i/size)*scale+shift,(i%size)*scale+shift,scale);
+});
+if(scale===1)rebuildOccupancy();
 }
 }catch(e){saveWritable=false;}
 }
@@ -900,7 +910,7 @@ return curve-COAST_SAND_WIDTH+.47*Math.sin(x*.35+z*.19)+.22*Math.sin(z*.93-x*.67
 }
 function makeGrassTexture(width){
 const canvas=document.createElement('canvas');
-const size=512;
+const size=1024;
 canvas.width=canvas.height=size;
 const context=canvas.getContext('2d');
 const image=context.createImageData(size,size),pixels=image.data;
@@ -977,7 +987,7 @@ void main() {
 }
 `
 });
-const water=new THREE.Mesh(new THREE.PlaneGeometry(640,640),material);
+const water=new THREE.Mesh(new THREE.PlaneGeometry(1100,1100),material);
 water.rotation.x=-Math.PI/2;
 water.position.y=.025;
 water.name='landscape-ocean';
@@ -987,19 +997,25 @@ function createLandscape(){
 const material=new THREE.MeshLambertMaterial();
 const shadow=new THREE.MeshBasicMaterial({color:0x273722,transparent:true,opacity:.20,depthWrite:false});
 const batches={
-groundShadow:{geometry:new THREE.CircleGeometry(1,10).rotateX(-Math.PI/2),material:shadow,instances:[]},
-trunk:{geometry:new THREE.CylinderGeometry(.75,1,1,6),material,instances:[]},
-pine:{geometry:new THREE.ConeGeometry(1,1,8),material,instances:[]},
-foliage:{geometry:new THREE.IcosahedronGeometry(1,1),material,instances:[]},
-rock:{geometry:new THREE.DodecahedronGeometry(1),material,instances:[]}
+groundShadow:{geometry:new THREE.CircleGeometry(1,10).rotateX(-Math.PI/2),material:shadow},
+trunk:{geometry:new THREE.CylinderGeometry(.75,1,1,6),material},
+pine:{geometry:new THREE.ConeGeometry(1,1,8),material},
+foliage:{geometry:new THREE.IcosahedronGeometry(1,1),material},
+rock:{geometry:new THREE.DodecahedronGeometry(1),material}
 };
+const regionSize=36,regionsAcross=Math.ceil(SIZE/regionSize);
+const regions=Array.from({length:regionsAcross**2},()=>Object.fromEntries(Object.keys(batches).map(name=>[name,[]])));
 const up=new THREE.Vector3(0,1,0),position=new THREE.Vector3(),rotation=new THREE.Quaternion(),scale=new THREE.Vector3();
 function add(type,index,x,y,z,w,h,d,color,yaw=0){
 const matrix=new THREE.Matrix4().compose(position.set(x,y,z),rotation.setFromAxisAngle(up,yaw),scale.set(w,h,d));
-batches[type].instances.push({index,matrix,color:new THREE.Color(color)});
+const regionRow=Math.floor(index/SIZE/regionSize),regionCol=Math.floor(index%SIZE/regionSize);
+regions[regionRow*regionsAcross+regionCol][type].push({index,matrix,color:new THREE.Color(color)});
 }
-tiles.forEach((tile,index)=>{
-const {x,z}=tile.position,rand=seededRandom(index+83291);
+const shift=(SIZE-OLD_MAP_SIZE)/2;
+tiles.forEach(({x,z},index)=>{
+const row=Math.floor(index/SIZE)-shift,col=index%SIZE-shift;
+const inOldMap=row>=0&&row<OLD_MAP_SIZE&&col>=0&&col<OLD_MAP_SIZE;
+const rand=seededRandom(inOldMap?row*OLD_MAP_SIZE+col+83291:index+850003);
 const sand=sandCover(x,z),grove=terrainNoise(x*.18+14,z*.18+21);
 const radius=Math.hypot(x,z);
 const treeLimit=radius>7.4&&sand<.22 ? THREE.MathUtils.smoothstep(grove,.46,.81)*.57 : 0;
@@ -1025,14 +1041,22 @@ add('groundShadow',index,px+.035,.061,pz+.035,width*1.15,1,width*.95,0xffffff);
 add('rock',index,px,.06+width*.49,pz,width,width*.63,width*.84,color,yaw);
 }
 });
-for(const [name,{geometry,material,instances}] of Object.entries(batches)){
-const mesh=new THREE.InstancedMesh(geometry,material,instances.length);
+const regionWidth=regionSize*CELL_SPACING,halfMap=SIZE*CELL_SPACING/2;
+regions.forEach((region,index)=>{
+const center=new THREE.Vector3((index%regionsAcross+.5)*regionWidth-halfMap,.5,(Math.floor(index/regionsAcross)+.5)*regionWidth-halfMap);
+for(const [name,instances] of Object.entries(region)){
+if(!instances.length)continue;
+const {geometry,material}=batches[name],regionalGeometry=geometry.clone();
+// Three.js r128 can cull the batch when its geometry supplies the whole region's bounds.
+regionalGeometry.boundingSphere=new THREE.Sphere(center,Math.hypot(regionWidth/2,regionWidth/2)+1.4);
+const mesh=new THREE.InstancedMesh(regionalGeometry,material,instances.length);
 mesh.name='landscape-'+name;
-mesh.frustumCulled=false;
+mesh.frustumCulled=true;
 mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 scene.add(mesh);
 landscapeBatches.push({mesh,instances});
 }
+});
 }
 function refreshLandscape(){
 for(const {mesh,instances} of landscapeBatches){
@@ -1676,7 +1700,7 @@ const planeGeometry=new THREE.PlaneGeometry(CELL_SIZE*.96,CELL_SIZE*.96);
 policeCoverageRanks.forEach((rank,i)=>{
 if(!rank)return;
 const tile=tiles[i],overlay=new THREE.Mesh(planeGeometry,materials[rank]);
-overlay.rotation.x=-Math.PI/2;overlay.position.set(tile.position.x,.073,tile.position.z);overlay.renderOrder=2;policeCoverageGroup.add(overlay);
+overlay.rotation.x=-Math.PI/2;overlay.position.set(tile.x,.073,tile.z);overlay.renderOrder=2;policeCoverageGroup.add(overlay);
 });
 scene.add(policeCoverageGroup);
 }
@@ -1690,7 +1714,7 @@ if(!fireCoverageVisible||!categoryActive)return;
 fireCoverageGroup=new THREE.Group();
 const materials={1:new THREE.MeshBasicMaterial({color:0xf0a05a,transparent:true,opacity:.30,depthWrite:false}),2:new THREE.MeshBasicMaterial({color:0xe56b45,transparent:true,opacity:.30,depthWrite:false}),3:new THREE.MeshBasicMaterial({color:0xc94747,transparent:true,opacity:.32,depthWrite:false})};
 const planeGeometry=new THREE.PlaneGeometry(CELL_SIZE*.96,CELL_SIZE*.96);
-fireCoverageRanks.forEach((rank,i)=>{if(!rank)return;const tile=tiles[i],overlay=new THREE.Mesh(planeGeometry,materials[rank]);overlay.rotation.x=-Math.PI/2;overlay.position.set(tile.position.x,.081,tile.position.z);overlay.renderOrder=3;fireCoverageGroup.add(overlay);});
+fireCoverageRanks.forEach((rank,i)=>{if(!rank)return;const tile=tiles[i],overlay=new THREE.Mesh(planeGeometry,materials[rank]);overlay.rotation.x=-Math.PI/2;overlay.position.set(tile.x,.081,tile.z);overlay.renderOrder=3;fireCoverageGroup.add(overlay);});
 scene.add(fireCoverageGroup);
 }
 function refreshHealthCoverage(){
@@ -1710,7 +1734,7 @@ const planeGeometry=new THREE.PlaneGeometry(CELL_SIZE*.96,CELL_SIZE*.96);
 healthCoverageRanks.forEach((rank,i)=>{
 if(!rank)return;
 const tile=tiles[i],overlay=new THREE.Mesh(planeGeometry,materials[rank]);
-overlay.rotation.x=-Math.PI/2;overlay.position.set(tile.position.x,.078,tile.position.z);overlay.renderOrder=3;healthCoverageGroup.add(overlay);
+overlay.rotation.x=-Math.PI/2;overlay.position.set(tile.x,.078,tile.z);overlay.renderOrder=3;healthCoverageGroup.add(overlay);
 });
 scene.add(healthCoverageGroup);
 }
@@ -1733,15 +1757,19 @@ delete mat.userData.moveTintOriginal;
 });
 }
 function updateMoveHighlight(){
-if(!tiles.length)return;
-for(const tile of tiles)tile.visible=false;
+if(!moveFootprint)return;
+moveFootprint.count=0;
 meshes.forEach(mesh=>setBuildingMoveTint(mesh,false));
 if(!Number.isInteger(state.moveSource))return;
 const source=state.moveSource,item=state.grid[source],b=item&&BUILDINGS.find(x=>x.id===item.id);
 if(!b)return;
 const row=Math.floor(source/SIZE),col=source%SIZE;
+const matrix=new THREE.Matrix4();
 for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++){
-const tile=tiles[(row+dr)*SIZE+col+dc];if(tile)tile.visible=true;}
+const tile=tiles[(row+dr)*SIZE+col+dc];
+if(tile)moveFootprint.setMatrixAt(moveFootprint.count++,matrix.setPosition(tile));
+}
+moveFootprint.instanceMatrix.needsUpdate=true;
 setBuildingMoveTint(meshes[source],true);
 }
 
@@ -1804,7 +1832,7 @@ if(meshes[i]&&(!item||item.id==='occupied'||item.id==='road')){scene.remove(mesh
 }
 state.grid.forEach((item,i)=>{
 if(!item||item.id==='occupied'||meshes[i])return;
-const id=item.id,p=tiles[i].position;
+const id=item.id,p=tiles[i];
 const m=id==='road'?makeRoad(i):makeBuilding(id,item.seed||i+1,residentialLevel(item));
 const spec=BUILDINGS.find(b=>b.id===id);const offset=id==='road'?0:(spec.cols-1)*CELL_SPACING/2;
 m.position.set(p.x+offset,.08,p.z+offset);
@@ -1826,11 +1854,11 @@ updateMoveHighlight();
 refreshResidentialServiceStatus();
 }
 function init3D(){
-const el=document.getElementById('world'),w=el.clientWidth,h=el.clientHeight;scene=new THREE.Scene();scene.fog=new THREE.Fog(0xcceeff,58,118);camera=new THREE.PerspectiveCamera(44,w/h,.1,220);
+const el=document.getElementById('world'),w=el.clientWidth,h=el.clientHeight;scene=new THREE.Scene();scene.fog=new THREE.Fog(0xcceeff,125,340);camera=new THREE.PerspectiveCamera(44,w/h,.1,440);
 const initialDistance=Math.hypot(12,14,15),initialAzimuth=Math.atan2(12,15);
 camera.position.setFromSphericalCoords(initialDistance,THREE.MathUtils.degToRad(90-45),initialAzimuth);
 renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(w,h);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;el.appendChild(renderer.domElement);
-controls=new THREE.OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.minDistance=6;controls.maxDistance=110;
+controls=new THREE.OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.minDistance=6;controls.maxDistance=220;
 // OrbitControls measures its polar angle from straight above the map.
 controls.minPolarAngle=THREE.MathUtils.degToRad(90-80);
 controls.maxPolarAngle=THREE.MathUtils.degToRad(90-30);
@@ -1853,10 +1881,10 @@ scene.add(makeCoastalGround(groundWidth));
 const offset=(SIZE-1)*CELL_SPACING/2;
 const tileGeometry=new THREE.BoxGeometry(CELL_SIZE,.12,CELL_SIZE);
 const tileMaterial=new THREE.MeshStandardMaterial({color:0x176b2a,emissive:0x064014,emissiveIntensity:.48});
+moveFootprint=new THREE.InstancedMesh(tileGeometry,tileMaterial,Math.max(...BUILDINGS.map(b=>b.cols*b.rows)));
+moveFootprint.count=0;moveFootprint.receiveShadow=true;scene.add(moveFootprint);
 for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++){
-const tile=new THREE.Mesh(tileGeometry,tileMaterial);
-tile.position.set(c*CELL_SPACING-offset,0,r*CELL_SPACING-offset);
-tile.visible=false;tile.receiveShadow=true;scene.add(tile);tiles.push(tile);
+tiles.push(new THREE.Vector3(c*CELL_SPACING-offset,0,r*CELL_SPACING-offset));
 }
 createLandscape();
 raycaster=new THREE.Raycaster();mouse=new THREE.Vector2();
