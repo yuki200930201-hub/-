@@ -1,10 +1,14 @@
 (function(){
 'use strict';
-const SIZE=144,TOTAL=SIZE*SIZE,CELL_SPACING=.55,CELL_SIZE=.53,OLD_MAP_SIZE=72;
-const SAVE_KEYS=['english-town-3d-save-v5','english-town-3d-save-v4','english-town-3d-save-v3','english-town-3d-save-v2'];
+const MAP_COLS=288,MAP_ROWS=144,TOTAL=MAP_COLS*MAP_ROWS,CELL_SPACING=.55,CELL_SIZE=.53;
+const OLD_MAP_SIZE=72,PREVIOUS_MAP_SIZE=144;
+const MAP_EDGE_X=MAP_COLS*CELL_SPACING/2,MAP_EDGE_Z=MAP_ROWS*CELL_SPACING/2;
+const MAP_OFFSET_X=MAP_EDGE_X-CELL_SPACING/2,MAP_OFFSET_Z=MAP_EDGE_Z-CELL_SPACING/2;
+const SAVE_KEYS=['english-town-3d-save-v6','english-town-3d-save-v5','english-town-3d-save-v4','english-town-3d-save-v3','english-town-3d-save-v2'];
 const [KEY]=SAVE_KEYS;
 // The older layouts keep their previous placement within the central 72×72 area.
 const PREVIOUS_LAYOUTS=new Map([
+[PREVIOUS_MAP_SIZE**2,{size:PREVIOUS_MAP_SIZE,scale:1,offset:0}],
 [OLD_MAP_SIZE*OLD_MAP_SIZE,{size:OLD_MAP_SIZE,scale:1,offset:0}],
 [36*36,{size:36,scale:1,offset:18}],
 [18*18,{size:18,scale:2,offset:0}],
@@ -506,17 +510,17 @@ function extendRoadPlacementPreview(fromIndex,toIndex){
 if(!Number.isInteger(toIndex)||toIndex<0||toIndex>=TOTAL)return;
 if(!roadPreviewGroup)beginRoadPlacementPreview(toIndex);
 if(Number.isInteger(fromIndex)&&fromIndex>=0&&fromIndex<TOTAL){
-let row=Math.floor(fromIndex/SIZE),col=fromIndex%SIZE;
-const targetRow=Math.floor(toIndex/SIZE),targetCol=toIndex%SIZE;
+let row=Math.floor(fromIndex/MAP_COLS),col=fromIndex%MAP_COLS;
+const targetRow=Math.floor(toIndex/MAP_COLS),targetCol=toIndex%MAP_COLS;
 const rowDistance=targetRow-row,colDistance=targetCol-col;
 const stepCol=Math.sign(colDistance),stepRow=Math.sign(rowDistance);
 const addHorizontal=Math.abs(colDistance)>=Math.abs(rowDistance);
 if(addHorizontal){
-while(col!==targetCol){col+=stepCol;addRoadPreviewCell(row*SIZE+col);}
-while(row!==targetRow){row+=stepRow;addRoadPreviewCell(row*SIZE+col);}
+while(col!==targetCol){col+=stepCol;addRoadPreviewCell(row*MAP_COLS+col);}
+while(row!==targetRow){row+=stepRow;addRoadPreviewCell(row*MAP_COLS+col);}
 }else{
-while(row!==targetRow){row+=stepRow;addRoadPreviewCell(row*SIZE+col);}
-while(col!==targetCol){col+=stepCol;addRoadPreviewCell(row*SIZE+col);}
+while(row!==targetRow){row+=stepRow;addRoadPreviewCell(row*MAP_COLS+col);}
+while(col!==targetCol){col+=stepCol;addRoadPreviewCell(row*MAP_COLS+col);}
 }
 }else addRoadPreviewCell(toIndex);
 roadPreviewLastIndex=toIndex;
@@ -541,10 +545,10 @@ function checkBuildingPlacement(index,b){
 const requiredLevel=requiredConstructionLevel(b);
 if(state.level<requiredLevel)return {valid:false,reason:'街 Lv.'+requiredLevel+' で解放されるよ'};
 if(!Number.isInteger(index))return {valid:false,reason:'マップ上をドラッグして位置を決めてね'};
-const row=Math.floor(index/SIZE),col=index%SIZE;
-if(row+b.rows>SIZE||col+b.cols>SIZE)return {valid:false,reason:'マップの端からはみ出しているよ'};
+const row=Math.floor(index/MAP_COLS),col=index%MAP_COLS;
+if(row+b.rows>MAP_ROWS||col+b.cols>MAP_COLS)return {valid:false,reason:'マップの端からはみ出しているよ'};
 const footprint=[];
-for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)footprint.push((row+dr)*SIZE+col+dc);
+for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)footprint.push((row+dr)*MAP_COLS+col+dc);
 if(footprint.some(cell=>state.grid[cell]))return {valid:false,reason:'他の建物や道路と重なっているよ'};
 if(!hasAdjacentRoad(index,b))return {valid:false,reason:'建物の外周に道路をつなげてね'};
 if(isAtBuildingLimit(b))return {valid:false,reason:b.name+'は最大'+getBuildingLimit(b)+'棟までだよ'};
@@ -581,10 +585,9 @@ const b=BUILDINGS.find(item=>item.id===placementBuildingId);
 if(!b)return;
 if(!Number.isInteger(index)||index<0||index>=TOTAL)return;
 placementIndex=index;
-const row=Math.floor(index/SIZE),col=index%SIZE;
-const offset=(SIZE-1)*CELL_SPACING/2;
-const worldX=col*CELL_SPACING-offset+(b.cols-1)*CELL_SPACING/2;
-const worldZ=row*CELL_SPACING-offset+(b.rows-1)*CELL_SPACING/2;
+const tile=tiles[index];
+const worldX=tile.x+(b.cols-1)*CELL_SPACING/2;
+const worldZ=tile.z+(b.rows-1)*CELL_SPACING/2;
 placementPreview.position.set(worldX,.08,worldZ);
 placementPreview.visible=true;
 const result=checkBuildingPlacement(index,b);
@@ -648,10 +651,9 @@ document.getElementById('placementTitle').textContent=b.emoji+' '+b.name+'を配
 document.getElementById('placementStatus').textContent='建物を長押しして建てる場所を選んでね';
 document.getElementById('confirmPlacement').disabled=true;
 document.getElementById('toolStatus').classList.add('placement-active');
-const offset=(SIZE-1)*CELL_SPACING/2;
-const col=THREE.MathUtils.clamp(Math.round(((controls?.target.x??0)+offset)/CELL_SPACING),0,SIZE-b.cols);
-const row=THREE.MathUtils.clamp(Math.round(((controls?.target.z??0)+offset)/CELL_SPACING),0,SIZE-b.rows);
-updatePlacementPreview(row*SIZE+col);
+const col=THREE.MathUtils.clamp(Math.round(((controls?.target.x??0)+MAP_OFFSET_X)/CELL_SPACING),0,MAP_COLS-b.cols);
+const row=THREE.MathUtils.clamp(Math.round(((controls?.target.z??0)+MAP_OFFSET_Z)/CELL_SPACING),0,MAP_ROWS-b.rows);
+updatePlacementPreview(row*MAP_COLS+col);
 }
 function confirmBuildingPlacement(){
 if(!isBuildingPlacementActive()||!placementBuildingId||previewGesture?.held)return;
@@ -713,17 +715,17 @@ return cell;
 }
 function putMigratedCell(source,row,col,roadScale){
 const item=normalizeCell(source);
-if(!item||item.id==='occupied'||row>=SIZE||col>=SIZE)return;
-const anchor=row*SIZE+col;
+if(!item||item.id==='occupied'||row>=MAP_ROWS||col>=MAP_COLS)return;
+const anchor=row*MAP_COLS+col;
 if(item.id==='road'){
-for(let dr=0;dr<roadScale&&row+dr<SIZE;dr++)for(let dc=0;dc<roadScale&&col+dc<SIZE;dc++)state.grid[(row+dr)*SIZE+col+dc]={id:'road'};
+for(let dr=0;dr<roadScale&&row+dr<MAP_ROWS;dr++)for(let dc=0;dc<roadScale&&col+dc<MAP_COLS;dc++)state.grid[(row+dr)*MAP_COLS+col+dc]={id:'road'};
 return;
 }
 state.grid[anchor]=item;
 const b=BUILDINGS.find(x=>x.id===item.id);
-for(let dr=0;dr<b.rows&&row+dr<SIZE;dr++)for(let dc=0;dc<b.cols&&col+dc<SIZE;dc++){
+for(let dr=0;dr<b.rows&&row+dr<MAP_ROWS;dr++)for(let dc=0;dc<b.cols&&col+dc<MAP_COLS;dc++){
 if(dr===0&&dc===0)continue;
-state.grid[(row+dr)*SIZE+col+dc]={id:'occupied',anchor};
+state.grid[(row+dr)*MAP_COLS+col+dc]={id:'occupied',anchor};
 }
 }
 function rebuildOccupancy(){
@@ -732,8 +734,8 @@ saved.forEach((item,i)=>{
 if(!item||item.id==='occupied')return;
 if(item.id==='road'){state.grid[i]={id:'road'};return;}
 const b=BUILDINGS.find(x=>x.id===item.id);if(!b)return;
-const row=Math.floor(i/SIZE),col=i%SIZE;if(row+b.rows>SIZE||col+b.cols>SIZE)return;
-const cells=[];for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)cells.push((row+dr)*SIZE+col+dc);
+const row=Math.floor(i/MAP_COLS),col=i%MAP_COLS;if(row+b.rows>MAP_ROWS||col+b.cols>MAP_COLS)return;
+const cells=[];for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)cells.push((row+dr)*MAP_COLS+col+dc);
 if(cells.some(index=>state.grid[index]))return;
 state.grid[i]=item;cells.slice(1).forEach(index=>{state.grid[index]={id:'occupied',anchor:i};});
 });
@@ -762,9 +764,10 @@ state.grid=d.grid.map(normalizeCell);rebuildOccupancy();
 }else{
 state.grid=Array(TOTAL).fill(null);
 const {size,scale,offset}=layout;
-const shift=(SIZE-OLD_MAP_SIZE)/2+offset;
+const sourceArea=size===PREVIOUS_MAP_SIZE?PREVIOUS_MAP_SIZE:OLD_MAP_SIZE;
+const rowShift=(MAP_ROWS-sourceArea)/2+offset,colShift=(MAP_COLS-sourceArea)/2+offset;
 d.grid.forEach((item,i)=>{
-if(item&&item.id!=='occupied')putMigratedCell(item,Math.floor(i/size)*scale+shift,(i%size)*scale+shift,scale);
+if(item&&item.id!=='occupied')putMigratedCell(item,Math.floor(i/size)*scale+rowShift,(i%size)*scale+colShift,scale);
 });
 if(scale===1)rebuildOccupancy();
 }
@@ -895,31 +898,31 @@ function sandCover(x,z){
 const shore=Math.hypot((x+12)/8,(z-14)/6)+(terrainNoise(x*.44,z*.44)-.5)*.48;
 return 1-THREE.MathUtils.smoothstep(shore,.89,1.04);
 }
-const COAST_CORE=SIZE*CELL_SPACING/2,COAST_SAND_WIDTH=3.8;
+const COAST_SAND_WIDTH=3.8;
 const COAST_DISTANCE_GLSL=`
 float coastDistance(vec2 p) {
-  vec2 q=abs(p)-vec2(${COAST_CORE.toFixed(2)});
+  vec2 q=abs(p)-vec2(${MAP_EDGE_X.toFixed(2)},${MAP_EDGE_Z.toFixed(2)});
   float curve=length(max(q,0.0))+min(max(q.x,q.y),0.0);
   return curve-${COAST_SAND_WIDTH.toFixed(2)}+0.47*sin(p.x*0.35+p.y*0.19)+0.22*sin(p.y*0.93-p.x*0.67);
 }
 `;
 function coastlineDistance(x,z){
-const dx=Math.abs(x)-COAST_CORE,dz=Math.abs(z)-COAST_CORE;
+const dx=Math.abs(x)-MAP_EDGE_X,dz=Math.abs(z)-MAP_EDGE_Z;
 const curve=Math.hypot(Math.max(dx,0),Math.max(dz,0))+Math.min(Math.max(dx,dz),0);
 return curve-COAST_SAND_WIDTH+.47*Math.sin(x*.35+z*.19)+.22*Math.sin(z*.93-x*.67);
 }
-function makeGrassTexture(width){
+function makeGrassTexture(width,depth){
 const canvas=document.createElement('canvas');
-const size=1024;
-canvas.width=canvas.height=size;
+const textureWidth=2048,textureHeight=1024;
+canvas.width=textureWidth;canvas.height=textureHeight;
 const context=canvas.getContext('2d');
-const image=context.createImageData(size,size),pixels=image.data;
-for(let row=0;row<size;row++)for(let col=0;col<size;col++){
-const x=((col+.5)/size-.5)*width,z=((row+.5)/size-.5)*width;
+const image=context.createImageData(textureWidth,textureHeight),pixels=image.data;
+for(let row=0;row<textureHeight;row++)for(let col=0;col<textureWidth;col++){
+const x=((col+.5)/textureWidth-.5)*width,z=((row+.5)/textureHeight-.5)*depth;
 const shade=terrainNoise(x*.19,z*.19)*.66+terrainNoise(x*.89,z*.89)*.24+terrainNoise(col*.71,row*.71)*.10;
 const coast=coastlineDistance(x,z);
 const sand=Math.max(sandCover(x,z),THREE.MathUtils.smoothstep(coast,-4.1,-2.35));
-const i=(row*size+col)*4;
+const i=(row*textureWidth+col)*4;
 const wet=THREE.MathUtils.smoothstep(coast,-.9,0)*13;
 pixels[i]=THREE.MathUtils.lerp(47+43*shade,112+24*shade-wet,sand);
 pixels[i+1]=THREE.MathUtils.lerp(71+53*shade,96+27*shade-wet,sand);
@@ -929,8 +932,8 @@ pixels[i+3]=255;
 context.putImageData(image,0,0);
 return new THREE.CanvasTexture(canvas);
 }
-function makeCoastalGround(width){
-const material=new THREE.MeshStandardMaterial({map:makeGrassTexture(width),roughness:1});
+function makeCoastalGround(width,depth){
+const material=new THREE.MeshStandardMaterial({map:makeGrassTexture(width,depth),roughness:1});
 material.onBeforeCompile=shader=>{
 shader.vertexShader='varying vec2 coastPosition;\n'+shader.vertexShader.replace(
 '#include <begin_vertex>',
@@ -941,7 +944,7 @@ shader.fragmentShader='varying vec2 coastPosition;\n'+COAST_DISTANCE_GLSL+shader
 '#include <clipping_planes_fragment>\nif(coastDistance(coastPosition)>0.0)discard;'
 );
 };
-const ground=new THREE.Mesh(new THREE.PlaneGeometry(width,width),material);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(width,depth),material);
 ground.rotation.x=-Math.PI/2;
 ground.position.y=.055;
 ground.receiveShadow=true;
@@ -1003,19 +1006,23 @@ pine:{geometry:new THREE.ConeGeometry(1,1,8),material},
 foliage:{geometry:new THREE.IcosahedronGeometry(1,1),material},
 rock:{geometry:new THREE.DodecahedronGeometry(1),material}
 };
-const regionSize=36,regionsAcross=Math.ceil(SIZE/regionSize);
-const regions=Array.from({length:regionsAcross**2},()=>Object.fromEntries(Object.keys(batches).map(name=>[name,[]])));
+const regionSize=36,regionsAcross=Math.ceil(MAP_COLS/regionSize),regionsDown=Math.ceil(MAP_ROWS/regionSize);
+const regions=Array.from({length:regionsAcross*regionsDown},()=>Object.fromEntries(Object.keys(batches).map(name=>[name,[]])));
 const up=new THREE.Vector3(0,1,0),position=new THREE.Vector3(),rotation=new THREE.Quaternion(),scale=new THREE.Vector3();
 function add(type,index,x,y,z,w,h,d,color,yaw=0){
 const matrix=new THREE.Matrix4().compose(position.set(x,y,z),rotation.setFromAxisAngle(up,yaw),scale.set(w,h,d));
-const regionRow=Math.floor(index/SIZE/regionSize),regionCol=Math.floor(index%SIZE/regionSize);
+const regionRow=Math.floor(index/MAP_COLS/regionSize),regionCol=Math.floor(index%MAP_COLS/regionSize);
 regions[regionRow*regionsAcross+regionCol][type].push({index,matrix,color:new THREE.Color(color)});
 }
-const shift=(SIZE-OLD_MAP_SIZE)/2;
 tiles.forEach(({x,z},index)=>{
-const row=Math.floor(index/SIZE)-shift,col=index%SIZE-shift;
-const inOldMap=row>=0&&row<OLD_MAP_SIZE&&col>=0&&col<OLD_MAP_SIZE;
-const rand=seededRandom(inOldMap?row*OLD_MAP_SIZE+col+83291:index+850003);
+const previousRow=Math.floor(index/MAP_COLS)-(MAP_ROWS-PREVIOUS_MAP_SIZE)/2;
+const previousCol=index%MAP_COLS-(MAP_COLS-PREVIOUS_MAP_SIZE)/2;
+const oldRow=previousRow-(PREVIOUS_MAP_SIZE-OLD_MAP_SIZE)/2,oldCol=previousCol-(PREVIOUS_MAP_SIZE-OLD_MAP_SIZE)/2;
+const inOldMap=oldRow>=0&&oldRow<OLD_MAP_SIZE&&oldCol>=0&&oldCol<OLD_MAP_SIZE;
+const inPreviousMap=previousRow>=0&&previousRow<PREVIOUS_MAP_SIZE&&previousCol>=0&&previousCol<PREVIOUS_MAP_SIZE;
+const seed=inOldMap?oldRow*OLD_MAP_SIZE+oldCol+83291
+  :inPreviousMap?previousRow*PREVIOUS_MAP_SIZE+previousCol+850003:index+1850003;
+const rand=seededRandom(seed);
 const sand=sandCover(x,z),grove=terrainNoise(x*.18+14,z*.18+21);
 const radius=Math.hypot(x,z);
 const treeLimit=radius>7.4&&sand<.22 ? THREE.MathUtils.smoothstep(grove,.46,.81)*.57 : 0;
@@ -1041,9 +1048,9 @@ add('groundShadow',index,px+.035,.061,pz+.035,width*1.15,1,width*.95,0xffffff);
 add('rock',index,px,.06+width*.49,pz,width,width*.63,width*.84,color,yaw);
 }
 });
-const regionWidth=regionSize*CELL_SPACING,halfMap=SIZE*CELL_SPACING/2;
+const regionWidth=regionSize*CELL_SPACING;
 regions.forEach((region,index)=>{
-const center=new THREE.Vector3((index%regionsAcross+.5)*regionWidth-halfMap,.5,(Math.floor(index/regionsAcross)+.5)*regionWidth-halfMap);
+const center=new THREE.Vector3((index%regionsAcross+.5)*regionWidth-MAP_EDGE_X,.5,(Math.floor(index/regionsAcross)+.5)*regionWidth-MAP_EDGE_Z);
 for(const [name,instances] of Object.entries(region)){
 if(!instances.length)continue;
 const {geometry,material}=batches[name],regionalGeometry=geometry.clone();
@@ -1437,12 +1444,12 @@ return g;
 }
 function isRoad(i){return !!state.grid[i]&&state.grid[i].id==='road'}
 function makeRoad(i){
-const row=Math.floor(i/SIZE),col=i%SIZE,g=new THREE.Group();
+const row=Math.floor(i/MAP_COLS),col=i%MAP_COLS,g=new THREE.Group();
 // 道路の舗装面をマス目タイルの表示面と同じ寸法にする。
 const roadSize=CELL_SPACING;
 const asphalt=new THREE.Mesh(new THREE.BoxGeometry(roadSize,.14,roadSize),new THREE.MeshStandardMaterial({color:0x58616b,roughness:.95}));
 asphalt.position.y=.08;asphalt.receiveShadow=true;asphalt.castShadow=true;g.add(asphalt);
-const directions={left:col>0&&isRoad(i-1),right:col<SIZE-1&&isRoad(i+1),up:row>0&&isRoad(i-SIZE),down:row<SIZE-1&&isRoad(i+SIZE)};
+const directions={left:col>0&&isRoad(i-1),right:col<MAP_COLS-1&&isRoad(i+1),up:row>0&&isRoad(i-MAP_COLS),down:row<MAP_ROWS-1&&isRoad(i+MAP_COLS)};
 const horizontal=directions.left||directions.right||(!directions.up&&!directions.down);
 const vertical=directions.up||directions.down;
 const paint=new THREE.MeshStandardMaterial({color:0xffdf83,roughness:.8});
@@ -1461,12 +1468,12 @@ state.grid.forEach((item,anchor)=>{
 if(!item||item.id==='occupied')return;
 const police=BUILDINGS.find(b=>b.id===item.id&&b.coverage&&b.coverageType==='police');
 if(!police)return;
-const row=Math.floor(anchor/SIZE),col=anchor%SIZE;
+const row=Math.floor(anchor/MAP_COLS),col=anchor%MAP_COLS;
 const centerRow=row+(police.rows-1)/2,centerCol=col+(police.cols-1)/2;
 const reach=Math.ceil(police.coverage);
-for(let r=Math.max(0,Math.floor(centerRow-reach));r<=Math.min(SIZE-1,Math.ceil(centerRow+reach));r++){
-for(let c=Math.max(0,Math.floor(centerCol-reach));c<=Math.min(SIZE-1,Math.ceil(centerCol+reach));c++){
-if(Math.hypot(r-centerRow,c-centerCol)<=police.coverage){const index=r*SIZE+c;ranks[index]=Math.max(ranks[index],police.coverageRank);}
+for(let r=Math.max(0,Math.floor(centerRow-reach));r<=Math.min(MAP_ROWS-1,Math.ceil(centerRow+reach));r++){
+for(let c=Math.max(0,Math.floor(centerCol-reach));c<=Math.min(MAP_COLS-1,Math.ceil(centerCol+reach));c++){
+if(Math.hypot(r-centerRow,c-centerCol)<=police.coverage){const index=r*MAP_COLS+c;ranks[index]=Math.max(ranks[index],police.coverageRank);}
 }
 }
 });
@@ -1478,12 +1485,12 @@ state.grid.forEach((item,anchor)=>{
 if(!item||item.id==='occupied')return;
 const facility=BUILDINGS.find(b=>b.id===item.id&&b.coverage&&b.coverageType==='fire');
 if(!facility)return;
-const row=Math.floor(anchor/SIZE),col=anchor%SIZE;
+const row=Math.floor(anchor/MAP_COLS),col=anchor%MAP_COLS;
 const centerRow=row+(facility.rows-1)/2,centerCol=col+(facility.cols-1)/2;
 const reach=Math.ceil(facility.coverage);
-for(let r=Math.max(0,Math.floor(centerRow-reach));r<=Math.min(SIZE-1,Math.ceil(centerRow+reach));r++){
-for(let c=Math.max(0,Math.floor(centerCol-reach));c<=Math.min(SIZE-1,Math.ceil(centerCol+reach));c++){
-if(Math.hypot(r-centerRow,c-centerCol)<=facility.coverage){const index=r*SIZE+c;ranks[index]=Math.max(ranks[index],facility.coverageRank);}
+for(let r=Math.max(0,Math.floor(centerRow-reach));r<=Math.min(MAP_ROWS-1,Math.ceil(centerRow+reach));r++){
+for(let c=Math.max(0,Math.floor(centerCol-reach));c<=Math.min(MAP_COLS-1,Math.ceil(centerCol+reach));c++){
+if(Math.hypot(r-centerRow,c-centerCol)<=facility.coverage){const index=r*MAP_COLS+c;ranks[index]=Math.max(ranks[index],facility.coverageRank);}
 }
 }
 });
@@ -1495,12 +1502,12 @@ state.grid.forEach((item,anchor)=>{
 if(!item||item.id==='occupied')return;
 const facility=BUILDINGS.find(b=>b.id===item.id&&b.coverage&&b.coverageType==='health');
 if(!facility)return;
-const row=Math.floor(anchor/SIZE),col=anchor%SIZE;
+const row=Math.floor(anchor/MAP_COLS),col=anchor%MAP_COLS;
 const centerRow=row+(facility.rows-1)/2,centerCol=col+(facility.cols-1)/2;
 const reach=Math.ceil(facility.coverage);
-for(let r=Math.max(0,Math.floor(centerRow-reach));r<=Math.min(SIZE-1,Math.ceil(centerRow+reach));r++){
-for(let c=Math.max(0,Math.floor(centerCol-reach));c<=Math.min(SIZE-1,Math.ceil(centerCol+reach));c++){
-if(Math.hypot(r-centerRow,c-centerCol)<=facility.coverage){const index=r*SIZE+c;ranks[index]=Math.max(ranks[index],facility.coverageRank);}
+for(let r=Math.max(0,Math.floor(centerRow-reach));r<=Math.min(MAP_ROWS-1,Math.ceil(centerRow+reach));r++){
+for(let c=Math.max(0,Math.floor(centerCol-reach));c<=Math.min(MAP_COLS-1,Math.ceil(centerCol+reach));c++){
+if(Math.hypot(r-centerRow,c-centerCol)<=facility.coverage){const index=r*MAP_COLS+c;ranks[index]=Math.max(ranks[index],facility.coverageRank);}
 }
 }
 });
@@ -1511,7 +1518,7 @@ const facilities=[],homes=[];
 state.grid.forEach((item,anchor)=>{
 if(!item||item.id==='occupied')return;
 const building=BUILDINGS.find(b=>b.id===item.id);if(!building)return;
-const row=Math.floor(anchor/SIZE),col=anchor%SIZE,centerRow=row+(building.rows-1)/2,centerCol=col+(building.cols-1)/2;
+const row=Math.floor(anchor/MAP_COLS),col=anchor%MAP_COLS,centerRow=row+(building.rows-1)/2,centerCol=col+(building.cols-1)/2;
 if(building[capacityKey])facilities.push({row:centerRow,col:centerCol,capacity:building[capacityKey],coverage:building.coverage||null,coverageType:building.coverageType||null,remaining:building[capacityKey]});
 if(building.serviceDemand){
 const demand=upgrade?.anchor===anchor?upgrade.demand:residentialStats(item,building).serviceDemand;
@@ -1763,10 +1770,10 @@ meshes.forEach(mesh=>setBuildingMoveTint(mesh,false));
 if(!Number.isInteger(state.moveSource))return;
 const source=state.moveSource,item=state.grid[source],b=item&&BUILDINGS.find(x=>x.id===item.id);
 if(!b)return;
-const row=Math.floor(source/SIZE),col=source%SIZE;
+const row=Math.floor(source/MAP_COLS),col=source%MAP_COLS;
 const matrix=new THREE.Matrix4();
 for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++){
-const tile=tiles[(row+dr)*SIZE+col+dc];
+const tile=tiles[(row+dr)*MAP_COLS+col+dc];
 if(tile)moveFootprint.setMatrixAt(moveFootprint.count++,matrix.setPosition(tile));
 }
 moveFootprint.instanceMatrix.needsUpdate=true;
@@ -1863,11 +1870,10 @@ controls=new THREE.OrbitControls(camera,renderer.domElement);controls.enableDamp
 controls.minPolarAngle=THREE.MathUtils.degToRad(90-80);
 controls.maxPolarAngle=THREE.MathUtils.degToRad(90-30);
 controls.screenSpacePanning=false;
-const mapEdge=SIZE*CELL_SPACING/2;
 controls.addEventListener('change',()=>{
 const target=controls.target;
-const x=THREE.MathUtils.clamp(target.x,-mapEdge,mapEdge);
-const z=THREE.MathUtils.clamp(target.z,-mapEdge,mapEdge);
+const x=THREE.MathUtils.clamp(target.x,-MAP_EDGE_X,MAP_EDGE_X);
+const z=THREE.MathUtils.clamp(target.z,-MAP_EDGE_Z,MAP_EDGE_Z);
 // Keep the camera offset from its target when the view reaches a map edge.
 camera.position.x+=x-target.x;
 camera.position.z+=z-target.z;
@@ -1876,15 +1882,14 @@ target.z=z;
 });
 scene.add(new THREE.HemisphereLight(0xffffff,0x8bbd82,1.05));const sun=new THREE.DirectionalLight(0xfff2d6,.9);sun.position.set(8,16,10);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
 const ocean=makeCoastalWater();scene.add(ocean);
-const groundWidth=2*(COAST_CORE+COAST_SAND_WIDTH+1.5);
-scene.add(makeCoastalGround(groundWidth));
-const offset=(SIZE-1)*CELL_SPACING/2;
+const coastMargin=COAST_SAND_WIDTH+1.5;
+scene.add(makeCoastalGround(2*(MAP_EDGE_X+coastMargin),2*(MAP_EDGE_Z+coastMargin)));
 const tileGeometry=new THREE.BoxGeometry(CELL_SIZE,.12,CELL_SIZE);
 const tileMaterial=new THREE.MeshStandardMaterial({color:0x176b2a,emissive:0x064014,emissiveIntensity:.48});
 moveFootprint=new THREE.InstancedMesh(tileGeometry,tileMaterial,Math.max(...BUILDINGS.map(b=>b.cols*b.rows)));
 moveFootprint.count=0;moveFootprint.receiveShadow=true;scene.add(moveFootprint);
-for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++){
-tiles.push(new THREE.Vector3(c*CELL_SPACING-offset,0,r*CELL_SPACING-offset));
+for(let r=0;r<MAP_ROWS;r++)for(let c=0;c<MAP_COLS;c++){
+tiles.push(new THREE.Vector3(c*CELL_SPACING-MAP_OFFSET_X,0,r*CELL_SPACING-MAP_OFFSET_Z));
 }
 createLandscape();
 raycaster=new THREE.Raycaster();mouse=new THREE.Vector2();
@@ -1911,9 +1916,9 @@ return setMapRay(clientX,clientY)?raycaster.ray.intersectPlane(mapPlane,new THRE
 }
 function mapIndexForWorld(worldPoint){
 if(!worldPoint)return -1;
-const col=Math.round((worldPoint.x+offset)/CELL_SPACING);
-const row=Math.round((worldPoint.z+offset)/CELL_SPACING);
-return row>=0&&row<SIZE&&col>=0&&col<SIZE?row*SIZE+col:-1;
+const col=Math.round((worldPoint.x+MAP_OFFSET_X)/CELL_SPACING);
+const row=Math.round((worldPoint.z+MAP_OFFSET_Z)/CELL_SPACING);
+return row>=0&&row<MAP_ROWS&&col>=0&&col<MAP_COLS?row*MAP_COLS+col:-1;
 }
 function getMapIndexAt(clientX,clientY){
 return mapIndexForWorld(projectToMap(clientX,clientY));
@@ -1967,8 +1972,9 @@ stopCameraMomentum();
 if(!previewHit(gesture.x,gesture.y))return;
 const ground=projectToMap(gesture.x,gesture.y);
 if(!ground)return;
-gesture.grabX=ground.x-((placementIndex%SIZE)*CELL_SPACING-offset);
-gesture.grabZ=ground.z-(Math.floor(placementIndex/SIZE)*CELL_SPACING-offset);
+const tile=tiles[placementIndex];
+gesture.grabX=ground.x-tile.x;
+gesture.grabZ=ground.z-tile.z;
 gesture.held=true;
 syncCameraGestureMode();
 updatePlacementPreview(placementIndex);
@@ -2103,15 +2109,15 @@ window.addEventListener('resize',()=>{const ww=el.clientWidth,hh=el.clientHeight
 sync();(function animate(){requestAnimationFrame(animate);meshes.forEach(m=>{if(m&&m.scale.x<(m.userData.targetScale||1)-.005){const target=m.userData.targetScale||1;m.scale.x+=(target-m.scale.x)*.14;m.scale.y+=(1-m.scale.y)*.14;m.scale.z+=(target-m.scale.z)*.14}});ocean.material.uniforms.time.value=performance.now()*.001;controls.update();renderer.render(scene,camera)})();
 }
 function hasAdjacentRoad(i,b){
-const row=Math.floor(i/SIZE),col=i%SIZE;
-if(row+b.rows>SIZE||col+b.cols>SIZE)return false;
+const row=Math.floor(i/MAP_COLS),col=i%MAP_COLS;
+if(row+b.rows>MAP_ROWS||col+b.cols>MAP_COLS)return false;
 for(let c=col;c<col+b.cols;c++){
-if(row>0&&isRoad((row-1)*SIZE+c))return true;
-if(row+b.rows<SIZE&&isRoad((row+b.rows)*SIZE+c))return true;
+if(row>0&&isRoad((row-1)*MAP_COLS+c))return true;
+if(row+b.rows<MAP_ROWS&&isRoad((row+b.rows)*MAP_COLS+c))return true;
 }
 for(let r=row;r<row+b.rows;r++){
-if(col>0&&isRoad(r*SIZE+col-1))return true;
-if(col+b.cols<SIZE&&isRoad(r*SIZE+col+b.cols))return true;
+if(col>0&&isRoad(r*MAP_COLS+col-1))return true;
+if(col+b.cols<MAP_COLS&&isRoad(r*MAP_COLS+col+b.cols))return true;
 }
 return false;
 }
@@ -2205,7 +2211,7 @@ clearBuilding(oldAnchor);
 state.grid[destination]={...item};
 for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++){
 if(dr===0&&dc===0)continue;
-state.grid[(Math.floor(destination/SIZE)+dr)*SIZE+(destination%SIZE+dc)]={id:'occupied',anchor:destination};
+state.grid[(Math.floor(destination/MAP_COLS)+dr)*MAP_COLS+(destination%MAP_COLS+dc)]={id:'occupied',anchor:destination};
 }
 if(state.activeFactory===oldAnchor)state.activeFactory=destination;
 state.moveSource=null;
@@ -2231,12 +2237,12 @@ const item=state.grid[source];
 const b=item&&BUILDINGS.find(x=>x.id===item.id);
 if(!b){state.moveSource=null;updateMoveHighlight();toast('移動する建物が見つからないよ');return;}
 if(i===source){toast('別の場所を選んでね');return;}
-const row=Math.floor(i/SIZE),col=i%SIZE;
-if(row+b.rows>SIZE||col+b.cols>SIZE){toast('建物がマップ内に収まる場所を選んでね');return;}
+const row=Math.floor(i/MAP_COLS),col=i%MAP_COLS;
+if(row+b.rows>MAP_ROWS||col+b.cols>MAP_COLS){toast('建物がマップ内に収まる場所を選んでね');return;}
 const footprint=[];
-for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)footprint.push((row+dr)*SIZE+col+dc);
+for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)footprint.push((row+dr)*MAP_COLS+col+dc);
 const sourceCells=new Set();
-for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)sourceCells.add((Math.floor(source/SIZE)+dr)*SIZE+source%SIZE+dc);
+for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)sourceCells.add((Math.floor(source/MAP_COLS)+dr)*MAP_COLS+source%MAP_COLS+dc);
 if(footprint.some(index=>state.grid[index]&&!sourceCells.has(index))){toast('移動先が他の建物や道路と重なっているよ');return;}
 if(!hasAdjacentRoad(i,b)){toast('移動先の建物の外周にも道路をつなげてね');return;}
 showActionConfirm(b.name+'を移動しますか？','この建物を選んだ場所へ移してもいい？','費用・人口は変わらないよ　｜　敷地 '+b.cols+'×'+b.rows,'移動する',()=>moveBuildingTo(source,i,item,b));
@@ -2265,9 +2271,9 @@ function buildBuildingAt(i,b,seedOverride){
 if(state.selected!==b.id){toast('建築ツールを選び直してね');return false;}
 const check=checkBuildingPlacement(i,b);
 if(!check.valid){toast(check.reason);return false;}
-const row=Math.floor(i/SIZE),col=i%SIZE;
+const row=Math.floor(i/MAP_COLS),col=i%MAP_COLS;
 const footprint=[];
-for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)footprint.push((row+dr)*SIZE+col+dc);
+for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)footprint.push((row+dr)*MAP_COLS+col+dc);
 const cost=constructionCost(b);if(!pay(cost))return false;state.population+=RESIDENTIAL_LEVELS[b.id]?0:b.pop;
 const seed=Number.isInteger(seedOverride)?seedOverride:Math.floor(Math.random()*2147483646)+1;
 state.grid[i]={id:b.id,seed,constructionCost:cost};
