@@ -885,6 +885,19 @@ function sandCover(x,z){
 const shore=Math.hypot((x+12)/8,(z-14)/6)+(terrainNoise(x*.44,z*.44)-.5)*.48;
 return 1-THREE.MathUtils.smoothstep(shore,.89,1.04);
 }
+const COAST_CORE=SIZE*CELL_SPACING/2,COAST_SAND_WIDTH=3.8;
+const COAST_DISTANCE_GLSL=`
+float coastDistance(vec2 p) {
+  vec2 q=abs(p)-vec2(${COAST_CORE.toFixed(2)});
+  float curve=length(max(q,0.0))+min(max(q.x,q.y),0.0);
+  return curve-${COAST_SAND_WIDTH.toFixed(2)}+0.47*sin(p.x*0.35+p.y*0.19)+0.22*sin(p.y*0.93-p.x*0.67);
+}
+`;
+function coastlineDistance(x,z){
+const dx=Math.abs(x)-COAST_CORE,dz=Math.abs(z)-COAST_CORE;
+const curve=Math.hypot(Math.max(dx,0),Math.max(dz,0))+Math.min(Math.max(dx,dz),0);
+return curve-COAST_SAND_WIDTH+.47*Math.sin(x*.35+z*.19)+.22*Math.sin(z*.93-x*.67);
+}
 function makeGrassTexture(width){
 const canvas=document.createElement('canvas');
 const size=512;
@@ -892,17 +905,83 @@ canvas.width=canvas.height=size;
 const context=canvas.getContext('2d');
 const image=context.createImageData(size,size),pixels=image.data;
 for(let row=0;row<size;row++)for(let col=0;col<size;col++){
-const x=(col/size-.5)*width,z=(row/size-.5)*width;
+const x=((col+.5)/size-.5)*width,z=((row+.5)/size-.5)*width;
 const shade=terrainNoise(x*.19,z*.19)*.66+terrainNoise(x*.89,z*.89)*.24+terrainNoise(col*.71,row*.71)*.10;
-const sand=sandCover(x,z);
+const coast=coastlineDistance(x,z);
+const sand=Math.max(sandCover(x,z),THREE.MathUtils.smoothstep(coast,-4.1,-2.35));
 const i=(row*size+col)*4;
-pixels[i]=THREE.MathUtils.lerp(47+43*shade,112+24*shade,sand);
-pixels[i+1]=THREE.MathUtils.lerp(71+53*shade,96+27*shade,sand);
-pixels[i+2]=THREE.MathUtils.lerp(25+23*shade,70+22*shade,sand);
+const wet=THREE.MathUtils.smoothstep(coast,-.9,0)*13;
+pixels[i]=THREE.MathUtils.lerp(47+43*shade,112+24*shade-wet,sand);
+pixels[i+1]=THREE.MathUtils.lerp(71+53*shade,96+27*shade-wet,sand);
+pixels[i+2]=THREE.MathUtils.lerp(25+23*shade,70+22*shade-wet*.6,sand);
 pixels[i+3]=255;
 }
 context.putImageData(image,0,0);
 return new THREE.CanvasTexture(canvas);
+}
+function makeCoastalGround(width){
+const material=new THREE.MeshStandardMaterial({map:makeGrassTexture(width),roughness:1});
+material.onBeforeCompile=shader=>{
+shader.vertexShader='varying vec2 coastPosition;\n'+shader.vertexShader.replace(
+'#include <begin_vertex>',
+'#include <begin_vertex>\ncoastPosition=(modelMatrix*vec4(position,1.0)).xz;'
+);
+shader.fragmentShader='varying vec2 coastPosition;\n'+COAST_DISTANCE_GLSL+shader.fragmentShader.replace(
+'#include <clipping_planes_fragment>',
+'#include <clipping_planes_fragment>\nif(coastDistance(coastPosition)>0.0)discard;'
+);
+};
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(width,width),material);
+ground.rotation.x=-Math.PI/2;
+ground.position.y=.055;
+ground.receiveShadow=true;
+ground.name='landscape-ground';
+return ground;
+}
+function makeCoastalWater(){
+const material=new THREE.ShaderMaterial({
+fog:true,
+uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{time:{value:0}}]),
+vertexShader:`
+varying vec2 coastPosition;
+#include <fog_pars_vertex>
+void main() {
+  coastPosition=(modelMatrix*vec4(position,1.0)).xz;
+  vec4 mvPosition=modelViewMatrix*vec4(position,1.0);
+  gl_Position=projectionMatrix*mvPosition;
+  #include <fog_vertex>
+}
+`,
+fragmentShader:`
+uniform float time;
+varying vec2 coastPosition;
+#include <fog_pars_fragment>
+${COAST_DISTANCE_GLSL}
+void main() {
+  vec2 p=coastPosition;
+  float shore=coastDistance(p);
+  float depth=max(shore,0.0);
+  float swell=sin(dot(p,vec2(2.1,3.5))-time*1.35);
+  float ripples=sin(dot(p,vec2(-8.8,6.0))+swell*0.95+time*1.8);
+  float detail=sin(dot(p,vec2(18.7,15.3))+ripples*0.9-time*2.4);
+  vec3 shallows=mix(vec3(0.43,0.72,0.66),vec3(0.10,0.53,0.61),smoothstep(0.0,3.4,depth));
+  vec3 blue=mix(vec3(0.08,0.38,0.58),vec3(0.035,0.19,0.36),smoothstep(8.0,30.0,depth));
+  vec3 water=mix(shallows,blue,smoothstep(2.0,10.0,depth));
+  water+=(swell*0.017+ripples*0.010+detail*0.005)*vec3(0.70,0.94,1.0);
+  float wash=shore-(0.14+0.11*sin(time*1.15+dot(p,vec2(0.56,0.42))));
+  float foam=(1.0-smoothstep(0.04,0.28,abs(wash)))*(0.25+0.47*smoothstep(-0.5,0.8,swell));
+  gl_FragColor=vec4(mix(water,vec3(0.93,0.95,0.85),foam),1.0);
+  #include <tonemapping_fragment>
+  #include <encodings_fragment>
+  #include <fog_fragment>
+}
+`
+});
+const water=new THREE.Mesh(new THREE.PlaneGeometry(640,640),material);
+water.rotation.x=-Math.PI/2;
+water.position.y=.025;
+water.name='landscape-ocean';
+return water;
 }
 function createLandscape(){
 const material=new THREE.MeshLambertMaterial();
@@ -1768,11 +1847,9 @@ target.x=x;
 target.z=z;
 });
 scene.add(new THREE.HemisphereLight(0xffffff,0x8bbd82,1.05));const sun=new THREE.DirectionalLight(0xfff2d6,.9);sun.position.set(8,16,10);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
-const groundWidth=41;
-const ground=new THREE.Mesh(new THREE.BoxGeometry(groundWidth,.5,groundWidth),new THREE.MeshStandardMaterial({color:0x6e7950}));
-ground.position.y=-.22;scene.add(ground);
-const grass=new THREE.Mesh(new THREE.PlaneGeometry(groundWidth,groundWidth),new THREE.MeshStandardMaterial({map:makeGrassTexture(groundWidth),roughness:1}));
-grass.rotation.x=-Math.PI/2;grass.position.y=.055;grass.receiveShadow=true;grass.name='landscape-ground';scene.add(grass);
+const ocean=makeCoastalWater();scene.add(ocean);
+const groundWidth=2*(COAST_CORE+COAST_SAND_WIDTH+1.5);
+scene.add(makeCoastalGround(groundWidth));
 const offset=(SIZE-1)*CELL_SPACING/2;
 const tileGeometry=new THREE.BoxGeometry(CELL_SIZE,.12,CELL_SIZE);
 const tileMaterial=new THREE.MeshStandardMaterial({color:0x176b2a,emissive:0x064014,emissiveIntensity:.48});
@@ -1995,7 +2072,7 @@ if(controls)controls.enabled=true;
 },true);
 window.addEventListener('blur',()=>cancelPreviewGesture());
 window.addEventListener('resize',()=>{const ww=el.clientWidth,hh=el.clientHeight;camera.aspect=ww/hh;camera.updateProjectionMatrix();renderer.setSize(ww,hh)});
-sync();(function animate(){requestAnimationFrame(animate);meshes.forEach(m=>{if(m&&m.scale.x<(m.userData.targetScale||1)-.005){const target=m.userData.targetScale||1;m.scale.x+=(target-m.scale.x)*.14;m.scale.y+=(1-m.scale.y)*.14;m.scale.z+=(target-m.scale.z)*.14}});controls.update();renderer.render(scene,camera)})();
+sync();(function animate(){requestAnimationFrame(animate);meshes.forEach(m=>{if(m&&m.scale.x<(m.userData.targetScale||1)-.005){const target=m.userData.targetScale||1;m.scale.x+=(target-m.scale.x)*.14;m.scale.y+=(1-m.scale.y)*.14;m.scale.z+=(target-m.scale.z)*.14}});ocean.material.uniforms.time.value=performance.now()*.001;controls.update();renderer.render(scene,camera)})();
 }
 function hasAdjacentRoad(i,b){
 const row=Math.floor(i/SIZE),col=i%SIZE;
