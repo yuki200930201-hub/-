@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=production-20261214">
+<link rel="stylesheet" href="style.css?v=cloud-save-20261215">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -111,13 +111,33 @@
   </section>
   <section class="menu-section">
     <h2>💾 データ管理</h2>
+    <div class="account-menu-row">
+      <button id="openAccount" class="action" type="button" aria-haspopup="dialog" aria-controls="accountDialog">👤 アカウント</button>
+      <span id="accountMenuStatus" class="sub" aria-live="polite">ゲスト・端末保存</span>
+    </div>
     <div class="actions">
       <button id="save" class="action secondary">💾 セーブ</button>
       <button id="reset" class="action secondary">↻ 最初から</button>
     </div>
   </section>
-  <div class="menu-foot">セーブデータはこのブラウザ内に保存されます。</div>
+  <div class="menu-foot">ゲストは端末保存、ログイン中はアカウントの街をクラウドに保存します。</div>
 </aside>
+<dialog id="accountDialog" class="hud-dialog" aria-labelledby="accountTitle">
+  <div class="hud-dialog-heading"><h2 id="accountTitle">👤 アカウント</h2><form method="dialog"><button class="close-menu" type="submit" aria-label="閉じる">×</button></form></div>
+  <p id="accountName" class="account-name">ゲスト</p>
+  <p id="cloudStatus" class="account-status" role="status" aria-live="polite">ログインすると別の端末でも同じ街で遊べるよ。</p>
+  <div class="account-actions">
+    <button id="googleSignIn" class="action" type="button" disabled>Googleでログイン</button>
+    <button id="cloudRetry" class="action secondary" type="button" hidden>接続を再試行</button>
+    <button id="cloudImportGuest" class="action" type="button" hidden>今のゲストの街を引き継ぐ</button>
+    <button id="cloudNewTown" class="action secondary" type="button" hidden>新しい街を始める</button>
+    <button id="cloudSaveNow" class="action" type="button" hidden>☁️ クラウドに保存</button>
+    <button id="cloudLoadRemote" class="action secondary" type="button" hidden>クラウドの街を読み込む</button>
+    <button id="cloudKeepLocal" class="action secondary" type="button" hidden>この端末の街を優先して保存</button>
+    <button id="googleSignOut" class="action secondary" type="button" hidden>ログアウト</button>
+  </div>
+  <p class="sub account-note">ゲストの街は別に残るよ。別の端末へ移る前に「クラウド保存済み」を確認してね。同時に複数端末で編集した街は自動合成されないよ。</p>
+</dialog>
 <dialog id="infraUnlockDialog" class="hud-dialog infra-unlock-dialog" aria-labelledby="infraUnlockTitle">
   <h2 id="infraUnlockTitle">🎉 インフラ解放</h2>
   <p id="infraUnlockMessage" class="infra-guide-message"></p>
@@ -210,6 +230,7 @@
 <button id="cameraPanToggle" class="stat hud-button" type="button" aria-pressed="false">✥ 視点移動</button>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="production-data.js?v=production-20261214"></script>
-<script src="game.js?v=building-tap-placement"></script>
+<script src="cloud-save.js?v=cloud-save-20261215"></script>
+<script src="game.js?v=cloud-save-20261215"></script>
 </body>
 </html>

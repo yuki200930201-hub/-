@@ -284,3 +284,12 @@ button.secondary{background:#e9eff4;color:#536273}
 .next-unlock-note{margin-top:11px}
 .next-unlock-empty{padding:12px;border-radius:10px;background:#f3f6f8}
 @media(max-width:350px){.next-unlock-items{grid-template-columns:minmax(0,1fr)}}
+
+/* アカウントとクラウドセーブ */
+.account-menu-row{display:flex;align-items:center;gap:10px;margin:8px 0;flex-wrap:wrap}
+.account-name{font-size:15px;font-weight:800;margin:12px 0 8px;overflow-wrap:anywhere}
+.account-status{font-size:12px;line-height:1.6;padding:11px;border-radius:11px;background:#f1f7fc;color:#405c74;white-space:pre-wrap;overflow-wrap:anywhere}
+.account-actions{display:grid;grid-template-columns:1fr;gap:8px;margin:12px 0}
+.account-actions button{min-height:44px}
+.account-actions button[hidden]{display:none}
+.account-note{margin-top:12px}

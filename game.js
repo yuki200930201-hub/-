@@ -695,7 +695,17 @@ updateSatisfactionDisplay(satisfaction);
 renderMenu();updateToolStatus();
 }
 let saveWritable=true;
-function save(show){if(!saveWritable){if(show)toast('読み込めないセーブは上書きしません');return;}try{localStorage.setItem(KEY,JSON.stringify({materials:state.materials,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.level,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending}));if(show)toast('💾 セーブしたよ！')}catch(e){toast('保存できませんでした')}}
+let townCloud=null;
+function townSnapshot(){return JSON.stringify({materials:state.materials,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.level,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending});}
+function blankTownSnapshot(){return JSON.stringify({materials:initialMaterials(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,infraGuideSeen:[],infraGuidePending:[]});}
+function save(show){
+if(!saveWritable){if(show)toast('読み込めないセーブは上書きしません');return;}
+try{
+const raw=townSnapshot();
+if(townCloud?.capture(raw,show)){if(show)toast('端末に保存したよ。クラウドの状態はメニューで確認してね');return;}
+localStorage.setItem(KEY,raw);if(show)toast('💾 セーブしたよ！');
+}catch(e){toast('保存できませんでした');}
+}
 function normalizeCell(item){
 if(!item)return null;
 const id=typeof item==='string'?item:item.id;
@@ -742,18 +752,10 @@ if(cells.some(index=>state.grid[index]))return;
 state.grid[i]=item;cells.slice(1).forEach(index=>{state.grid[index]={id:'occupied',anchor:i};});
 });
 }
-function load(){
-try{
-let raw=null;
-for(const key of SAVE_KEYS){
-raw=localStorage.getItem(key);
-if(raw!==null)break;
-}
-if(raw===null)return;
-const d=JSON.parse(raw);
-if(!d||!Array.isArray(d.grid)){saveWritable=false;return;}
+function applyTownSave(d){
+if(!d||!Array.isArray(d.grid))throw Error('invalid-save');
 const layout=PREVIOUS_LAYOUTS.get(d.grid.length);
-if(d.grid.length!==TOTAL&&!layout){saveWritable=false;return;}
+if(d.grid.length!==TOTAL&&!layout)throw Error('unsupported-map-size');
 state.materials=Object.fromEntries(Object.keys(MATERIALS).map(k=>[k,Math.max(0,Math.floor(Number(d.materials?.[k]??(k==='wood'?d.wood:0))||0))]));state.coin=Math.max(0,Number(d.coin)||0);
 state.population=Math.max(0,Number(d.population)||0);state.solved=Math.max(0,Number(d.solved)||0);
 state.level=townLevel(state.population);
@@ -773,7 +775,33 @@ if(item&&item.id!=='occupied')putMigratedCell(item,Math.floor(i/size)*scale+rowS
 });
 if(scale===1)rebuildOccupancy();
 }
+
+}
+function load(){
+try{
+let raw=null;
+for(const key of SAVE_KEYS){raw=localStorage.getItem(key);if(raw!==null)break;}
+if(raw!==null)applyTownSave(JSON.parse(raw));
 }catch(e){saveWritable=false;}
+}
+// アカウントの街とゲストの街を切り替える。既存のセーブ移行処理を共有する。
+function refreshSwitchedTown(){
+clearPlacementPreview();closeActionConfirm();setFactoryQuizOpen(false);
+state.selected=null;state.moveSource=null;state.infraGuideFocus=[];
+for(const dialog of document.querySelectorAll('.hud-dialog[open]')){if(dialog.id!=='accountDialog')dialog.close();}
+if(scene){meshes.forEach(m=>{if(m)scene.remove(m)});meshes=Array(TOTAL).fill(null);sync();}
+setMenuOpen(false);update();
+}
+function applyCloudTown(raw){
+const d=JSON.parse(raw);
+if(!d||!Number.isSafeInteger(d.population)||d.population<0||d.population>TOTAL*1000||!Number.isFinite(d.coin)||d.coin<0||!d.materials||typeof d.materials!=='object')throw Error('invalid-cloud-save');
+const previous={...state},previousWritable=saveWritable;
+try{applyTownSave(d);saveWritable=true;}catch(e){state=previous;saveWritable=previousWritable;throw e;}
+refreshSwitchedTown();
+return townSnapshot();
+}
+function restoreGuestTown(){
+applyTownSave(JSON.parse(blankTownSnapshot()));saveWritable=true;load();refreshSwitchedTown();
 }
 function getBuildingLimit(b){return Number.isFinite(b.maxCount)?b.maxCount:Infinity}
 function buildingCount(id){return state.grid.filter(x=>x&&x.id===id).length}
@@ -2351,6 +2379,10 @@ productionConfirmDialog?.addEventListener('close',()=>{if(!productionConfirmDial
 document.getElementById('closeFactoryQuiz').addEventListener('click',()=>setFactoryQuizOpen(false));
 document.getElementById('factoryQuizPanel').addEventListener('click',e=>{if(e.target.id==='factoryQuizPanel')setFactoryQuizOpen(false)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('.hud-dialog[open]')){closeActionConfirm();setMenuOpen(false);setFactoryQuizOpen(false)}});
-document.getElementById('reset').addEventListener('click',()=>{if(!confirm('街とセーブデータを最初からにする？'))return;clearPlacementPreview();saveWritable=true;state.materials=initialMaterials();state.coin=3;state.population=0;state.solved=0;state.level=1;state.infraGuideSeen=[];state.infraGuidePending=[];state.infraGuideFocus=[];state.grid=Array(TOTAL).fill(null);state.selected=null;state.activeFactory=null;setFactoryQuizOpen(false);meshes.forEach(m=>{if(m)scene.remove(m)});meshes=Array(TOTAL).fill(null);sync();update();save(false);toast('新しい街をスタート！')});
+document.getElementById('reset').addEventListener('click',()=>{if(!confirm(townCloud?.active()?'アカウントの街を最初からにしますか？ クラウドにも反映されます。':'ゲストの街とセーブデータを最初からにする？'))return;clearPlacementPreview();saveWritable=true;state.materials=initialMaterials();state.coin=3;state.population=0;state.solved=0;state.level=1;state.infraGuideSeen=[];state.infraGuidePending=[];state.infraGuideFocus=[];state.grid=Array(TOTAL).fill(null);state.selected=null;state.activeFactory=null;setFactoryQuizOpen(false);meshes.forEach(m=>{if(m)scene.remove(m)});meshes=Array(TOTAL).fill(null);sync();update();save(false);toast('新しい街をスタート！')});
 load();update();init3D();save(false);
+if(typeof window.createTownCloud==='function'){
+townCloud=window.createTownCloud({snapshot:()=>saveWritable?townSnapshot():null,blank:blankTownSnapshot,apply:applyCloudTown,guest:restoreGuestTown});
+townCloud.start();
+}
 })();

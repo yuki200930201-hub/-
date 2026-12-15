@@ -1,0 +1,260 @@
+(function(){
+'use strict';
+// Firebase Web app configuration (public client identifiers; never service-account credentials).
+const config={
+apiKey:'AIzaSyBVM7ysQRpC08BK_keFm9VsBEd_pwFmEOE',
+authDomain:'english-town-3d.firebaseapp.com',
+projectId:'english-town-3d',
+storageBucket:'english-town-3d.firebasestorage.app',
+messagingSenderId:'598342217123',
+appId:'1:598342217123:web:078e863d021c8d9f51fe16'
+};
+const SDK='https://www.gstatic.com/firebasejs/13.5.0/';
+const CACHE='english-town-3d-cloud-cache-v1:';
+const SAVE_DELAY=15000;
+const LIMIT=950000;
+const MAX_RAW=12000000;
+function conflictError(){return Object.assign(new Error('Cloud save changed on another device.'),{code:'save-conflict'});}
+async function pack(raw){
+const input=new TextEncoder().encode(raw);
+if(input.length>MAX_RAW)throw Object.assign(new Error('Save too large'),{code:'save-too-large'});
+let bytes=input,encoding='json';
+if(typeof CompressionStream==='function'&&typeof DecompressionStream==='function'){
+const compressed=new Uint8Array(await new Response(new Blob([input]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+if(compressed.length<input.length){bytes=compressed;encoding='gzip';}
+}
+if(bytes.length>LIMIT)throw Object.assign(new Error('Save too large'),{code:'save-too-large'});
+return {bytes,encoding};
+}
+async function unpack(bytes,encoding){
+if(bytes.length>LIMIT)throw Error('Invalid cloud save size');
+if(encoding==='gzip'){
+if(typeof DecompressionStream!=='function')throw Error('This browser cannot decompress the cloud save.');
+bytes=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+}else if(encoding!=='json')throw Error('Unknown cloud save format');
+if(bytes.length>MAX_RAW)throw Error('Invalid cloud save size');
+return new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+}
+async function connectFirebase(){
+const [app,auth,fire]=await Promise.all([import(SDK+'firebase-app.js'),import(SDK+'firebase-auth.js'),import(SDK+'firebase-firestore.js')]);
+const instance=app.initializeApp(config),a=auth.getAuth(instance),db=fire.getFirestore(instance);
+const ref=uid=>fire.doc(db,'saves',uid);
+function versionOf(snap){
+if(!snap.exists())return null;
+const v=snap.data().version;
+if(typeof v!=='string'||!v)throw Error('Unknown cloud save version');
+return v;
+}
+return {
+watch:(callback,error)=>auth.onAuthStateChanged(a,callback,error),
+login:()=>auth.signInWithPopup(a,new auth.GoogleAuthProvider()),
+logout:()=>auth.signOut(a),
+async read(uid){
+const snap=await fire.getDocFromServer(ref(uid)),version=versionOf(snap);
+if(version===null)return null;
+const data=snap.data();
+if(data.schema!==1||!data.payload||typeof data.payload.toUint8Array!=='function')throw Error('Unsupported cloud save');
+return {version,raw:await unpack(data.payload.toUint8Array(),data.encoding)};
+},
+async write(uid,base,raw){
+const {bytes,encoding}=await pack(raw);
+const version=crypto.randomUUID(),payload=fire.Bytes.fromUint8Array(bytes);
+await fire.runTransaction(db,async transaction=>{
+if(a.currentUser?.uid!==uid)throw Error('Account changed');
+const snapshot=await transaction.get(ref(uid));
+if(versionOf(snapshot)!==base)throw conflictError();
+transaction.set(ref(uid),{schema:1,version,encoding,payload,updatedAt:fire.serverTimestamp()});
+});
+return version;
+}
+};
+}
+function createTownCloud(bridge,connect=connectFirebase,env=window){
+const el=id=>env.document.getElementById(id);
+let api=null,user=null,session=null,known=false,remote=null,busy=true,epoch=0,timer=null,initializing=false;
+let message='Firebaseに接続中…',cacheWarning=false;
+const dialog=()=>el('accountDialog');
+function status(text){message=text;render();}
+function render(){
+el('accountName').textContent=user?(user.displayName||user.email||'Googleアカウント')+(session?'（アカウントの街）':'（ゲストの街を表示中）'):'ゲスト';
+el('cloudStatus').textContent=message+(cacheWarning?'\n端末への保存にも失敗したよ。ページを閉じる前にクラウド保存を確認してね。':'');
+el('accountMenuStatus').textContent=session?(session.conflict?'同期の競合':session.dirty?'クラウド未同期':'クラウド保存済み'):user?'ログイン済み・未接続':'ゲスト・端末保存';
+const choose=!!user&&known&&!remote&&!session;
+const rules={googleSignIn:!user,cloudRetry:!api||!!user&&!session&&!choose,cloudImportGuest:choose,cloudNewTown:choose,cloudSaveNow:!!session&&!session.conflict,cloudLoadRemote:!!session,cloudKeepLocal:!!session&&session.conflict,googleSignOut:!!user};
+for(const [id,visible] of Object.entries(rules)){el(id).hidden=!visible;el(id).disabled=busy||(id==='googleSignIn'&&!api)||(id==='cloudImportGuest'&&!bridge.snapshot());}
+if(session?.writing){for(const id of ['cloudSaveNow','cloudLoadRemote','cloudKeepLocal','googleSignOut'])el(id).disabled=true;}
+}
+function showDialog(){if(!dialog().open)dialog().showModal();}
+function stopTimer(){if(timer!==null){env.clearTimeout(timer);timer=null;}}
+function cacheKey(uid){return CACHE+uid;}
+function readCache(uid){
+try{const value=JSON.parse(env.localStorage.getItem(cacheKey(uid))||'null');
+return value&&typeof value.raw==='string'&&(value.base===null||typeof value.base==='string')&&typeof value.dirty==='boolean'?value:null;
+}catch(e){return null;}
+}
+function persist(s){
+try{env.localStorage.setItem(cacheKey(s.uid),JSON.stringify({raw:s.raw,base:s.base,dirty:s.dirty}));cacheWarning=false;return true;}
+catch(e){cacheWarning=true;return false;}
+}
+function activate(uid,raw,base,dirty,conflict=false){
+const canonical=bridge.apply(raw);
+session={uid,raw:canonical,base,dirty,conflict,writing:null};
+persist(session);
+status(conflict?'別の端末のセーブと競合しているよ。どちらの街を使うか選んでね。':dirty?'この端末に保存済み。クラウドへの保存待ち。':'クラウドの街を読み込んだよ。');
+if(dirty&&!conflict)schedule();
+}
+function describeError(error){
+const code=String(error?.code||'');
+if(code.includes('popup-blocked'))return 'ログイン画面がブロックされたよ。ブラウザでポップアップを許可して再試行してね。';
+if(code.includes('popup-closed')||code.includes('cancelled-popup'))return 'ログインがキャンセルされたよ。';
+if(code.includes('unauthorized-domain'))return 'Firebaseの承認済みドメインを確認してね。';
+if(code.includes('permission-denied'))return 'Firestoreのアクセスが拒否されたよ。公開したセキュリティルールを確認してね。';
+if(code==='save-too-large')return '街のデータがクラウド保存の容量上限を超えたよ。端末のセーブを残しているよ。';
+if(code.includes('network')||code.includes('unavailable'))return 'ネットワークに接続できないよ。通信を確認して再試行してね。';
+return '接続または保存に失敗したよ。再試行してね。'+(code?'（'+code+'）':'');
+}
+async function readAccount(u,token){
+busy=true;known=false;remote=null;status('クラウドのセーブを確認中…');
+try{
+const data=await api.read(u.uid);
+if(token!==epoch||user?.uid!==u.uid)return;
+remote=data;known=true;
+const local=readCache(u.uid);
+if(local?.dirty){
+activate(u.uid,local.raw,local.base,true,local.base!==(data?.version??null));
+if(session.conflict)showDialog();
+}else if(data){
+activate(u.uid,data.raw,data.version,false);
+}else{
+status('このアカウントにはまだ街がないよ。今のゲストの街をコピーするか、新しい街を始めよう。');
+showDialog();
+}
+}catch(e){
+if(token!==epoch||user?.uid!==u.uid)return;
+const local=readCache(u.uid);
+if(local&&!session){
+try{activate(u.uid,local.raw,local.base,local.dirty);status('クラウドを確認できないため、この端末のアカウント用セーブを読み込んだよ。'+describeError(e));}catch(_){status('アカウントのセーブを読み込めないよ。ゲストの街を維持しているよ。'+describeError(e));}
+}else status(describeError(e)+' ゲストの街はそのまま残しているよ。');
+showDialog();
+}finally{if(token===epoch){busy=false;render();}}
+}
+async function authChanged(next){
+const token=++epoch;stopTimer();
+if(session){persist(session);session=null;bridge.guest();}
+user=next;known=false;remote=null;cacheWarning=false;
+if(!next){busy=false;status('ゲストでプレイ中。街はこの端末に保存されるよ。');return;}
+await readAccount(next,token);
+}
+async function start(){
+if(initializing||api)return;
+initializing=true;busy=true;status('Firebaseに接続中…');
+try{
+api=await connect();
+api.watch(next=>{authChanged(next).catch(e=>{busy=false;status(describeError(e));});},e=>{busy=false;status(describeError(e));});
+}catch(e){api=null;busy=false;status('Firebaseに接続できなかったよ。ゲストでも遊べるよ。再試行してね。');}
+finally{initializing=false;render();}
+}
+async function login(){
+if(!api||busy||user)return;
+busy=true;status('Googleログイン画面を開いているよ…');
+try{await api.login();}
+catch(e){busy=false;status(describeError(e));}
+}
+function begin(useGuest){
+if(!user||!known||remote||session||busy)return;
+const raw=useGuest?bridge.snapshot():bridge.blank();
+if(!raw){status('ゲストのセーブを読み込めないため、引き継ぎできないよ。');return;}
+try{activate(user.uid,raw,null,true);stopTimer();void flush();}
+catch(e){status('街を読み込めなかったよ。ゲストのセーブは変更していないよ。');}
+}
+function schedule(){
+if(timer!==null||!session?.dirty||session.conflict||session.writing)return;
+timer=env.setTimeout(()=>{timer=null;void flush();},SAVE_DELAY);
+}
+function capture(raw,show=false){
+const s=session;
+if(!s)return false;
+if(s.raw!==raw){s.raw=raw;s.dirty=true;persist(s);}
+if(s.conflict){status('別の端末と競合中。アカウント画面で保存方法を選んでね。');return true;}
+if(s.dirty){status('クラウド未同期。端末に保存しているよ。');if(show){stopTimer();void flush();}else schedule();}
+return true;
+}
+async function flush(){
+const s=session;
+if(!s||!s.dirty||s.conflict)return !s?.dirty;
+if(s.writing)return s.writing;
+stopTimer();
+const raw=s.raw,base=s.base;
+const work=(async()=>{
+try{
+const version=await api.write(s.uid,base,raw);
+if(session!==s)return false;
+s.base=version;s.dirty=s.raw!==raw;persist(s);
+status(s.dirty?'新しい変更を保存待ち。':'クラウド保存済み。');
+return !s.dirty;
+}catch(e){
+if(session!==s)return false;
+if(e?.code==='save-conflict'){s.conflict=true;status('別の端末で街が更新されたよ。上書きせず、この端末の変更を残しているよ。');}
+else status(describeError(e)+' クラウド未同期。');
+persist(s);return false;
+}
+})();
+s.writing=work;render();
+const result=await work;
+s.writing=null;
+if(session===s){render();if(result===false&&!s.conflict&&s.raw!==raw)schedule();}
+return result;
+}
+async function readRemote(){
+const s=session,u=user,token=epoch;
+if(!s||!u||busy||s.writing)return;
+if(s.dirty&&!env.confirm('この端末の未同期の変更を破棄して、クラウドの街を読み込みますか？'))return;
+stopTimer();busy=true;status('クラウドの街を確認中…');
+try{
+const data=await api.read(u.uid);
+if(epoch!==token||session!==s)return;
+if(!data){s.conflict=true;status('クラウドに街が見つからないよ。この端末の街を優先して保存できるよ。');return;}
+activate(u.uid,data.raw,data.version,false);
+}catch(e){if(epoch===token)status(describeError(e)+' この端末の街は維持しているよ。');}
+finally{if(epoch===token){busy=false;render();}}
+}
+async function keepLocal(){
+const s=session,u=user,token=epoch;
+if(!s||!u||!s.conflict||busy||s.writing)return;
+if(!env.confirm('クラウドにある街を、この端末の街で置き換えますか？ 別端末の進行状況は失われる場合があるよ。'))return;
+busy=true;status('クラウドの状態を確認中…');
+try{
+const latest=await api.read(u.uid);
+if(epoch!==token||session!==s)return;
+s.base=latest?.version??null;s.dirty=true;s.conflict=false;persist(s);
+await flush();
+}catch(e){if(epoch===token)status(describeError(e));}
+finally{if(epoch===token){busy=false;render();}}
+}
+async function logout(){
+if(!user||busy||session?.writing)return;
+const s=session;
+if(s?.dirty){
+if(!s.conflict){await flush();if(session!==s)return;}
+if(s.dirty){if(!persist(s)){status('端末にも保存できていないため、ログアウトできないよ。先にクラウドに保存してね。');return;}
+if(!env.confirm('未同期の街はこの端末に残るよ。ログアウトしますか？'))return;}
+}
+busy=true;stopTimer();status('ログアウト中…');
+try{await api.logout();}catch(e){busy=false;status(describeError(e));}
+}
+el('openAccount').addEventListener('click',()=>{render();showDialog();});
+el('googleSignIn').addEventListener('click',login);
+el('cloudRetry').addEventListener('click',()=>{if(!api)void start();else if(user&&!session)void readAccount(user,epoch);});
+el('cloudImportGuest').addEventListener('click',()=>begin(true));
+el('cloudNewTown').addEventListener('click',()=>begin(false));
+el('cloudSaveNow').addEventListener('click',()=>{stopTimer();void flush();});
+el('cloudLoadRemote').addEventListener('click',readRemote);
+el('cloudKeepLocal').addEventListener('click',keepLocal);
+el('googleSignOut').addEventListener('click',logout);
+env.addEventListener('online',()=>{if(session?.dirty&&!session.conflict)void flush();});
+env.addEventListener('pagehide',()=>{if(session?.dirty)persist(session);});
+render();
+return {start,capture,active:()=>!!session,login,logout,begin,flush,readRemote,keepLocal,authChanged,inspect:()=>({user,session,known,remote,busy,message})};
+}
+window.createTownCloud=createTownCloud;
+})();
