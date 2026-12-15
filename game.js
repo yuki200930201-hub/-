@@ -165,17 +165,21 @@ item.nextUpgradeCost=cost;
 save(false);
 return cost;
 }
-function resourceCount(k){return k==='coin'?state.coin:state.materials[k]||0}
+function developerResourcesEnabled(){return townCloud?.developerResourcesEnabled?.()===true;}
+function resourceCount(k){return developerResourcesEnabled()&&resourceUnlocked(k)?Infinity:k==='coin'?state.coin:state.materials[k]||0}
+function resourceAmount(n){return n===Infinity?'∞':String(n);}
+function resourceLabel(k){return resourceAmount(resourceCount(k));}
 function resourceUnlocked(k){return k==='coin'||Object.hasOwn(MATERIALS,k)&&!MATERIALS[k].legacy&&state.level>=MATERIALS[k].level}
 function canPay(cost){return Object.entries(cost).every(([k,n])=>resourceUnlocked(k)&&resourceCount(k)>=n)}
-function changeResource(k,n){if(k==='coin')state.coin+=n;else state.materials[k]+=n}
+// Sandbox resources never change the actual finite inventory saved on disk or in Firestore.
+function changeResource(k,n){if(developerResourcesEnabled())return;if(k==='coin')state.coin+=n;else state.materials[k]+=n}
 function pay(cost){if(!canPay(cost))return false;Object.entries(cost).forEach(([k,n])=>changeResource(k,-n));return true}
 function costLabel(cost){return Object.entries(cost).filter(([,n])=>n>0).map(([k,n])=>(k==='coin'?'🪙 コイン':MATERIALS[k].emoji+' '+MATERIALS[k].name)+' '+n).join(' ／ ')||'無料'}
 function cleanCost(value,fallback){if(!value||typeof value!=='object'||Array.isArray(value))return {...fallback};return Object.fromEntries(Object.entries(value).filter(([k,n])=>(k==='coin'||Object.prototype.hasOwnProperty.call(MATERIALS,k))&&Number.isSafeInteger(n)&&n>0))}
 function refundCost(item,b){return Object.fromEntries(Object.entries(cleanCost(item.constructionCost,legacyCost(b))).map(([k,n])=>[k,Math.floor(n/2)]).filter(([,n])=>n>0))}
 function credit(cost){Object.entries(cost).forEach(([k,n])=>changeResource(k,n))}
 function updateMaterialInventory(){
-document.getElementById('materialSummary').textContent=state.level===1?'鉄 '+state.materials.iron:'資材・商品';
+document.getElementById('materialSummary').textContent=state.level===1?'鉄 '+resourceLabel('iron'):'資材・商品'+(developerResourcesEnabled()?' ∞':'');
 if(!materialsDialog.open)return;
 const root=document.getElementById('materialInventory');root.replaceChildren();
 const entries=Object.entries(MATERIALS).filter(([k])=>resourceUnlocked(k));
@@ -188,7 +192,7 @@ const heading=document.createElement('h3');heading.textContent=title;section.app
 for(const [k,m] of items){
 const row=document.createElement('div');row.className='material-inventory-row';
 const label=document.createElement('span');label.textContent=m.emoji+' '+m.name;
-const amount=document.createElement('strong');amount.textContent=resourceCount(k)+' 個';row.append(label,amount);section.appendChild(row);
+const amount=document.createElement('strong');amount.textContent=resourceLabel(k)+' 個';row.append(label,amount);section.appendChild(row);
 }
 root.appendChild(section);
 }
@@ -255,7 +259,7 @@ const store=STORE_BY_ID.get(id);
 return id==='factory'||(store&&state.level>=store.unlockLevel)?id:null;
 }
 function recipeLabel(k,n){
-return MATERIALS[k].name+' '+resourceCount(k)+'/'+n;
+return MATERIALS[k].name+' '+resourceLabel(k)+'/'+n;
 }
 function renderProductionChoices(){
 const facility=activeProductionFacility(),root=document.getElementById('productionChoices');root.replaceChildren();
@@ -266,7 +270,7 @@ btn.disabled=!unlocked||Boolean(recipe&&!canPay(recipe.cost));
 if(facility==='factory')btn.setAttribute('aria-pressed',String(k===state.activeMaterial));
 const icon=document.createElement('span');icon.className='emoji';icon.textContent=m.emoji;icon.setAttribute('aria-hidden','true');
 const name=document.createElement('strong');name.textContent=m.name;
-const count=document.createElement('small');count.textContent='所持 '+resourceCount(k);
+const count=document.createElement('small');count.textContent='所持 '+resourceLabel(k);
 const detail=document.createElement('small');
 detail.textContent=!unlocked?'🔒 街 Lv.'+m.level+' で解放':recipe?(canPay(recipe.cost)?recipe.amount+' 個作る':'材料不足'):'英語クイズの正解で +1';
 btn.append(icon,name,count);
@@ -298,7 +302,7 @@ const m=PRODUCTION_ITEMS[k];
 document.getElementById('productionConfirmIcon').textContent=m.emoji;
 document.getElementById('productionConfirmTitle').textContent=m.name+'を作る？';
 document.getElementById('productionConfirmOutput').textContent='できるもの：'+m.name+' ×'+recipe.amount;
-document.getElementById('productionConfirmCost').textContent='使うもの\n'+Object.entries(recipe.cost).map(([ingredient,n])=>MATERIALS[ingredient].name+' ×'+n+'（所持 '+resourceCount(ingredient)+' → '+(resourceCount(ingredient)-n)+'）').join('\n');
+document.getElementById('productionConfirmCost').textContent='使うもの\n'+Object.entries(recipe.cost).map(([ingredient,n])=>MATERIALS[ingredient].name+' ×'+n+'（所持 '+resourceLabel(ingredient)+' → '+resourceAmount(resourceCount(ingredient)-n)+'）').join('\n');
 dialog.showModal();
 }
 function closeProductionConfirm(){
@@ -679,7 +683,7 @@ document.getElementById('placementStatus').textContent='建築できたよ！次
 document.getElementById('confirmPlacement').disabled=true;
 }
 function update(){
-updateMaterialInventory();document.getElementById('coin').textContent=state.coin;document.getElementById('population').textContent=state.population;document.getElementById('solved').textContent=state.solved;updateLevelProgressDisplay();
+updateMaterialInventory();document.getElementById('coin').textContent=resourceLabel('coin');document.getElementById('population').textContent=state.population;document.getElementById('solved').textContent=state.solved;updateLevelProgressDisplay();
 const police=calculatePoliceSupply();const summary=document.getElementById('policeCoverageSummary');if(summary)summary.textContent='警察：供給済み需要 '+police.servedDemand+' / '+police.totalDemand+'（供給能力 '+police.capacity+'）';
 const toggle=document.getElementById('coverageToggle');if(toggle)toggle.textContent='🛡️ 効果範囲表示：'+(policeCoverageVisible?'ON':'OFF');
 const health=calculateHealthSupply();const healthSummary=document.getElementById('healthCoverageSummary');if(healthSummary)healthSummary.textContent='医療：供給済み需要 '+health.servedDemand+' / '+health.totalDemand+'（供給能力 '+health.capacity+'）';
@@ -2195,7 +2199,7 @@ const canUpgrade=levelReady&&resourcesReady&&roadReady&&missing.length===0;
 const details=[
 '人口 ＋'+(next.pop-current.pop)+'人 ／ 需要 ＋'+(next.serviceDemand-current.serviceDemand),
 '必要な街レベル Lv.'+next.playerLevel+'（現在 Lv.'+state.level+'）',
-cost?'必要な建材 '+Object.entries(cost).map(([k,n])=>MATERIALS[k].name+' '+resourceCount(k)+'/'+n).join(' ／ ')+(resourcesReady?'':'（資源不足・未解放）'):'必要な建材は街Lv.'+next.playerLevel+'で決まるよ',
+cost?'必要な建材 '+Object.entries(cost).map(([k,n])=>MATERIALS[k].name+' '+resourceLabel(k)+'/'+n).join(' ／ ')+(resourcesReady?'':'（資源不足・未解放）'):'必要な建材は街Lv.'+next.playerLevel+'で決まるよ',
 ...(roadReady?[]:['敷地の外周に道路が必要']),
 '必要なインフラ '+(required.map(service=>service.label).join('・')||'なし'),
 '昇級後に不足するインフラ '+(missing.map(service=>service.label).join('・')||'なし')
@@ -2216,7 +2220,7 @@ showResidentialDetails(anchor);
 return;
 }
 if(!pay(cost))return;
-if(target===1)item.constructionCost={...cost};
+if(target===1)item.constructionCost=developerResourcesEnabled()?{}:{...cost};
 delete item.nextUpgradeCost;
 const previousLevel=state.level;
 state.population+=next.pop-residentialStats(item,b).pop;
@@ -2307,7 +2311,7 @@ const footprint=[];
 for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)footprint.push((row+dr)*MAP_COLS+col+dc);
 const cost=constructionCost(b);if(!pay(cost))return false;state.population+=RESIDENTIAL_LEVELS[b.id]?0:b.pop;
 const seed=Number.isInteger(seedOverride)?seedOverride:Math.floor(Math.random()*2147483646)+1;
-state.grid[i]={id:b.id,seed,constructionCost:cost};
+state.grid[i]={id:b.id,seed,constructionCost:developerResourcesEnabled()?{}:cost};
 if(RESIDENTIAL_LEVELS[b.id])state.grid[i].residentialLevel=0;
 footprint.slice(1).forEach(index=>{state.grid[index]={id:'occupied',anchor:i};});
 const previousLevel=state.level,lv=townLevel(state.population);
@@ -2340,7 +2344,7 @@ const k=state.activeMaterial;
 if(state.answered||!state.current||activeProductionFacility()!=='factory'||MATERIALS[k]?.facility!=='factory'||!resourceUnlocked(k))return;
 state.answered=true;const ok=opt===state.current[1];
 document.querySelectorAll('.answer').forEach(b=>{b.disabled=true;if(b.textContent===state.current[1])b.classList.add('correct')});
-if(ok){state.solved++;changeResource(k,1);state.coin++;document.getElementById('feedback').textContent='🎉 正解！ '+state.current[0]+' = '+state.current[1]+'　'+MATERIALS[k].name+' +1、コイン +1をゲット！';}
+if(ok){state.solved++;changeResource(k,1);changeResource('coin',1);document.getElementById('feedback').textContent='🎉 正解！ '+state.current[0]+' = '+state.current[1]+'　'+MATERIALS[k].name+' +1、コイン +1をゲット！';}
 else{btn.classList.add('wrong');document.getElementById('feedback').textContent='おしい！ 正解は「'+state.current[1]+'」だよ。次も挑戦しよう！'}
 document.getElementById('next').disabled=false;update();save(false);renderProductionChoices();
 }
@@ -2382,7 +2386,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySele
 document.getElementById('reset').addEventListener('click',()=>{if(!confirm(townCloud?.active()?'アカウントの街を最初からにしますか？ クラウドにも反映されます。':'ゲストの街とセーブデータを最初からにする？'))return;clearPlacementPreview();saveWritable=true;state.materials=initialMaterials();state.coin=3;state.population=0;state.solved=0;state.level=1;state.infraGuideSeen=[];state.infraGuidePending=[];state.infraGuideFocus=[];state.grid=Array(TOTAL).fill(null);state.selected=null;state.activeFactory=null;setFactoryQuizOpen(false);meshes.forEach(m=>{if(m)scene.remove(m)});meshes=Array(TOTAL).fill(null);sync();update();save(false);toast('新しい街をスタート！')});
 load();update();init3D();save(false);
 if(typeof window.createTownCloud==='function'){
-townCloud=window.createTownCloud({snapshot:()=>saveWritable?townSnapshot():null,blank:blankTownSnapshot,apply:applyCloudTown,guest:restoreGuestTown});
+townCloud=window.createTownCloud({snapshot:()=>saveWritable?townSnapshot():null,blank:blankTownSnapshot,apply:applyCloudTown,guest:restoreGuestTown,refreshResources:update});
 townCloud.start();
 }
 })();

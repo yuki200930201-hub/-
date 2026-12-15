@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=camera-button-right">
+<link rel="stylesheet" href="style.css?v=developer-resources-20261215">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -125,6 +125,7 @@
 <dialog id="accountDialog" class="hud-dialog" aria-labelledby="accountTitle">
   <div class="hud-dialog-heading"><h2 id="accountTitle">👤 アカウント</h2><form method="dialog"><button class="close-menu" type="submit" aria-label="閉じる">×</button></form></div>
   <p id="accountName" class="account-name">ゲスト</p>
+  <p id="developerModeNote" class="developer-mode-note" hidden>🛠️ 開発者モード：解放済みの資材・商品・コイン ∞</p>
   <p id="cloudStatus" class="account-status" role="status" aria-live="polite">ログインすると別の端末でも同じ街で遊べるよ。</p>
   <form id="emailAuthForm" class="email-auth-form">
     <h3 id="emailAuthTitle">メールアドレスでログイン</h3>
@@ -248,7 +249,7 @@
 <button id="cameraPanToggle" class="stat hud-button" type="button" aria-pressed="false">✥ 視点移動</button>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="production-data.js?v=production-20261214"></script>
-<script src="cloud-save.js?v=email-login-20261215"></script>
-<script src="game.js?v=cloud-save-20261215"></script>
+<script src="cloud-save.js?v=developer-resources-20261215"></script>
+<script src="game.js?v=developer-resources-20261215"></script>
 </body>
 </html>

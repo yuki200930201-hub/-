@@ -12,6 +12,17 @@ appId:'1:598342217123:web:078e863d021c8d9f51fe16'
 const SDK='https://www.gstatic.com/firebasejs/13.5.0/';
 const CACHE='english-town-3d-cloud-cache-v1:';
 const SAVE_DELAY=15000;
+// Client-side sandbox only. The digest avoids publishing the owner's email in plain text.
+// Real multiplayer privileges must be enforced by a trusted server using UID/custom claims.
+const DEVELOPER_EMAIL_SHA256='83f1194283e5f21915228fc3f9d84046452c00e8b60b965349d18bfd7d220a02';
+async function verifiedDeveloperEmail(user,cryptoApi){
+if(!user||user.emailVerified!==true||typeof user.email!=='string'||!cryptoApi?.subtle)return false;
+try{
+const input=new TextEncoder().encode(user.email.trim().toLowerCase());
+const digest=new Uint8Array(await cryptoApi.subtle.digest('SHA-256',input));
+return Array.from(digest,n=>n.toString(16).padStart(2,'0')).join('')===DEVELOPER_EMAIL_SHA256;
+}catch(e){return false;}
+}
 const LIMIT=950000;
 const MAX_RAW=12000000;
 function conflictError(){return Object.assign(new Error('Cloud save changed on another device.'),{code:'save-conflict'});}
@@ -88,6 +99,10 @@ function createTownCloud(bridge,connect=connectFirebase,env=window){
 const el=id=>env.document.getElementById(id);
 let api=null,user=null,session=null,known=false,remote=null,busy=true,epoch=0,timer=null,initializing=false;
 let message='Firebaseに接続中…',cacheWarning=false,emailMode='login',emailWorking=false;
+let developerUid=null;
+function developerResourcesEnabled(){
+return !!session&&!!user&&user.emailVerified===true&&developerUid===user.uid&&session.uid===user.uid;
+}
 function needsVerification(u){return !!u&&!u.emailVerified&&(u.providerData||[]).some(p=>p.providerId==='password')&&!(u.providerData||[]).some(p=>p.providerId==='google.com');}
 function clearEmailPasswords(){el('emailPassword').value='';el('emailPasswordConfirm').value='';}
 const dialog=()=>el('accountDialog');
@@ -96,6 +111,7 @@ function render(){
 el('accountName').textContent=user?(user.displayName||user.email||'アカウント')+(session?'（アカウントの街）':'（ゲストの街を表示中）'):'ゲスト';
 el('cloudStatus').textContent=message+(cacheWarning?'\n端末への保存にも失敗したよ。ページを閉じる前にクラウド保存を確認してね。':'');
 const verify=needsVerification(user);
+el('developerModeNote').hidden=!developerResourcesEnabled();
 el('accountMenuStatus').textContent=session?(session.conflict?'同期の競合':session.dirty?'クラウド未同期':'クラウド保存済み'):verify?'メール確認待ち':user?'ログイン済み・未接続':'ゲスト・端末保存';
 const choose=!!user&&!verify&&known&&!remote&&!session;
 const rules={googleSignIn:!user,cloudRetry:!api||!!user&&!verify&&!session&&!choose,cloudImportGuest:choose,cloudNewTown:choose,cloudSaveNow:!!session&&!session.conflict,cloudLoadRemote:!!session,cloudKeepLocal:!!session&&session.conflict,googleSignOut:!!user,emailVerifyResend:verify,emailVerifyRefresh:verify};
@@ -130,6 +146,7 @@ function activate(uid,raw,base,dirty,conflict=false){
 const canonical=bridge.apply(raw);
 session={uid,raw:canonical,base,dirty,conflict,writing:null};
 persist(session);
+bridge.refreshResources?.();
 status(conflict?'別の端末のセーブと競合しているよ。どちらの街を使うか選んでね。':dirty?'この端末に保存済み。クラウドへの保存待ち。':'クラウドの街を読み込んだよ。');
 if(dirty&&!conflict)schedule();
 }
@@ -153,6 +170,9 @@ return '接続または保存に失敗したよ。再試行してね。'+(code?'
 async function readAccount(u,token){
 busy=true;known=false;remote=null;status('クラウドのセーブを確認中…');
 try{
+const isDeveloper=await verifiedDeveloperEmail(u,env.crypto);
+if(token!==epoch||user?.uid!==u.uid)return;
+developerUid=isDeveloper?u.uid:null;
 const data=await api.read(u.uid);
 if(token!==epoch||user?.uid!==u.uid)return;
 remote=data;known=true;
@@ -176,7 +196,7 @@ showDialog();
 }finally{if(token===epoch){busy=false;render();}}
 }
 async function authChanged(next){
-const token=++epoch;stopTimer();
+const token=++epoch;stopTimer();developerUid=null;
 if(session){persist(session);session=null;bridge.guest();}
 user=next;known=false;remote=null;cacheWarning=false;emailMode='login';clearEmailPasswords();
 if(!next){el('emailAddress').value='';busy=false;status('ゲストでプレイ中。街はこの端末に保存されるよ。');return;}
@@ -355,7 +375,7 @@ el('googleSignOut').addEventListener('click',logout);
 env.addEventListener('online',()=>{if(session?.dirty&&!session.conflict)void flush();});
 env.addEventListener('pagehide',()=>{if(session?.dirty)persist(session);});
 render();
-return {start,capture,active:()=>!!session,login,logout,begin,flush,readRemote,keepLocal,authChanged,inspect:()=>({user,session,known,remote,busy,message})};
+return {start,capture,active:()=>!!session,developerResourcesEnabled,login,logout,begin,flush,readRemote,keepLocal,authChanged,inspect:()=>({user,session,known,remote,busy,message})};
 }
 window.createTownCloud=createTownCloud;
 })();

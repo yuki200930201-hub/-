@@ -309,3 +309,7 @@ button.secondary{background:#e9eff4;color:#536273}
 .email-auth-form[hidden],.email-auth-form [hidden],#emailVerifyNote[hidden]{display:none}
 .account-text-button{border:0;background:none;color:#276a96;font:inherit;font-size:12px;font-weight:800;cursor:pointer;text-decoration:underline}
 .account-text-button:disabled{opacity:.45;cursor:default}
+
+/* 開発者の試験用資源無限モード */
+.developer-mode-note{font-size:12px;font-weight:800;color:#326549;background:#edf9f0;border:1px solid #bfdfc9;border-radius:10px;padding:9px 11px;margin:8px 0}
+.developer-mode-note[hidden]{display:none}
