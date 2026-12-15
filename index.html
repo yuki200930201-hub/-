@@ -9,13 +9,13 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=custom-town-name">
+<link rel="stylesheet" href="style.css?v=town-name-suffix">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
 <header id="gameHud">
   <button id="openTownName" class="brand hud-button" type="button" aria-label="街の名前を変更" aria-describedby="townNameLabel" aria-haspopup="dialog" aria-controls="townNameDialog">
-    <span aria-hidden="true">🏙️</span><span id="townNameLabel" class="town-name-label" dir="auto">English Town 3D</span><span class="brand-subtitle" aria-hidden="true">英語で街づくり</span><span class="brand-edit" aria-hidden="true">✎</span>
+    <span aria-hidden="true">🏙️</span><span id="townNameLabel" class="town-name-label"><span id="townNameText" dir="auto">English Town 3D</span><span id="townNameSuffix"></span></span><span class="brand-subtitle" aria-hidden="true">英語で街づくり</span><span class="brand-edit" aria-hidden="true">✎</span>
   </button>
   <button id="openLevelProgress" class="stat hud-button level-hud-stat" type="button" aria-haspopup="dialog" aria-controls="levelProgressDialog" aria-label="街 Lv.1、次のレベルまであと5人">
     <span class="level-hud-line"><span>⭐ Lv.<span id="level">1</span></span><span id="levelHudRemaining" class="level-hud-remaining">あと5人</span></span>
@@ -130,7 +130,7 @@
     <h2 id="townNameTitle">街の名前を変更</h2>
     <label for="townNameInput">街の名前</label>
     <input id="townNameInput" type="text" placeholder="English Town 3D" aria-describedby="townNameHelp" autocomplete="off" dir="auto" autofocus>
-    <p id="townNameHelp" class="sub">空欄で保存すると「English Town 3D」に戻ります。</p>
+    <p id="townNameHelp" class="sub">入力した名前を「〇〇の街」と表示します。空欄で保存すると「English Town 3D」に戻ります。</p>
     <div class="actions"><button id="cancelTownName" class="action secondary" type="button">キャンセル</button><button class="action" type="submit">保存</button></div>
   </form>
 </dialog>
@@ -297,6 +297,6 @@
 <script src="production-data.js?v=production-20261214"></script>
 <script src="friends.js?v=friends-20261215"></script>
 <script src="cloud-save.js?v=friends-20261215"></script>
-<script src="game.js?v=friends-20261215"></script>
+<script src="game.js?v=town-name-suffix"></script>
 </body>
 </html>

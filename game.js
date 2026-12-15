@@ -684,9 +684,12 @@ document.getElementById('placementStatus').textContent='建築できたよ！次
 document.getElementById('confirmPlacement').disabled=true;
 }
 function updateTownNameDisplay(){
-const name=state.townName||DEFAULT_TOWN_NAME;
-document.getElementById('townNameLabel').textContent=name;
-document.getElementById('openTownName').title=name;
+const suffix=state.townName?'の街':'';
+let name=state.townName||DEFAULT_TOWN_NAME;
+if(suffix&&name.endsWith(suffix))name=name.slice(0,-suffix.length);
+document.getElementById('townNameText').textContent=name;
+document.getElementById('townNameSuffix').textContent=suffix;
+document.getElementById('openTownName').title=name+suffix;
 }
 function update(){
 updateTownNameDisplay();
