@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=trade-land-20261216">
+<link rel="stylesheet" href="style.css?v=all-level-unlocks-20261216">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -219,13 +219,13 @@
   <p class="sub account-note">ゲストの街は別に残るよ。別の端末へ移る前に「クラウド保存済み」を確認してね。同時に複数端末で編集した街は自動合成されないよ。</p>
 </dialog>
 <dialog id="infraUnlockDialog" class="hud-dialog infra-unlock-dialog" aria-labelledby="infraUnlockTitle">
-  <h2 id="infraUnlockTitle">🎉 インフラ解放</h2>
+  <h2 id="infraUnlockTitle">🎉 レベルアップ</h2>
   <p id="infraUnlockMessage" class="infra-guide-message"></p>
-  <p id="infraUnlockFacilities" class="infra-guide-facilities"></p>
-  <p id="infraUnlockRemaining" class="sub"></p>
+  <div id="infraUnlockList"></div>
+  <div id="infraUnlockLinks" aria-label="解放されたインフラのカテゴリ"></div>
   <div class="infra-guide-actions">
     <form method="dialog"><button type="submit" class="action secondary">あとで</button></form>
-    <button id="openInfraUnlockCategory" type="button" class="action" autofocus>確認する</button>
+    <button id="finishUnlockSummary" type="button" class="action" autofocus>確認した</button>
   </div>
 </dialog>
 <dialog id="levelProgressDialog" class="hud-dialog" aria-labelledby="levelProgressTitle">
@@ -373,6 +373,6 @@
 <script src="cloud-save.js?v=automatic-friend-code"></script>
 <script src="trade-exchange.js?v=trade-land-20261216"></script>
 <script src="land-expansion.js?v=land-boundary-dots"></script>
-<script src="game.js?v=land-boundary-dots"></script>
+<script src="game.js?v=all-level-unlocks-20261216"></script>
 </body>
 </html>

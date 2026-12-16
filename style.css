@@ -412,3 +412,11 @@ button.secondary{background:#e9eff4;color:#536273}
 #landForm label{font-size:.85rem;font-weight:800}
 #landDirection{width:100%;min-height:44px;padding:7px 9px;border:1px solid #b9cbc2;border-radius:9px;background:#fff;color:inherit;font:inherit;font-size:16px}
 #landForm button:disabled{opacity:.48;cursor:default}
+
+
+/* 同時に解放された内容を1画面に表示 */
+.level-unlock-section+.level-unlock-section{margin-top:14px;border-top:1px solid #d8e6ec;padding-top:12px}
+.level-unlock-section h3{font-size:.95rem;margin:0 0 8px;color:#4c5245}
+#infraUnlockLinks{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+#infraUnlockLinks:empty{display:none}
+#infraUnlockLinks button{min-height:38px;font-size:.75rem}
