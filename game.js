@@ -7,7 +7,7 @@ const MAP_OFFSET_X=MAP_EDGE_X-CELL_SPACING/2,MAP_OFFSET_Z=MAP_EDGE_Z-CELL_SPACIN
 const SAVE_KEYS=['english-town-3d-save-v7','english-town-3d-save-v6','english-town-3d-save-v5','english-town-3d-save-v4','english-town-3d-save-v3','english-town-3d-save-v2'];
 const [KEY]=SAVE_KEYS;
 const landMap=LAND_EXPANSION.create(MAP_COLS,MAP_ROWS);
-let landOverlay=null;
+let landOverlay=null,landBoundary=null;
 const DEFAULT_TOWN_NAME='English Town 3D';
 const NEW_TOWN_STARTER_GUIDE='active';
 const COMPLETED_STARTER_GUIDE='complete-with-infrastructure';
@@ -485,7 +485,7 @@ landConfirm.disabled=!canSave||locked||!plot||!enough;
 landConfirm.textContent=plot?LAND_EXPANSION.DIRECTIONS[plot.dir]+'側の8×8マスを解放する':'区画を解放する';
 }
 function refreshLandOverlay(){
-if(!scene||!landOverlay)return;
+if(!scene||!landOverlay||!landBoundary)return;
 const matrix=new THREE.Matrix4(),half=(LAND_EXPANSION.SIZE-1)*CELL_SPACING/2;
 let n=0;
 for(const plot of landMap.plots){
@@ -494,14 +494,29 @@ const tile=tiles[plot.row*MAP_COLS+plot.col];
 landOverlay.setMatrixAt(n++,matrix.makeTranslation(tile.x+half,.067,tile.z+half));
 }
 landOverlay.count=n;landOverlay.instanceMatrix.needsUpdate=true;
+n=0;
+for(const {row,col,horizontal} of landMap.boundaryEdges(openLandIds)){
+const x=col*CELL_SPACING-MAP_EDGE_X,z=row*CELL_SPACING-MAP_EDGE_Z;
+for(let index=0;index<LAND_EXPANSION.SIZE;index++){
+const offset=(index+.5)*CELL_SPACING;
+landBoundary.setMatrixAt(n++,matrix.makeTranslation(x+(horizontal?offset:0),.074,z+(horizontal?0:offset)));
+}
+}
+landBoundary.count=n;landBoundary.instanceMatrix.needsUpdate=true;
 }
 function createLandOverlay(){
 const width=LAND_EXPANSION.SIZE*CELL_SPACING;
-const geometry=new THREE.PlaneGeometry(width-.025,width-.025).rotateX(-Math.PI/2);
+const geometry=new THREE.PlaneGeometry(width,width).rotateX(-Math.PI/2);
 const material=new THREE.MeshBasicMaterial({color:0x435c6f,transparent:true,opacity:.61,depthWrite:false});
 landOverlay=new THREE.InstancedMesh(geometry,material,landMap.plots.length);
 landOverlay.frustumCulled=false;landOverlay.renderOrder=2;
 landOverlay.name='locked-land';scene.add(landOverlay);
+const dot=new THREE.CircleGeometry(CELL_SPACING*.18,12).rotateX(-Math.PI/2);
+const dotMaterial=new THREE.MeshBasicMaterial({color:0xe9ecd5,transparent:true,opacity:.82,depthWrite:false});
+// A shared edge is counted once, so the total fits within two edges per plot.
+landBoundary=new THREE.InstancedMesh(dot,dotMaterial,landMap.plots.length*2*LAND_EXPANSION.SIZE);
+landBoundary.frustumCulled=false;landBoundary.renderOrder=4;
+landBoundary.name='land-unlock-boundary';scene.add(landBoundary);
 refreshLandOverlay();
 }
 function focusLandPlot(plot){

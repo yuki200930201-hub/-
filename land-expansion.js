@@ -59,6 +59,22 @@ function create(cols,rows){
       }
       return [...frontier.values()].sort((a,b)=>centerDistance(a)-centerDistance(b)||a.r-b.r||a.c-b.c);
     },
+    boundaryEdges(open){
+      const edges=[];
+      for(const plot of plots){
+        if(!open.has(plot.id))continue;
+        for(const [dr,dc] of Object.values(STEPS)){
+          const neighbor=byPosition.get(position(plot.r+dr,plot.c+dc));
+          if(!neighbor||open.has(neighbor.id))continue;
+          edges.push({
+            row:plot.row+(dr>0?SIZE:0),
+            col:plot.col+(dc>0?SIZE:0),
+            horizontal:dr!==0
+          });
+        }
+      }
+      return edges;
+    },
     nextCost(land){return land.bought.length+1;}
   };
 }
