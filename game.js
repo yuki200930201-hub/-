@@ -739,8 +739,15 @@ const starterGuideSteps=[
 const starterGuideUtilities=BUILDINGS.filter(building=>building.id==='water_tower'||building.id==='wind_plant');
 const starterGuidePanel=document.getElementById('starterGuide');
 const starterGuideQuizHint=document.getElementById('starterGuideQuizHint');
+const starterGuideShade=document.getElementById('starterGuideShade');
+const starterGuideCue=document.getElementById('starterGuideCue');
+const starterGuideCueLabel=document.getElementById('starterGuideCueLabel');
 let starterGuideOpen=false;
 let restrictedStarterStep=null;
+let focusedStarterControl=null;
+let starterGuideMapCache=null;
+let starterGuideProjection;
+let starterGuideLabelWidth=0;
 function starterGuideAllowsTool(id){
 const action=starterGuideSteps[restrictedStarterStep];
 return !action||id===action.tool||(id==='road'&&action.addRoad===true);
@@ -758,6 +765,7 @@ document.getElementById('menuToggle').classList.toggle('starter-guide-target',Bo
 document.getElementById('openStarterGuide').textContent=guided?'チュートリアルはあとで':'チュートリアル';
 document.querySelectorAll('#gameHud button').forEach(button=>{button.disabled=guided;});
 if(guided&&!starterGuideSteps[step].material)document.getElementById('next').disabled=true;
+if(!guided)pointToStarterControl(null);
 if(entering&&state.selected&&!starterGuideAllowsTool(state.selected))cancelSelectedTool();
 }
 function starterGuideProgress(){
@@ -775,6 +783,7 @@ if(remaining.length)return {step:6};
 return {step:starterGuideSteps.length};
 }
 function updateStarterGuide(){
+starterGuideMapCache=null;
 starterGuidePanel.hidden=!starterGuideOpen;
 if(!starterGuideOpen){
 starterGuideQuizHint.hidden=true;
@@ -804,6 +813,127 @@ document.getElementById('closeStarterGuide').textContent=done?'閉じる':'あ�
 }
 const description=document.getElementById('starterGuideText');
 if(description.textContent!==text)description.textContent=text;
+}
+function focusStarterControl(control){
+if(focusedStarterControl===control)return;
+focusedStarterControl?.classList.remove('starter-guide-focus');
+focusedStarterControl=control;
+focusedStarterControl?.classList.add('starter-guide-focus');
+}
+function hideStarterGuideMarkers(){
+starterGuideCue.hidden=true;
+starterGuideShade.hidden=true;
+}
+function shadeAroundStarterTarget({left,top,right,bottom},onMap=false){
+starterGuideShade.hidden=false;
+starterGuideShade.toggleAttribute('data-map',onMap);
+starterGuideShade.style.left=Math.round(left-8)+'px';
+starterGuideShade.style.top=Math.round(top-8)+'px';
+starterGuideShade.style.width=Math.round(right-left+16)+'px';
+starterGuideShade.style.height=Math.round(bottom-top+16)+'px';
+}
+function positionStarterGuideCue(x,y,label,below,onMap=false){
+const changed=starterGuideCueLabel.textContent!==label;
+const measure=changed||starterGuideCue.hidden;
+if(changed)starterGuideCueLabel.textContent=label;
+starterGuideCue.hidden=false;
+starterGuideCue.toggleAttribute('data-below',below);
+starterGuideCue.toggleAttribute('data-map',onMap);
+if(measure)starterGuideLabelWidth=starterGuideCueLabel.offsetWidth;
+const margin=starterGuideLabelWidth/2+8;
+// Keep the map marker on its tile even when its label is near the edge.
+const labelX=THREE.MathUtils.clamp(x,margin,innerWidth-margin);
+starterGuideCue.style.left=Math.round(x)+'px';
+starterGuideCue.style.top=Math.round(y)+'px';
+starterGuideCueLabel.style.marginLeft=Math.round(labelX-x)+'px';
+}
+function pointToStarterControl(control,label='ここを押す',preferBelow=false){
+if(!control||control.hidden||control.disabled){focusStarterControl(null);hideStarterGuideMarkers();return;}
+focusStarterControl(control);
+const rect=control.getBoundingClientRect();
+const x=(rect.left+rect.right)/2;
+if(!control.contains(document.elementFromPoint(x,(rect.top+rect.bottom)/2))){hideStarterGuideMarkers();return;}
+if(control.id==='answers'){
+const question=document.querySelector('#factoryQuizContent .quizword').getBoundingClientRect();
+shadeAroundStarterTarget({left:Math.min(question.left,rect.left),top:question.top,right:Math.max(question.right,rect.right),bottom:rect.bottom});
+starterGuideCue.hidden=true;
+return;
+}
+shadeAroundStarterTarget(rect);
+const below=rect.top<62||(preferBelow&&rect.bottom+49<innerHeight);
+positionStarterGuideCue(x,below?rect.bottom:rect.top,label,below);
+}
+function starterGuideMapIndex(target,building){
+const col=THREE.MathUtils.clamp(Math.round((controls.target.x+MAP_OFFSET_X)/CELL_SPACING),0,MAP_COLS-1);
+const row=THREE.MathUtils.clamp(Math.round((controls.target.z+MAP_OFFSET_Z)/CELL_SPACING),0,MAP_ROWS-1);
+const key=[target,building?.id,row,col].join(':');
+if(starterGuideMapCache?.key===key)return starterGuideMapCache.index;
+let index=-1,closest=Infinity;
+if(target==='building-site'||target==='factory'){
+state.grid.forEach((item,i)=>{
+if(!item)return;
+if(target==='factory'?item.id!=='factory':!RESIDENTIAL_LEVELS[item.id]||residentialLevel(item)!==0)return;
+const distance=(i%MAP_COLS-col)**2+(Math.floor(i/MAP_COLS)-row)**2;
+if(distance<closest){index=i;closest=distance;}
+});
+}else{
+for(let radius=0;radius<=12&&index<0;radius++){
+for(let r=Math.max(0,row-radius);r<=Math.min(MAP_ROWS-1,row+radius);r++){
+for(let c=Math.max(0,col-radius);c<=Math.min(MAP_COLS-1,col+radius);c++){
+const dx=c-col,dz=r-row;
+if(Math.max(Math.abs(dx),Math.abs(dz))!==radius)continue;
+const distance=dx**2+dz**2;
+const candidate=r*MAP_COLS+c;
+if(distance>=closest||state.grid[candidate])continue;
+if(building&&!checkBuildingPlacement(candidate,building).valid)continue;
+index=candidate;closest=distance;
+}
+}
+}
+}
+starterGuideMapCache={key,index};
+return index;
+}
+function pointToStarterMap(target,label,building){
+focusStarterControl(null);
+const tile=tiles[starterGuideMapIndex(target,building)];
+if(!tile){hideStarterGuideMarkers();return;}
+const canvas=renderer.domElement,rect=canvas.getBoundingClientRect();
+starterGuideProjection??=new THREE.Vector3();
+const point=starterGuideProjection.set(tile.x,.06,tile.z).project(camera);
+if(point.z<-1||point.z>1){hideStarterGuideMarkers();return;}
+const x=rect.left+(point.x+1)*rect.width/2;
+const y=rect.top+(1-point.y)*rect.height/2;
+if(document.elementFromPoint(x,y)!==canvas){hideStarterGuideMarkers();return;}
+shadeAroundStarterTarget({left:x-20,top:y-20,right:x+20,bottom:y+20},true);
+positionStarterGuideCue(x,y,label,y<80,true);
+}
+function updateStarterGuideCue(){
+if(restrictedStarterStep===null)return;
+if(document.querySelector('dialog[open]'))return pointToStarterControl(null);
+const step=starterGuideSteps[restrictedStarterStep];
+const byId=id=>document.getElementById(id);
+if(byId('actionConfirm').classList.contains('open'))return pointToStarterControl(byId('confirmAction'),'ここで建設',true);
+if(byId('factoryQuizPanel').classList.contains('open')){
+if(!step.material)return pointToStarterControl(byId('closeFactoryQuiz'),'建設費が集まったよ');
+if(!state.activeMaterial)return pointToStarterControl(document.querySelector('#productionChoices .starter-guide-target'),'鉄を選ぶ');
+if(!byId('next').disabled)return pointToStarterControl(byId('next'),'次の問題へ',true);
+return pointToStarterControl(byId('answers'),'');
+}
+if(byId('gameMenu').classList.contains('open')){
+const button=document.querySelector('#buildings .starter-guide-target');
+return button?pointToStarterControl(button):pointToStarterControl(byId('closeMenu'),'地図に戻る');
+}
+if(byId('placementControls').classList.contains('open')&&!byId('confirmPlacement').disabled)return pointToStarterControl(byId('confirmPlacement'),'ここで設置');
+if(cameraPanActive&&!placementPreview&&(state.selected==='road'||step.mapTarget))return pointToStarterControl(byId('cameraPanToggle'),'視点移動を解除');
+if(state.selected==='road')return pointToStarterMap('road','地面を長押し');
+if(placementPreview?.visible){
+if(previewGesture?.grabbed)return pointToStarterControl(null);
+const building=BUILDINGS.find(item=>item.id===placementBuildingId);
+return pointToStarterMap('placement','道路の横をタップ',building);
+}
+if(step.mapTarget)return pointToStarterMap(step.mapTarget,step.mapTarget==='factory'?'工場をタップ':'建設予定地をタップ');
+pointToStarterControl(byId('menuToggle'),'メニューを押す');
 }
 function setStarterGuideOpen(open){
 starterGuideOpen=open;
@@ -2341,7 +2471,7 @@ if(controls)controls.enabled=true;
 },true);
 window.addEventListener('blur',()=>cancelPreviewGesture());
 window.addEventListener('resize',()=>{const ww=el.clientWidth,hh=el.clientHeight;camera.aspect=ww/hh;camera.updateProjectionMatrix();renderer.setSize(ww,hh)});
-sync();(function animate(){requestAnimationFrame(animate);meshes.forEach(m=>{if(m&&m.scale.x<(m.userData.targetScale||1)-.005){const target=m.userData.targetScale||1;m.scale.x+=(target-m.scale.x)*.14;m.scale.y+=(1-m.scale.y)*.14;m.scale.z+=(target-m.scale.z)*.14}});ocean.material.uniforms.time.value=performance.now()*.001;controls.update();renderer.render(scene,camera)})();
+sync();(function animate(){requestAnimationFrame(animate);meshes.forEach(m=>{if(m&&m.scale.x<(m.userData.targetScale||1)-.005){const target=m.userData.targetScale||1;m.scale.x+=(target-m.scale.x)*.14;m.scale.y+=(1-m.scale.y)*.14;m.scale.z+=(target-m.scale.z)*.14}});ocean.material.uniforms.time.value=performance.now()*.001;controls.update();renderer.render(scene,camera);updateStarterGuideCue()})();
 }
 function hasAdjacentRoad(i,b){
 const row=Math.floor(i/MAP_COLS),col=i%MAP_COLS;

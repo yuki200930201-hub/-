@@ -20,8 +20,7 @@ body{background:#a9e0fb;color:var(--ink);font-family:"M PLUS Rounded 1c",sans-se
 .starter-guide-guided #gameMenu > .menu-foot,
 .starter-guide-guided #gameMenu .menu-heading small{display:none}
 .starter-guide-guided #gameHud button:disabled{cursor:default}
-.starter-guide-guided .starter-guide-target:not(:disabled),
-.starter-guide-guided #confirmPlacement:not(:disabled){outline:2px solid #398b5b;outline-offset:2px}
+.starter-guide-guided #starterGuide{background:#fff9df;border-color:#c87810;border-left-width:6px;box-shadow:0 6px 22px #36210a40}
 .brand-subtitle{font-size:11px;color:#9b8a70}
 .brand-edit{color:#96631e;font-size:14px}
 .stats{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
@@ -349,3 +348,33 @@ button.secondary{background:#e9eff4;color:#536273}
 #myFriendCode {user-select:all;overflow-wrap:anywhere}
 .friend-map {max-width:100%;max-height:56dvh;overflow:auto;background:#284d57;border-radius:.4rem;border:1px solid #75958f}
 .friend-map canvas {display:block;height:auto;max-width:none;image-rendering:pixelated}
+
+/* 初回チュートリアルの案内 */
+.starter-guide-guided button.starter-guide-focus,
+.starter-guide-guided #confirmPlacement.starter-guide-focus{
+  background:#ffda55;color:#32220d;border-color:#8b5416;
+  outline:3px solid #5b3718;outline-offset:1px;box-shadow:0 0 0 7px #ffe172;
+}
+.starter-guide-guided button.starter-guide-focus small{color:#52391e}
+.starter-guide-guided #answers.starter-guide-focus{background:#fff4bd;border-radius:10px;outline:3px solid #9d581b;outline-offset:5px}
+#starterGuideShade{position:fixed;z-index:1003;pointer-events:none;border-radius:16px;box-shadow:0 0 0 150vmax rgba(92,100,111,.28)}
+#starterGuideShade[data-map]{border-radius:50%}
+#starterGuideCue{position:fixed;z-index:1004;pointer-events:none}
+#starterGuideCueLabel{
+  position:absolute;bottom:11px;left:0;transform:translateX(-50%);padding:6px 12px;
+  border:2px solid #5b3718;border-radius:10px;background:#ffda55;color:#32220d;
+  font-size:13px;font-weight:800;white-space:nowrap;box-shadow:0 3px 11px #28170860;
+}
+#starterGuideCueLabel::after{
+  content:"";position:absolute;top:100%;left:50%;transform:translateX(-50%);
+  border:7px solid transparent;border-top-color:#5b3718;
+}
+#starterGuideCue[data-below] #starterGuideCueLabel{top:11px;bottom:auto}
+#starterGuideCue[data-below] #starterGuideCueLabel::after{top:auto;bottom:100%;border-top-color:transparent;border-bottom-color:#5b3718}
+#starterGuideCue[data-map]::before{
+  content:"";position:absolute;left:0;top:0;width:38px;height:38px;transform:translate(-50%,-50%);
+  border:3px solid #fff3ac;border-radius:50%;background:#ffcf4670;
+  box-shadow:0 0 0 2px #5b3718,0 0 0 6px #ffda5570;
+}
+#starterGuideCue[data-map] #starterGuideCueLabel{bottom:23px}
+#starterGuideCue[data-map][data-below] #starterGuideCueLabel{top:23px;bottom:auto}
