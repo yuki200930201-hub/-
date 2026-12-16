@@ -378,3 +378,37 @@ button.secondary{background:#e9eff4;color:#536273}
 }
 #starterGuideCue[data-map] #starterGuideCueLabel{bottom:23px}
 #starterGuideCue[data-map][data-below] #starterGuideCueLabel{top:23px;bottom:auto}
+
+/* 貿易センター */
+.trade-dialog{width:min(410px,calc(100% - 28px))}
+.trade-dialog h2{font-size:1.25rem}
+.trade-dialog .close-menu,.trade-dialog .action{min-height:44px}
+.trade-intro,.trade-balance{margin:8px 0;font-size:.88rem}
+.trade-balance{color:#755322;font-weight:800}
+.trade-modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.trade-modes [aria-pressed="true"]{background:#245c3e;color:#fff;border-color:#245c3e}
+#tradeForm{display:grid;gap:5px}
+#tradeForm label{font-size:.85rem;font-weight:800}
+#tradeForm select,#tradeForm input{width:100%;min-width:0;min-height:44px;padding:7px 9px;border:1px solid #b9cbc2;border-radius:9px;background:#fff;color:inherit;font:inherit;font-size:16px}
+#tradeForm input{width:7rem}
+#tradeForm p,#tradeNotice{margin:2px 0;font-size:.85rem}
+#tradeForm p:empty,#tradeNotice:empty{display:none}
+#tradeTotal,#tradeNotice{font-weight:800}
+#tradeHint{color:#872f22}
+#tradeNotice{margin-top:9px;color:#245c3e}
+#tradeForm button:disabled{opacity:.48;cursor:default}
+
+.trade-dialog [hidden]{display:none!important}
+#exchangeForm,#exchangeChoice{display:grid;gap:7px}
+#exchangeForm label{font-size:.85rem;font-weight:800}
+#exchangeForm select{width:100%;min-width:0;min-height:44px;padding:7px 9px;border:1px solid #b9cbc2;border-radius:9px;background:#fff;color:inherit;font:inherit;font-size:16px}
+#exchangeStock,#exchangeQuote{font-size:.85rem;margin:4px 0;white-space:pre-line}
+#exchangeForm button:disabled{opacity:.48;cursor:default}
+
+.land-dialog h2{font-size:1.25rem}
+.land-dialog .close-menu,.land-dialog .action{min-height:44px}
+.land-dialog p{font-size:.85rem;margin:6px 0;white-space:pre-line}
+#landForm{display:grid;gap:7px}
+#landForm label{font-size:.85rem;font-weight:800}
+#landDirection{width:100%;min-height:44px;padding:7px 9px;border:1px solid #b9cbc2;border-radius:9px;background:#fff;color:inherit;font:inherit;font-size:16px}
+#landForm button:disabled{opacity:.48;cursor:default}

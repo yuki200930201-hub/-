@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=starter-guide-cues">
+<link rel="stylesheet" href="style.css?v=trade-land-20261216">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -119,6 +119,10 @@
       <div class="satisfaction-row" data-satisfaction="garbage"><div class="satisfaction-row-head"><span>🗑️ ゴミ処理</span><strong><span class="satisfaction-value">100%</span> <small class="satisfaction-quantity">0 / 0</small></strong></div><div class="satisfaction-meter"><span class="satisfaction-fill"></span></div></div>
     </div>
     <p class="satisfaction-bonus-note">🌳 公園・娯楽施設ボーナス：＋α（別途実装予定）</p>
+  </section>
+  <section class="menu-section">
+    <h2>🗺️ 土地</h2>
+    <button id="openLandExpansion" class="action secondary" type="button" aria-haspopup="dialog" aria-controls="landDialog">土地拡張</button>
   </section>
   <section class="menu-section">
     <h2>💾 データ管理</h2>
@@ -245,6 +249,62 @@
   </div>
   <div id="satisfactionDialogDetails"></div>
 </dialog>
+<dialog id="landDialog" class="hud-dialog land-dialog" aria-labelledby="landTitle">
+  <div class="hud-dialog-heading">
+    <h2 id="landTitle">🗺️ 土地拡張</h2>
+    <form method="dialog"><button class="close-menu" type="submit" aria-label="土地拡張を閉じる" autofocus>×</button></form>
+  </div>
+  <p id="landDetails"></p>
+  <form id="landForm">
+    <label for="landDirection">広げたい方向</label>
+    <select id="landDirection">
+      <option value="north">北側</option><option value="east">東側</option>
+      <option value="south">南側</option><option value="west">西側</option>
+    </select>
+    <p id="landCost"></p>
+    <p id="landStatus" role="status"></p>
+    <button id="confirmLandExpansion" class="action" type="submit" disabled>8×8マスを解放する</button>
+  </form>
+</dialog>
+<dialog id="tradeDialog" class="hud-dialog trade-dialog" aria-labelledby="tradeTitle">
+  <div class="hud-dialog-heading">
+    <h2 id="tradeTitle">📦 貿易センター</h2>
+    <form method="dialog"><button class="close-menu" type="submit" aria-label="貿易センターを閉じる" autofocus>×</button></form>
+  </div>
+  <p class="trade-intro">基本素材は購入・売却、加工品は売却できるよ。</p>
+  <p id="tradeBalance" class="trade-balance"></p>
+  <div class="trade-modes" role="group" aria-label="取引の種類">
+    <button id="tradeBuy" class="action secondary" type="button" aria-pressed="true">購入</button>
+    <button id="tradeSell" class="action secondary" type="button" aria-pressed="false">売却</button>
+    <button id="tradeExchange" class="action secondary" type="button" aria-pressed="false">交換</button>
+  </div>
+  <form id="tradeForm">
+    <label for="tradeItem">品物</label>
+    <select id="tradeItem" required></select>
+    <p id="tradeOwned"></p>
+    <label for="tradeQuantity">個数</label>
+    <input id="tradeQuantity" type="number" inputmode="numeric" min="1" max="99" step="1" value="1" required>
+    <p id="tradeTotal" aria-live="polite"></p>
+    <p id="tradeHint" aria-live="polite"></p>
+    <button id="tradeSubmit" class="action" type="submit" disabled>購入する</button>
+  </form>
+  <form id="exchangeForm" hidden>
+    <label for="exchangeType">交換先</label>
+    <select id="exchangeType">
+      <option value="land">土地拡張アイテム</option>
+      <option value="housing">近未来住宅の強化アイテム</option>
+      <option value="park">公園用グリーンメダル</option>
+    </select>
+    <div id="exchangeChoice">
+      <label for="exchangeItem" id="exchangeItemLabel">受け取るアイテム</label>
+      <select id="exchangeItem"></select>
+    </div>
+    <p id="exchangeStock"></p>
+    <p id="exchangeQuote" aria-live="polite"></p>
+    <button id="exchangeSubmit" class="action" type="submit" disabled>交換する</button>
+  </form>
+  <p id="tradeNotice" role="status"></p>
+</dialog>
 <dialog id="productionConfirm" class="hud-dialog" aria-labelledby="productionConfirmTitle" aria-describedby="productionConfirmOutput productionConfirmCost">
   <div class="action-confirm-heading">
     <span id="productionConfirmIcon" class="action-confirm-icon" aria-hidden="true">📦</span>
@@ -311,6 +371,8 @@
 <script src="production-data.js?v=production-20261214"></script>
 <script src="friends.js?v=automatic-friend-code"></script>
 <script src="cloud-save.js?v=automatic-friend-code"></script>
-<script src="game.js?v=starter-guide-cues"></script>
+<script src="trade-exchange.js?v=trade-land-20261216"></script>
+<script src="land-expansion.js?v=trade-land-20261216"></script>
+<script src="game.js?v=trade-land-20261216"></script>
 </body>
 </html>

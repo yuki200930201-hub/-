@@ -4,8 +4,10 @@ const MAP_COLS=288,MAP_ROWS=144,TOTAL=MAP_COLS*MAP_ROWS,CELL_SPACING=.55,CELL_SI
 const OLD_MAP_SIZE=72,PREVIOUS_MAP_SIZE=144;
 const MAP_EDGE_X=MAP_COLS*CELL_SPACING/2,MAP_EDGE_Z=MAP_ROWS*CELL_SPACING/2;
 const MAP_OFFSET_X=MAP_EDGE_X-CELL_SPACING/2,MAP_OFFSET_Z=MAP_EDGE_Z-CELL_SPACING/2;
-const SAVE_KEYS=['english-town-3d-save-v6','english-town-3d-save-v5','english-town-3d-save-v4','english-town-3d-save-v3','english-town-3d-save-v2'];
+const SAVE_KEYS=['english-town-3d-save-v7','english-town-3d-save-v6','english-town-3d-save-v5','english-town-3d-save-v4','english-town-3d-save-v3','english-town-3d-save-v2'];
 const [KEY]=SAVE_KEYS;
+const landMap=LAND_EXPANSION.create(MAP_COLS,MAP_ROWS);
+let landOverlay=null;
 const DEFAULT_TOWN_NAME='English Town 3D';
 const NEW_TOWN_STARTER_GUIDE='active';
 const COMPLETED_STARTER_GUIDE='complete-with-infrastructure';
@@ -20,7 +22,9 @@ const PREVIOUS_LAYOUTS=new Map([
 ]);
 // プレイヤーの人口レベル設定。Lv.1のみチュートリアル用の必要人口。
 const FIRST_LEVEL_POPULATION=5,POPULATION_PER_LEVEL=15,POPULATION_LEVEL_INTERVAL=5,POPULATION_LEVEL_INCREMENT=5;
-const MATERIALS={...PRODUCTION_ITEMS,stone:{name:'石材（旧資材）',emoji:'🪨',level:Infinity,legacy:true}};
+const FUTURE_UPGRADE_ITEM={future_home:'smart_core',eco_tower:'eco_module',mega_tower:'structure_unit'};
+const HOUSING_TOKENS=Object.fromEntries(Object.entries(TRADE_EXCHANGE.housing).map(([id,name])=>[id,{name,emoji:'🔷',level:0,facility:'housing_tokens'}]));
+const MATERIALS={...PRODUCTION_ITEMS,...HOUSING_TOKENS,stone:{name:'石材（旧資材）',emoji:'🪨',level:Infinity,legacy:true}};
 const RECIPES=PRODUCTION_RECIPES;
 const STORE_BY_ID=new Map(PRODUCTION_STORES.map(store=>[store.id,store]));
 const PRODUCTION_FACILITIES=new Set(['factory',...STORE_BY_ID.keys()]);
@@ -167,7 +171,7 @@ const QUIZ=[
 ['environment','環境',['経験','環境','文化']],['improve','改善する',['改善する','想像する','招待する']],['culture','文化',['文化','自然','歴史']],['opportunity','機会',['理由','機会','結果']],
 ['comfortable','快適な',['快適な','複雑な','危険な']],['instead','その代わりに',['たとえば','その代わりに','さらに']],['prepare','準備する',['準備する','参加する','比較する']],['successful','成功した',['失敗した','成功した','有名な']]
 ];
-let state={townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,selected:null,moveSource:null,current:null,answered:false,activeFactory:null,activeMaterial:null,infraGuideSeen:[],infraGuidePending:[],infraGuideFocus:[]};
+let state={townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,selected:null,moveSource:null,current:null,answered:false,activeFactory:null,activeMaterial:null,infraGuideSeen:[],infraGuidePending:[],infraGuideFocus:[]};
 // wood/coin の旧定義は旧建物の返金互換に使い、新しい費用はこの関数で管理。
 function legacyCost(b){return Object.fromEntries(Object.entries({wood:b.wood||0,coin:b.coin||0}).filter(([,n])=>n>0))}
 function constructionCost(b){
@@ -180,7 +184,11 @@ return legacyCost(b);
 // producible items. Draw once per home and stage rather than on every render.
 function residentialUpgradeCost(item,b,target,remember=false){
 const next=RESIDENTIAL_LEVELS[b.id][target-1];
-if(next.materials)return next.materials;
+if(next.materials){
+const upgradeToken=FUTURE_UPGRADE_ITEM[b.id];
+const token=upgradeToken&&target===1?'smart_core':upgradeToken;
+return token?{...next.materials,[token]:1}:next.materials;
+}
 const base=target===1&&b.id==='house'?'iron':'wood';
 const units=target===1?b.wood:next.wood;
 if(item.nextUpgradeCost)return item.nextUpgradeCost;
@@ -206,12 +214,331 @@ function costLabel(cost){return Object.entries(cost).filter(([,n])=>n>0).map(([k
 function cleanCost(value,fallback){if(!value||typeof value!=='object'||Array.isArray(value))return {...fallback};return Object.fromEntries(Object.entries(value).filter(([k,n])=>(k==='coin'||Object.prototype.hasOwnProperty.call(MATERIALS,k))&&Number.isSafeInteger(n)&&n>0))}
 function refundCost(item,b){return Object.fromEntries(Object.entries(cleanCost(item.constructionCost,legacyCost(b))).map(([k,n])=>[k,Math.floor(n/2)]).filter(([,n])=>n>0))}
 function credit(cost){Object.entries(cost).forEach(([k,n])=>changeResource(k,n))}
+const TRADE_MAX_QUANTITY=99;
+const TRADE_CENTER=BUILDINGS.find(b=>b.id==='trade_center');
+const tradeDialog=document.getElementById('tradeDialog');
+const tradeForm=document.getElementById('tradeForm');
+const tradeItem=document.getElementById('tradeItem');
+const tradeQuantity=document.getElementById('tradeQuantity');
+const tradeBuy=document.getElementById('tradeBuy');
+const tradeSell=document.getElementById('tradeSell');
+const tradeNotice=document.getElementById('tradeNotice');
+let tradeAnchor=null,tradeMode='buy';
+
+// 仮の固定価格。基本素材は解放段階別。加工品は材料の売値と生産数で評価する。
+function basicTradePrice(item,mode){
+const tier=item.level>=19?2:item.level>=11?1:0;
+return (mode==='buy'?4:1)+tier;
+}
+const tradeSellPrices=new Map();
+function tradeUnitPrice(k,mode){
+if(!Object.hasOwn(PRODUCTION_ITEMS,k))return null;
+const item=PRODUCTION_ITEMS[k];
+if(item.facility==='factory')return basicTradePrice(item,mode);
+if(mode!=='sell')return null;
+if(!tradeSellPrices.has(k)){
+const recipe=RECIPES[k];
+const inputs=Object.entries(recipe.cost).reduce((sum,[id,n])=>sum+tradeUnitPrice(id,'sell')*n,0);
+tradeSellPrices.set(k,Math.floor(inputs/recipe.amount)+1);
+}
+return tradeSellPrices.get(k);
+}
+function activeTradeCenter(){
+return tradeDialog?.open&&Number.isInteger(tradeAnchor)&&state.grid[tradeAnchor]?.id===TRADE_CENTER.id&&state.level>=requiredConstructionLevel(TRADE_CENTER);
+}
+function tradeQuote(k,mode,quantity){
+if(!activeTradeCenter()||!saveWritable)return {error:'この街では取引できないよ。'};
+if(tradeMode==='exchange'||mode!=='buy'&&mode!=='sell')return {error:'購入か売却を選んでね。'};
+const unit=tradeUnitPrice(k,mode);
+if(unit===null||!resourceUnlocked(k))return {error:'取引する品物を選んでね。'};
+if(!Number.isSafeInteger(quantity)||quantity<1||quantity>TRADE_MAX_QUANTITY)return {error:'個数は1〜'+TRADE_MAX_QUANTITY+'個で入力してね。'};
+const total=quantity*unit;
+const cost=mode==='buy'?{coin:total}:{[k]:quantity};
+const gain=mode==='buy'?{[k]:quantity}:{coin:total};
+if(!canPay(cost))return {total,error:mode==='buy'?'コインが足りないよ。':'持っている個数を超えているよ。'};
+if(!developerResourcesEnabled()&&Object.entries(gain).some(([id,n])=>!Number.isSafeInteger(resourceCount(id)+n)))return {total,error:'これ以上は持てないよ。'};
+return {total,cost,gain};
+}
+function renderTradeQuote(){
+const quantity=tradeQuantity.valueAsNumber,k=tradeItem.value;
+const quote=tradeQuote(k,tradeMode,quantity),buying=tradeMode==='buy';
+document.getElementById('tradeBalance').textContent='🪙 コイン '+resourceLabel('coin');
+document.getElementById('tradeOwned').textContent=k?'所持：'+resourceLabel(k)+' 個':'';
+document.getElementById('tradeTotal').textContent=quote.total===undefined?'':(buying?'支払い：':'受け取り：')+quote.total+' コイン';
+document.getElementById('tradeHint').textContent=k?(quote.error||''):(buying?'購入できる基本素材がないよ。':tradeItem.disabled?'売れる品物を持っていないよ。':'次に売る品物を選んでね。');
+tradeQuantity.disabled=!k;
+const submit=document.getElementById('tradeSubmit');submit.disabled=!!quote.error;
+submit.textContent=buying?'購入する':'売却する';
+return quote;
+}
+function renderTradeItems(preferred){
+const buying=tradeMode==='buy';
+tradeBuy.setAttribute('aria-pressed',String(buying));tradeSell.setAttribute('aria-pressed',String(!buying));
+const items=Object.entries(PRODUCTION_ITEMS).filter(([k,item])=>resourceUnlocked(k)&&(buying?item.facility==='factory':resourceCount(k)>0));
+tradeItem.replaceChildren();
+for(const [k,item] of items){
+const option=document.createElement('option');option.value=k;
+option.textContent=item.emoji+' '+item.name+'（'+tradeUnitPrice(k,tradeMode)+'コイン／個）';
+tradeItem.append(option);
+}
+if(!items.length){
+const option=document.createElement('option');option.textContent=buying?'購入できる品物なし':'売却できる品物なし';option.value='';tradeItem.append(option);
+}else if(items.some(([k])=>k===preferred))tradeItem.value=preferred;
+else if(preferred){
+const option=document.createElement('option');option.textContent='次に売る品物を選択';option.value='';option.disabled=true;
+tradeItem.prepend(option);tradeItem.value='';
+}
+tradeItem.disabled=!items.length;
+renderTradeQuote();
+}
+function openTradeCenter(anchor){
+if(!tradeDialog||tradeDialog.open||state.grid[anchor]?.id!==TRADE_CENTER.id)return;
+const level=requiredConstructionLevel(TRADE_CENTER);
+if(state.level<level){toast(TRADE_CENTER.name+'は街 Lv.'+level+' で利用できるよ');return;}
+if(!saveWritable){toast('セーブを読み込めないため、取引できないよ');return;}
+setMenuOpen(false);tradeAnchor=anchor;tradeMode='buy';tradeQuantity.value='1';tradeNotice.textContent='';
+tradeDialog.showModal();tradeDialog.scrollTop=0;renderTradeMode();
+}
+const exchangeForm=document.getElementById('exchangeForm');
+const exchangeType=document.getElementById('exchangeType');
+const exchangeItem=document.getElementById('exchangeItem');
+const exchangeQuote=document.getElementById('exchangeQuote');
+const exchangeStock=document.getElementById('exchangeStock');
+const exchangeSubmit=document.getElementById('exchangeSubmit');
+const tradeExchange=document.getElementById('tradeExchange');
+const exchangeLevel=type=>type==='land'?TRADE_EXCHANGE.landLevel:type==='housing'?RESIDENTIAL_LEVELS.future_home[0].playerLevel:requiredConstructionLevel(TRADE_CENTER);
+function exchangeTypes(){return ['land','housing','park'];}
+function ensureExchangeOrder(type){
+const key=type+'Order';
+if(!state.exchange[key]&&activeTradeCenter()&&saveWritable&&state.level>=exchangeLevel(type)){
+state.exchange[key]=TRADE_EXCHANGE.draw(state.level);
+if(state.exchange[key]&&!save(false))state.exchange[key]=null;
+}
+}
+function exchangePrice(type,k){
+if(!activeTradeCenter()||!saveWritable||tradeMode!=='exchange'||!exchangeTypes().includes(type))return null;
+if(state.level<exchangeLevel(type))return null;
+if(type==='park'){
+const amount=TRADE_EXCHANGE.parkValue(k);
+if(amount===null||!resourceUnlocked(k))return null;
+return {cost:{[k]:1},amount};
+}
+if(type==='land'&&!Object.hasOwn(TRADE_EXCHANGE.land,k))return null;
+const cost=TRADE_EXCHANGE.cost(state.exchange[type+'Order']);
+return cost?{cost,amount:1}:null;
+}
+function renderExchangeQuote(){
+const type=exchangeType.value,k=exchangeItem.value;
+const height=exchangeLevel(type),locked=state.level<height;
+const quote=exchangePrice(type,k);
+const wallet=type==='land'?Object.entries(TRADE_EXCHANGE.land).map(([id,name])=>name+' '+state.exchange.land[id]+'個').join(' ／ '):
+type==='housing'?Object.entries(TRADE_EXCHANGE.housing).map(([id,name])=>name+' '+resourceLabel(id)+'個').join(' ／ '):
+'所持：'+TRADE_EXCHANGE.parkName+' '+state.exchange.park+'枚';
+exchangeStock.textContent=wallet;
+const reward=type==='land'?TRADE_EXCHANGE.land[k]+' ×1':type==='housing'?'強化アイテム3種類のうちランダムで1個':TRADE_EXCHANGE.parkName+' ×'+quote?.amount+'枚';
+const labels=quote?Object.entries(quote.cost).map(([id,n])=>MATERIALS[id].name+' ×'+n+'（所持 '+resourceLabel(id)+'）').join('、'):'';
+const affordable=!!quote&&canPay(quote.cost);
+exchangeQuote.textContent=locked?'街Lv.'+height+' で解放':
+!quote?(type==='park'?'交換できる加工品を持っていないよ。':'交換の要求を読み込めなかったよ。'):
+'渡す：'+labels+'\n受け取る：'+reward+(affordable?'':'\n必要な品物が足りないか、まだ解放されていないよ。');
+const balance=type==='land'?state.exchange.land[k]:type==='park'?state.exchange.park:null;
+exchangeSubmit.disabled=!affordable||(!developerResourcesEnabled()&&balance!==null&&!Number.isSafeInteger(balance+quote.amount));
+return exchangeSubmit.disabled?null:quote;
+}
+function renderExchange(preferred){
+const type=exchangeType.value,locked=state.level<exchangeLevel(type);
+if(type!=='park')ensureExchangeOrder(type);
+const choices=type==='land'?Object.entries(TRADE_EXCHANGE.land):
+type==='park'?Object.entries(PRODUCTION_ITEMS).filter(([id])=>TRADE_EXCHANGE.isCrafted(id)&&resourceUnlocked(id)&&resourceCount(id)>0)
+.map(([id,item])=>[id,item.name+'（'+TRADE_EXCHANGE.parkValue(id)+'枚）']):[];
+document.getElementById('exchangeChoice').hidden=type==='housing'||locked;
+document.getElementById('exchangeItemLabel').textContent=type==='park'?'渡す加工品':'受け取るアイテム';
+exchangeItem.replaceChildren();
+for(const [value,label] of choices){
+const option=document.createElement('option');option.value=value;option.textContent=label;exchangeItem.append(option);
+}
+if(choices.some(([id])=>id===preferred))exchangeItem.value=preferred;
+else if(preferred&&type==='park'&&choices.length){
+const option=document.createElement('option');option.value='';option.textContent='次の加工品を選択';
+exchangeItem.prepend(option);exchangeItem.value='';
+}
+exchangeItem.disabled=locked||!choices.length;
+renderExchangeQuote();
+}
+function submitExchange(e){
+e.preventDefault();
+const type=exchangeType.value,k=exchangeItem.value;
+const quote=renderExchangeQuote();if(!quote)return;
+const received=type==='housing'?TRADE_EXCHANGE.pickHousing():k;
+const label=type==='land'?TRADE_EXCHANGE.land[received]:type==='housing'?TRADE_EXCHANGE.housing[received]:TRADE_EXCHANGE.parkName;
+const nextHousing=resourceCount(received)+1;
+if(type==='housing'&&!developerResourcesEnabled()&&!Number.isSafeInteger(nextHousing))return;
+if(developerResourcesEnabled()){
+tradeNotice.textContent='試しに交換：'+label+' ×'+quote.amount+'。開発者モードのため所持数は変わらないよ。';return;
+}
+const beforeMaterials={...state.materials},beforeExchange=TRADE_EXCHANGE.clean(state.exchange);
+if(!pay(quote.cost))return;
+if(type==='park')state.exchange.park+=quote.amount;
+else {
+if(type==='land')state.exchange.land[received]++;
+else changeResource(received,1);
+state.exchange[type+'Order']=TRADE_EXCHANGE.draw(state.level);
+}
+if(!save(false)){
+state.materials=beforeMaterials;state.exchange=beforeExchange;
+tradeNotice.textContent='保存できなかったため、交換を取り消したよ。';
+renderExchangeQuote();return;
+}
+update();renderExchange(k);
+tradeNotice.textContent=label+' ×'+quote.amount+' を受け取ったよ。';
+}
+function renderTradeMode(){
+const exchanging=tradeMode==='exchange';
+tradeForm.hidden=exchanging;exchangeForm.hidden=!exchanging;
+tradeExchange.setAttribute('aria-pressed',String(exchanging));
+if(exchanging){
+tradeBuy.setAttribute('aria-pressed','false');tradeSell.setAttribute('aria-pressed','false');
+renderExchange();
+}else renderTradeItems();
+}
+function bindTradeCenter(){
+if(!tradeDialog)return;
+const setMode=mode=>{
+if(tradeMode===mode)return;
+tradeMode=mode;tradeQuantity.value='1';tradeNotice.textContent='';renderTradeMode();
+};
+tradeBuy.addEventListener('click',()=>setMode('buy'));tradeSell.addEventListener('click',()=>setMode('sell'));
+tradeExchange.addEventListener('click',()=>setMode('exchange'));
+exchangeType.addEventListener('change',()=>{tradeNotice.textContent='';renderExchange();});
+exchangeItem.addEventListener('change',()=>{tradeNotice.textContent='';renderExchangeQuote();});
+exchangeForm.addEventListener('submit',submitExchange);
+tradeItem.addEventListener('change',()=>{tradeQuantity.value='1';tradeNotice.textContent='';renderTradeQuote();});
+tradeQuantity.addEventListener('input',()=>{tradeNotice.textContent='';renderTradeQuote();});
+tradeDialog.addEventListener('close',()=>{if(!tradeDialog.open)tradeAnchor=null;});
+tradeForm.addEventListener('submit',e=>{
+e.preventDefault();
+const k=tradeItem.value,quantity=tradeQuantity.valueAsNumber;
+const quote=renderTradeQuote();
+if(quote.error)return;
+const beforeCoin=state.coin,beforeItem=state.materials[k];
+if(!pay(quote.cost))return;
+credit(quote.gain);
+if(!save(false)){
+state.coin=beforeCoin;state.materials[k]=beforeItem;
+tradeNotice.textContent='保存できなかったため、取引を取り消したよ。';
+renderTradeQuote();return;
+}
+update();
+tradeNotice.textContent=PRODUCTION_ITEMS[k].name+' ×'+quantity+' を'+(tradeMode==='buy'?'購入':'売却')+'したよ。'+(developerResourcesEnabled()?'（開発者モード：通常の残高は変わらないよ）':'');
+tradeQuantity.value='1';renderTradeItems(k);
+});
+}
+const landDialog=document.getElementById('landDialog');
+const landDirection=document.getElementById('landDirection');
+const landButton=document.getElementById('openLandExpansion');
+const landConfirm=document.getElementById('confirmLandExpansion');
+const landStatus=document.getElementById('landStatus');
+let openLandIds=new Set(),landMask=[];
+function rebuildLandMask(){
+openLandIds=new Set([...landMap.baseIds(state.land.mode),...state.land.bought,...state.land.existing]);
+landMask=new Uint8Array(TOTAL);
+for(const plot of landMap.plots)if(openLandIds.has(plot.id))for(const i of plot.cells)landMask[i]=1;
+}
+function landCellOpen(i){return Number.isInteger(i)&&i>=0&&i<TOTAL&&landMask[i]===1;}
+function carryExistingLand(){
+const found=landMap.occupiedPlots(state.grid,item=>{
+const def=BUILDINGS.find(b=>b.id===item.id);
+return def?[def.cols,def.rows]:[1,1];
+});
+const alreadyOpen=new Set([...state.land.bought,...landMap.baseIds(state.land.mode)]);
+state.land.existing=[...new Set([...state.land.existing,...found])].filter(id=>!alreadyOpen.has(id));
+rebuildLandMask();
+}
+function grantFirstLandReward(){
+if(!saveWritable||state.land.starterGranted||state.level<TRADE_EXCHANGE.landLevel)return;
+state.land.starterGranted=true;
+for(const k of Object.keys(TRADE_EXCHANGE.land)){
+if(Number.isSafeInteger(state.exchange.land[k]+1))state.exchange.land[k]++;
+}
+}
+function landQuote(){
+const dir=landDirection.value;
+const choices=landMap.available(dir,openLandIds,state.land.mode);
+const cost=landMap.nextCost(state.land);
+const enough=Object.keys(TRADE_EXCHANGE.land).every(id=>state.exchange.land[id]>=cost);
+return {plot:choices[0],cost,enough,locked:state.level<TRADE_EXCHANGE.landLevel,canSave:saveWritable};
+}
+function renderLandDialog(){
+const {plot,cost,enough,locked,canSave}=landQuote();
+for(const option of landDirection.options){
+const count=landMap.available(option.value,openLandIds,state.land.mode).length;
+option.textContent=LAND_EXPANSION.DIRECTIONS[option.value]+'側（候補 '+count+' 区画）';
+}
+const owned=Object.entries(TRADE_EXCHANGE.land).map(([id,label])=>label+' '+state.exchange.land[id]+' / '+cost).join(' ／ ');
+document.getElementById('landCost').textContent='必要：各'+cost+'個\n'+owned;
+document.getElementById('landDetails').textContent=(state.land.mode==='starter'?'初期エリアは16×16マス。':'以前から使えたエリアは維持するよ。')+' 解放した追加区画：'+state.land.bought.length+'。';
+landStatus.textContent=!canSave?'セーブを読み込めないため、拡張できないよ。':locked?'街Lv.'+TRADE_EXCHANGE.landLevel+'で解放するよ。':!plot?'この方向に解放できる区画はないよ。':!enough?'拡張アイテムが足りないよ。貿易センターで交換できるよ。':state.land.mode==='starter'?'選んだ方向で、今使える土地に隣り合う区画を1つ開くよ。':'選んだ方向の外周で、中央に近い未解放区画を1つ開くよ。';
+landConfirm.disabled=!canSave||locked||!plot||!enough;
+landConfirm.textContent=plot?LAND_EXPANSION.DIRECTIONS[plot.dir]+'側の8×8マスを解放する':'区画を解放する';
+}
+function refreshLandOverlay(){
+if(!scene||!landOverlay)return;
+const matrix=new THREE.Matrix4(),half=(LAND_EXPANSION.SIZE-1)*CELL_SPACING/2;
+let n=0;
+for(const plot of landMap.plots){
+if(openLandIds.has(plot.id))continue;
+const tile=tiles[plot.row*MAP_COLS+plot.col];
+landOverlay.setMatrixAt(n++,matrix.makeTranslation(tile.x+half,.067,tile.z+half));
+}
+landOverlay.count=n;landOverlay.instanceMatrix.needsUpdate=true;
+}
+function createLandOverlay(){
+const width=LAND_EXPANSION.SIZE*CELL_SPACING;
+const geometry=new THREE.PlaneGeometry(width-.025,width-.025).rotateX(-Math.PI/2);
+const material=new THREE.MeshBasicMaterial({color:0x435c6f,transparent:true,opacity:.61,depthWrite:false});
+landOverlay=new THREE.InstancedMesh(geometry,material,landMap.plots.length);
+landOverlay.frustumCulled=false;landOverlay.renderOrder=2;
+landOverlay.name='locked-land';scene.add(landOverlay);
+refreshLandOverlay();
+}
+function focusLandPlot(plot){
+const half=(LAND_EXPANSION.SIZE-1)*CELL_SPACING/2,origin=tiles[plot.row*MAP_COLS+plot.col];
+const x=origin.x+half,z=origin.z+half;
+const offset=camera.position.clone().sub(controls.target).setLength(15);
+controls.target.set(x,0,z);camera.position.copy(controls.target).add(offset);controls.update();
+}
+function bindLandExpansion(){
+if(!landDialog)return;
+landButton.addEventListener('click',()=>{
+if(state.selected)cancelSelectedTool();
+setMenuOpen(false);
+renderLandDialog();landDialog.showModal();
+});
+landDirection.addEventListener('change',renderLandDialog);
+document.getElementById('landForm').addEventListener('submit',event=>{
+event.preventDefault();
+if(!landDialog.open)return;
+const {plot,cost,enough,locked,canSave}=landQuote();
+if(!plot||!enough||locked||!canSave){renderLandDialog();return;}
+const previousWallet={...state.exchange.land};
+for(const k of Object.keys(TRADE_EXCHANGE.land))state.exchange.land[k]-=cost;
+state.land.bought.push(plot.id);
+if(!save(false)){
+state.land.bought.pop();state.exchange.land=previousWallet;renderLandDialog();
+landStatus.textContent='保存できなかったので、区画もアイテムも変更していないよ。';return;
+}
+rebuildLandMask();refreshLandOverlay();refreshLandscape();
+landDialog.close();if(scene)focusLandPlot(plot);update();
+toast('🗺️ '+LAND_EXPANSION.DIRECTIONS[plot.dir]+'側に8×8マスの区画を解放したよ！');
+});
+}
+
 function updateMaterialInventory(){
 document.getElementById('materialSummary').textContent=state.level===1?'鉄 '+resourceLabel('iron'):'資材・商品'+(developerResourcesEnabled()?' ∞':'');
 if(!materialsDialog.open)return;
 const root=document.getElementById('materialInventory');root.replaceChildren();
 const entries=Object.entries(MATERIALS).filter(([k])=>resourceUnlocked(k));
-const groups=[['factory','基本素材'],...PRODUCTION_STORES.map(store=>[store.id,store.name])];
+const groups=[['factory','基本素材'],...(state.level>=RESIDENTIAL_LEVELS.future_home[0].playerLevel?[['housing_tokens','近未来住宅の強化']]:[]),...PRODUCTION_STORES.map(store=>[store.id,store.name])];
 for(const [facility,title] of groups){
 const items=entries.filter(([,m])=>m.facility===facility);
 if(!items.length)continue;
@@ -517,7 +844,7 @@ if(status)status.textContent=count+'マスの道路をプレビュー中。✓�
 if(confirm)confirm.disabled=count===0;
 }
 function addRoadPreviewCell(index){
-if(!Number.isInteger(index)||index<0||index>=TOTAL||state.grid[index]||roadPreviewCells.has(index))return;
+if(!landCellOpen(index)||state.grid[index]||roadPreviewCells.has(index))return;
 if(!roadPreviewGroup){
 roadPreviewGroup=new THREE.Group();
 roadPreviewGeometry=new THREE.BoxGeometry(CELL_SPACING,.14,CELL_SPACING);
@@ -564,7 +891,7 @@ updateRoadPreviewStatus();
 }
 function confirmRoadPlacement(){
 if(state.selected!=='road'||roadPreviewCells.size===0||!starterGuideAllowsTool('road'))return;
-const cells=Array.from(roadPreviewCells).filter(index=>!state.grid[index]);
+const cells=Array.from(roadPreviewCells).filter(index=>landCellOpen(index)&&!state.grid[index]);
 if(!cells.length){toast('設置できる空きマスがないよ');disposeRoadPreviewObjects();updateRoadPreviewStatus();return;}
 const guided=restrictedStarterStep!==null;
 cells.forEach(index=>{state.grid[index]={id:'road'};});
@@ -587,11 +914,12 @@ function checkBuildingPlacement(index,b){
 if(!starterGuideAllowsTool(b.id))return {valid:false,reason:'チュートリアルで案内中の建物を選んでね'};
 const requiredLevel=requiredConstructionLevel(b);
 if(state.level<requiredLevel)return {valid:false,reason:'街 Lv.'+requiredLevel+' で解放されるよ'};
-if(!Number.isInteger(index))return {valid:false,reason:'マップ上をドラッグして位置を決めてね'};
+if(!Number.isInteger(index)||index<0||index>=TOTAL)return {valid:false,reason:'マップ上をドラッグして位置を決めてね'};
 const row=Math.floor(index/MAP_COLS),col=index%MAP_COLS;
 if(row+b.rows>MAP_ROWS||col+b.cols>MAP_COLS)return {valid:false,reason:'マップの端からはみ出しているよ'};
 const footprint=[];
 for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)footprint.push((row+dr)*MAP_COLS+col+dc);
+if(footprint.some(cell=>!landCellOpen(cell)))return {valid:false,reason:'先にこの区画を土地拡張で解放してね'};
 if(footprint.some(cell=>state.grid[cell]))return {valid:false,reason:'他の建物や道路と重なっているよ'};
 if(!hasAdjacentRoad(index,b))return {valid:false,reason:'建物の外周に道路をつなげてね'};
 if(isAtBuildingLimit(b))return {valid:false,reason:b.name+'は最大'+getBuildingLimit(b)+'棟までだよ'};
@@ -942,6 +1270,7 @@ update();
 save(false);
 }
 function update(){
+grantFirstLandReward();
 updateStarterGuide();
 updateTownNameDisplay();
 updateMaterialInventory();document.getElementById('coin').textContent=resourceLabel('coin');document.getElementById('population').textContent=state.population;document.getElementById('solved').textContent=state.solved;updateLevelProgressDisplay();
@@ -961,8 +1290,8 @@ renderMenu();updateToolStatus();
 }
 let saveWritable=true;
 let townCloud=null;
-function townSnapshot(){return JSON.stringify({townName:state.townName,starterGuide:state.starterGuide,starterGuideRestrictions:state.starterGuideRestrictions,materials:state.materials,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.level,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending});}
-function blankTownSnapshot(){return JSON.stringify({townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,infraGuideSeen:[],infraGuidePending:[]});}
+function townSnapshot(){return JSON.stringify({townName:state.townName,starterGuide:state.starterGuide,starterGuideRestrictions:state.starterGuideRestrictions,materials:state.materials,exchange:state.exchange,land:state.land,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.level,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending});}
+function blankTownSnapshot(){return JSON.stringify({townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,infraGuideSeen:[],infraGuidePending:[]});}
 function save(show){
 if(!saveWritable){if(show)toast('読み込めないセーブは上書きしません');return false;}
 try{
@@ -1022,6 +1351,8 @@ function applyTownSave(d){
 if(!d||!Array.isArray(d.grid))throw Error('invalid-save');
 const layout=PREVIOUS_LAYOUTS.get(d.grid.length);
 if(d.grid.length!==TOTAL&&!layout)throw Error('unsupported-map-size');
+state.exchange=TRADE_EXCHANGE.clean(d.exchange);
+state.land=landMap.clean(d.land,false);
 state.townName=typeof d.townName==='string'?d.townName.trim():'';
 // The previous completion covered the quiz. The remaining steps can be opened from the menu.
 state.starterGuide=['active','paused',COMPLETED_STARTER_GUIDE].includes(d.starterGuide)?d.starterGuide:'paused';
@@ -1045,7 +1376,7 @@ if(item&&item.id!=='occupied')putMigratedCell(item,Math.floor(i/size)*scale+rowS
 });
 if(scale===1)rebuildOccupancy();
 }
-
+carryExistingLand();
 }
 function load(){
 try{
@@ -1060,7 +1391,7 @@ clearPlacementPreview();closeActionConfirm();setFactoryQuizOpen(false);
 starterGuideOpen=state.starterGuide==='active';
 state.selected=null;state.moveSource=null;state.infraGuideFocus=[];
 for(const dialog of document.querySelectorAll('.hud-dialog[open]')){if(dialog.id!=='accountDialog')dialog.close();}
-if(scene){meshes.forEach(m=>{if(m)scene.remove(m)});meshes=Array(TOTAL).fill(null);sync();}
+if(scene){refreshLandOverlay();meshes.forEach(m=>{if(m)scene.remove(m)});meshes=Array(TOTAL).fill(null);sync();}
 setMenuOpen(false);update();
 }
 function applyCloudTown(raw){
@@ -1373,7 +1704,7 @@ function refreshLandscape(){
 for(const {mesh,instances} of landscapeBatches){
 let count=0;
 for(const item of instances){
-if(state.grid[item.index])continue;
+if(!landCellOpen(item.index)||state.grid[item.index])continue;
 mesh.setMatrixAt(count,item.matrix);
 mesh.setColorAt(count,item.color);
 count++;
@@ -2263,7 +2594,7 @@ moveFootprint.count=0;moveFootprint.receiveShadow=true;scene.add(moveFootprint);
 for(let r=0;r<MAP_ROWS;r++)for(let c=0;c<MAP_COLS;c++){
 tiles.push(new THREE.Vector3(c*CELL_SPACING-MAP_OFFSET_X,0,r*CELL_SPACING-MAP_OFFSET_Z));
 }
-createLandscape();
+createLandscape();createLandOverlay();
 raycaster=new THREE.Raycaster();mouse=new THREE.Vector2();
 const canvas=renderer.domElement;
 canvas.style.touchAction='none';
@@ -2313,7 +2644,7 @@ if(target==='factory'&&item?.id==='factory')startFactoryQuiz(anchor);
 return;
 }
 if(item?.id==='trade_center'){
-toast('貿易センター：売買・交換は準備中');
+openTradeCenter(anchor);
 return;
 }
 if(PRODUCTION_FACILITIES.has(item?.id)){
@@ -2608,6 +2939,7 @@ const footprint=[];
 for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)footprint.push((row+dr)*MAP_COLS+col+dc);
 const sourceCells=new Set();
 for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)sourceCells.add((Math.floor(source/MAP_COLS)+dr)*MAP_COLS+source%MAP_COLS+dc);
+if(footprint.some(index=>!landCellOpen(index))){toast('先にこの区画を土地拡張で解放してね');return;}
 if(footprint.some(index=>state.grid[index]&&!sourceCells.has(index))){toast('移動先が他の建物や道路と重なっているよ');return;}
 if(!hasAdjacentRoad(i,b)){toast('移動先の建物の外周にも道路をつなげてね');return;}
 showActionConfirm(b.name+'を移動しますか？','この建物を選んだ場所へ移してもいい？','費用・人口は変わらないよ　｜　敷地 '+b.cols+'×'+b.rows,'移動する',()=>moveBuildingTo(source,i,item,b));
@@ -2744,7 +3076,8 @@ document.getElementById('closeFactoryQuiz').addEventListener('click',()=>setFact
 document.getElementById('factoryQuizPanel').addEventListener('click',e=>{if(e.target.id==='factoryQuizPanel')setFactoryQuizOpen(false)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('.hud-dialog[open]')){closeActionConfirm();setMenuOpen(false);setFactoryQuizOpen(false)}});
 document.getElementById('reset').addEventListener('click',()=>{if(!confirm(townCloud?.active()?'アカウントの街を最初からにしますか？ クラウドにも反映されます。':'ゲストの街とセーブデータを最初からにする？'))return;saveWritable=true;applyTownSave(JSON.parse(blankTownSnapshot()));refreshSwitchedTown();save(false);toast('新しい街をスタート！')});
-load();starterGuideOpen=state.starterGuide==='active';update();init3D();save(false);
+bindTradeCenter();bindLandExpansion();
+rebuildLandMask();load();starterGuideOpen=state.starterGuide==='active';update();init3D();save(false);
 // Strip the city down to a display-only map. Never share the save or player inventory.
 function townVisitLayout(){
 const industry=new Set(BUILDING_CATEGORIES.find(category=>category.name==='産業').ids);
