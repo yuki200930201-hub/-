@@ -202,6 +202,9 @@ save(false);
 return cost;
 }
 function developerResourcesEnabled(){return townCloud?.developerResourcesEnabled?.()===true;}
+const DEVELOPER_TOWN_LEVEL=80;
+// Only the existing verified developer town is overridden at runtime.
+function effectiveTownLevel(population){return developerResourcesEnabled()?DEVELOPER_TOWN_LEVEL:townLevel(population);}
 function resourceCount(k){return developerResourcesEnabled()&&resourceUnlocked(k)?Infinity:k==='coin'?state.coin:state.materials[k]||0}
 function resourceAmount(n){return n===Infinity?'∞':String(n);}
 function resourceLabel(k){return resourceAmount(resourceCount(k));}
@@ -455,7 +458,7 @@ state.land.existing=[...new Set([...state.land.existing,...found])].filter(id=>!
 rebuildLandMask();
 }
 function grantFirstLandReward(){
-if(!saveWritable||state.land.starterGranted||state.level<TRADE_EXCHANGE.landLevel)return;
+if(!saveWritable||state.land.starterGranted||townLevel(state.population)<TRADE_EXCHANGE.landLevel)return;
 state.land.starterGranted=true;
 for(const k of Object.keys(TRADE_EXCHANGE.land)){
 if(Number.isSafeInteger(state.exchange.land[k]+1))state.exchange.land[k]++;
@@ -1270,6 +1273,7 @@ update();
 save(false);
 }
 function update(){
+state.level=effectiveTownLevel(state.population);
 grantFirstLandReward();
 updateStarterGuide();
 updateTownNameDisplay();
@@ -1290,7 +1294,7 @@ renderMenu();updateToolStatus();
 }
 let saveWritable=true;
 let townCloud=null;
-function townSnapshot(){return JSON.stringify({townName:state.townName,starterGuide:state.starterGuide,starterGuideRestrictions:state.starterGuideRestrictions,materials:state.materials,exchange:state.exchange,land:state.land,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.level,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending});}
+function townSnapshot(){return JSON.stringify({townName:state.townName,starterGuide:state.starterGuide,starterGuideRestrictions:state.starterGuideRestrictions,materials:state.materials,exchange:state.exchange,land:state.land,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:townLevel(state.population),infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending});}
 function blankTownSnapshot(){return JSON.stringify({townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,infraGuideSeen:[],infraGuidePending:[]});}
 function save(show){
 if(!saveWritable){if(show)toast('読み込めないセーブは上書きしません');return false;}
@@ -2300,8 +2304,18 @@ const remaining=Math.max(0,targetPopulation-state.population);
 return {targetPopulation,required,progress,remaining};
 }
 function updateLevelProgressDisplay(){
-const {targetPopulation,required,progress,remaining}=levelProgressData();
+const fixed=developerResourcesEnabled();
 document.getElementById('level').textContent=state.level;
+for(const id of ['levelHudMeter','levelProgressMeter'])document.getElementById(id).hidden=fixed;
+if(fixed){
+document.getElementById('levelHudRemaining').textContent='固定';
+document.getElementById('openLevelProgress').setAttribute('aria-label','開発者モード：街 Lv.'+state.level+' 固定');
+document.getElementById('levelProgressSummary').textContent='開発者モード：街 Lv.'+state.level+' 固定';
+document.getElementById('levelProgressPopulation').textContent='現在の人口 '+state.population+'人（人口は変更しないよ）';
+if(document.getElementById('levelProgressDialog').open)renderNextLevelUnlocks();
+return;
+}
+const {targetPopulation,required,progress,remaining}=levelProgressData();
 document.getElementById('levelHudRemaining').textContent='あと'+remaining+'人';
 document.getElementById('openLevelProgress').setAttribute('aria-label','街 Lv.'+state.level+'、次のレベルまであと'+remaining+'人（'+progress+'／'+required+'人）');
 document.getElementById('levelProgressSummary').textContent='Lv.'+(state.level+1)+' まであと '+remaining+' 人';
@@ -2342,6 +2356,10 @@ function renderNextLevelUnlocks(){
 const next=state.level+1,groups=getLevelUnlocks(next);
 document.getElementById('nextLevelUnlockTitle').textContent='🔓 Lv.'+next+' で解放されるもの';
 const root=document.getElementById('nextLevelUnlockList');root.replaceChildren();
+if(developerResourcesEnabled()){
+document.getElementById('nextLevelUnlockTitle').textContent='🔓 開発者モードの解放';
+const note=document.createElement('p');note.className='sub';note.textContent='街Lv.'+state.level+'までのレベル条件を満たしている扱いだよ。';root.appendChild(note);return;
+}
 if(!groups.length){
 const empty=document.createElement('p');empty.className='sub next-unlock-empty';empty.textContent='このレベルで新しく解放されるものはないよ。';root.appendChild(empty);return;
 }
@@ -2885,7 +2903,7 @@ if(target===1)item.constructionCost=developerResourcesEnabled()?{}:{...cost};
 delete item.nextUpgradeCost;
 const previousLevel=state.level;
 state.population+=next.pop-residentialStats(item,b).pop;
-state.level=townLevel(state.population);
+state.level=effectiveTownLevel(state.population);
 const newInfraUnlocked=queueInfraUnlocks(previousLevel);
 item.residentialLevel=target;
 const oldMesh=meshes[anchor];
@@ -2977,7 +2995,7 @@ const seed=Number.isInteger(seedOverride)?seedOverride:Math.floor(Math.random()*
 state.grid[i]={id:b.id,seed,constructionCost:developerResourcesEnabled()?{}:cost};
 if(RESIDENTIAL_LEVELS[b.id])state.grid[i].residentialLevel=0;
 footprint.slice(1).forEach(index=>{state.grid[index]={id:'occupied',anchor:i};});
-const previousLevel=state.level,lv=townLevel(state.population);
+const previousLevel=state.level,lv=effectiveTownLevel(state.population);
 if(lv>state.level){state.level=lv;toast('🎉 街がレベル '+lv+' にアップ！');}
 else toast(RESIDENTIAL_LEVELS[b.id]?b.name+'の建設予定地を置いたよ！':b.name+'を'+b.cols+'×'+b.rows+'マスで建てたよ！');
 const newInfraUnlocked=queueInfraUnlocks(previousLevel);
@@ -2998,7 +3016,7 @@ state.population=Math.max(0,state.population-residentialStats(item,b).pop);
 const refund=refundCost(item,b);credit(refund);
 clearBuilding(anchor);toast('建物を撤去！ 返金：'+(Object.keys(refund).length?costLabel(refund):'なし'));
 }
-state.level=townLevel(state.population);
+state.level=effectiveTownLevel(state.population);
 sync();update();save(false);
 }
 function nextQuiz(){if(activeProductionFacility()!=='factory'||!state.activeMaterial||!resourceUnlocked(state.activeMaterial)||!starterGuideAllowsMaterial(state.activeMaterial))return;state.answered=false;state.current=QUIZ[Math.floor(Math.random()*QUIZ.length)];document.getElementById('question').textContent=state.current[0];document.getElementById('feedback').textContent='正しい意味を選んでね！';document.getElementById('next').disabled=true;const root=document.getElementById('answers');root.innerHTML='';state.current[2].slice().sort(()=>Math.random()-.5).forEach(opt=>{const b=document.createElement('button');b.className='answer';b.textContent=opt;b.addEventListener('click',()=>answer(opt,b));root.appendChild(b)})}
