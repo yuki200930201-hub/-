@@ -59,6 +59,9 @@ const BUILDINGS=[
 {id:'house',name:'家',emoji:'🏠',wood:2,coin:0,pop:5,serviceDemand:10,cols:2,rows:2},
 {id:'cafe',name:'カフェ',emoji:'☕',wood:3,coin:2,pop:12,cols:2,rows:3},
 {id:'tower',name:'ビル',emoji:'🏢',wood:5,coin:4,pop:25,serviceDemand:30,cols:2,rows:2},
+{id:'future_home',name:'近未来住宅',emoji:'🌐',pop:100,serviceDemand:110,cols:3,rows:3},
+{id:'eco_tower',name:'エコタワー',emoji:'🌿',pop:140,serviceDemand:100,cols:3,rows:3},
+{id:'mega_tower',name:'メガタワー',emoji:'🏙️',pop:200,serviceDemand:200,cols:3,rows:3},
 {id:'factory',name:'工場',emoji:'🏭',wood:0,coin:0,pop:0,cols:2,rows:2,maxCount:INDUSTRY_BUILD_LIMIT},
 ...PRODUCTION_STORES.map(({id,name,emoji,unlockLevel})=>({id,name,emoji,unlockLevel,wood:0,coin:0,pop:0,cols:2,rows:2,maxCount:INDUSTRY_BUILD_LIMIT})),
 {id:'police_hq',name:'警察本部',emoji:'🏢',wood:8,coin:8,pop:0,cols:3,rows:3,coverage:12,coverageRank:3,coverageType:'police',policeCapacity:400},
@@ -95,7 +98,7 @@ const BUILDINGS=[
 ];
 const ROAD={id:'road',name:'道路',emoji:'🛣️',wood:0,coin:0,pop:0};
 const BUILDING_CATEGORIES=[
-{name:'住宅',emoji:'🏠',ids:['house','tower']},
+{name:'住宅',emoji:'🏠',ids:['house','tower','future_home','eco_tower','mega_tower']},
 {name:'環境',emoji:'🌳',ids:['park']},
 {name:'警察',emoji:'🚓',ids:['police_hq','police_station','koban']},
 {name:'医療',emoji:'🏥',ids:['clinic','hospital','university_hospital']},
@@ -110,6 +113,27 @@ const BUILDING_CATEGORIES=[
 {name:'ツール',emoji:'🧰',ids:['bulldozer','move']}
 ];
 const RESIDENTIAL_LEVELS={
+future_home:[
+{playerLevel:30,materials:{iron:5,glass:4,electronic_parts:2}},
+{playerLevel:33,pop:130,serviceDemand:140,materials:{iron:6,glass:5,electronic_parts:3}},
+{playerLevel:36,pop:160,serviceDemand:170,materials:{iron:7,glass:6,electronic_parts:4}},
+{playerLevel:39,pop:200,serviceDemand:210,materials:{iron:8,glass:7,electronic_parts:5}},
+{playerLevel:42,pop:240,serviceDemand:250,materials:{iron:9,glass:8,electronic_parts:6}}
+],
+eco_tower:[
+{playerLevel:40,materials:{iron:6,glass:5,electronic_parts:3}},
+{playerLevel:43,pop:180,serviceDemand:125,materials:{iron:7,glass:6,electronic_parts:4}},
+{playerLevel:46,pop:220,serviceDemand:150,materials:{iron:8,glass:7,electronic_parts:5}},
+{playerLevel:49,pop:260,serviceDemand:175,materials:{iron:9,glass:8,electronic_parts:6}},
+{playerLevel:52,pop:300,serviceDemand:200,materials:{iron:10,glass:9,electronic_parts:7}}
+],
+mega_tower:[
+{playerLevel:50,materials:{iron:7,glass:6,electronic_parts:4}},
+{playerLevel:53,pop:250,serviceDemand:250,materials:{iron:8,glass:7,electronic_parts:5}},
+{playerLevel:56,pop:300,serviceDemand:300,materials:{iron:9,glass:8,electronic_parts:6}},
+{playerLevel:59,pop:350,serviceDemand:350,materials:{iron:10,glass:9,electronic_parts:7}},
+{playerLevel:62,pop:400,serviceDemand:400,materials:{iron:11,glass:10,electronic_parts:8}}
+],
 house:[
 {playerLevel:1},
 {playerLevel:2,wood:2,coin:1,pop:8,serviceDemand:12},
@@ -156,6 +180,7 @@ return legacyCost(b);
 // producible items. Draw once per home and stage rather than on every render.
 function residentialUpgradeCost(item,b,target,remember=false){
 const next=RESIDENTIAL_LEVELS[b.id][target-1];
+if(next.materials)return next.materials;
 const base=target===1&&b.id==='house'?'iron':'wood';
 const units=target===1?b.wood:next.wood;
 if(item.nextUpgradeCost)return item.nextUpgradeCost;
@@ -347,7 +372,7 @@ function updateToolStatus(){
 const el=document.getElementById('toolStatus');
 const text=document.getElementById('toolStatusText');
 const labels={road:'道路',park:'公園',house:'家',cafe:'カフェ',tower:'ビル',factory:'工場',...Object.fromEntries(PRODUCTION_STORES.map(({id,name})=>[id,name])),town_office:'町役場',city_hall:'市役所',mayor_residence:'市長の邸宅',storage_center:'貯蔵センター',bank:'銀行',trade_center:'貿易センター',water_tower:'貯水塔',water_tank:'貯水槽',pumping_station:'ポンプ場',garbage_site:'ゴミ集積所',incinerator:'ゴミ焼却場',recycling_plant:'リサイクル工場',small_fire_station:'小さな消防署',fire_station:'消防署',central_fire_station:'中央消防署',small_sewer_pipe:'小型下水パイプ',sewer_pipe:'下水パイプ',large_sewage_plant:'大型下水処理施設',solar_plant:'太陽光発電',wind_plant:'風力発電所',large_wind_plant:'大型風力発電所',oil_plant:'石油発電所',coal_plant:'石炭発電所',nuclear_plant:'原子力発電所',fusion_plant:'核融合発電所',bulldozer:'撤去',move:'移動'};
-text.textContent=state.selected?'選択中：'+(labels[state.selected]||state.selected)+(state.selected==='road'?' ｜ 長押ししてドラッグ':' ｜ マップをタップしてね'):'';
+text.textContent=state.selected?'選択中：'+(labels[state.selected]||BUILDINGS.find(b=>b.id===state.selected)?.name||state.selected)+(state.selected==='road'?' ｜ 長押ししてドラッグ':' ｜ マップをタップしてね'):'';
 el.classList.toggle('show',!!state.selected);
 }
 function cancelSelectedTool(){
@@ -1191,6 +1216,8 @@ const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.78});
 function box(w,h,d,c,y,x=0,z=0){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;g.add(m);return m}
 function add(mesh,x,y,z){mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;g.add(mesh);return mesh}
 if(upgradeLevel===0&&RESIDENTIAL_LEVELS[id]){
+const plot=BUILDINGS.find(b=>b.id===id);
+g.scale.set(plot.cols/2,1,plot.rows/2);
 box(1.04,.08,1.04,0xb38a57,.04);
 box(.74,.045,.74,0xbcb2a3,.095);
 for(const x of [-.46,.46])for(const z of [-.46,.46]){
@@ -1533,6 +1560,54 @@ box(.205,.025,.023,0xeed9a9,y,x,z+.11);
 }
 }
 
+if(['future_home','eco_tower','mega_tower'].includes(id)){
+const floors=upgradeLevel+2,white=0xf2f8ff,glass=pick([0x278dae,0x226f9e,0x327fa2]);
+box(1,.1,1,0x90a9bc,.05);
+box(.84,.22,.76,glass,.21);
+box(.92,.045,.86,white,.335);
+box(.22,.18,.05,0x143350,.19,0,.4);
+box(.32,.035,.18,0x8dfbff,.29,0,.42);
+if(id==='future_home'){
+// Staggered oval balconies around a glazed core.
+function oval(r,h,y,x,color){
+const m=add(new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,24),mat(color)),x,y,0);
+m.scale.z=.81;
+}
+for(let i=0;i<floors;i++){
+const y=.36+i*.28,x=i%2?.045:-.045;
+oval(.355,.25,y+.125,x,glass);
+oval(.423,.045,y+.257,x,white);
+}
+const roof=.36+floors*.28;
+oval(.29,.055,roof+.025,0,0x65c56b);
+oval(.16,.13,roof+.11,0,0x90eaff);
+oval(.19,.025,roof+.185,0,white);
+}else if(id==='eco_tower'){
+for(let i=0;i<floors;i++){
+const y=.36+i*.37,x=i%2?.075:-.075,w=.62-i*.025;
+box(w,.32,.63,0x256e69,y+.16,x);
+box(w+.19,.055,.84,white,y+.345,x);
+box(w+.16,.034,.81,0x77ba4f,y+.388,x);
+for(const side of [-1,1]){
+const shrub=add(new THREE.Mesh(new THREE.IcosahedronGeometry(.085,0),mat(pick([0x228448,0x45a542,0x95d944]))),x+side*w*.43,y+.435,side*.37);
+shrub.scale.y=1.38;
+}
+}
+}else{
+for(const side of [-1,1]){
+const x=side*.254,n=floors+(side===1?1:0),h=n*.46;
+box(.35,h,.57,0x233b66,.36+h/2,x);
+for(let i=1;i<=n;i++)box(.38,.04,.6,0x86cbff,.34+i*.46,x);
+for(const z of [-.296,.296])box(.032,h,.032,white,.36+h/2,x+side*.135,z);
+box(.24,.21,.42,glass,.46+h,x);
+box(.025,.38,.025,0xfee1a1,.74+h,x);
+}
+for(let i=2;i<=floors;i+=3){
+box(.2,.145,.26,0x81eaff,.21+i*.46);
+box(.21,.028,.29,white,.29+i*.46);
+}
+}
+}
 if(id==='tower'){
 const baseFloors=3+Math.floor(rand()*4),floorH=range(.38,.52),w=range(.82,1.14),d=range(.82,1.14);
 const floors=baseFloors+Math.max(0,upgradeLevel-2)*2,h=floors*floorH;
