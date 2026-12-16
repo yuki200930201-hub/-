@@ -2,11 +2,13 @@
 // Coordinates and save dimensions are unchanged; progression opens existing tiles.
 const LAND_EXPANSION=(()=>{
 const SIZE=8;
+const STARTER_SIZE=32;
+const PREVIOUS_STARTER_SIZE=16;
 const DIRECTIONS=Object.freeze({north:'北',east:'東',south:'南',west:'西'});
 const STEPS={north:[-1,0],east:[0,1],south:[1,0],west:[0,-1]};
 function create(cols,rows){
   const plots=[],byId=new Map(),byCell=new Map(),byPosition=new Map();
-  const starter=[],legacy=[];
+  const legacy=[];
   const paths=Object.fromEntries(Object.keys(DIRECTIONS).map(dir=>[dir,[]]));
   const position=(r,c)=>r+':'+c;
   const wide=cols/SIZE,high=rows/SIZE;
@@ -19,19 +21,29 @@ function create(cols,rows){
     plots.push(plot);byId.set(id,plot);byPosition.set(position(r,c),plot);
     cells.forEach(i=>byCell.set(i,id));
     if(dir)paths[dir].push(plot);else legacy.push(id);
-    if(r>=high/2-1&&r<high/2+1&&c>=wide/2-1&&c<wide/2+1)starter.push(id);
   }
+  const starterPlots=new Map([PREVIOUS_STARTER_SIZE,STARTER_SIZE].map(size=>{
+    const half=size/(2*SIZE);
+    const ids=plots.filter(({r,c})=>r>=high/2-half&&r<high/2+half&&c>=wide/2-half&&c<wide/2+half).map(({id})=>id);
+    return [size,ids];
+  }));
+  const baseIds=({mode,starterSize})=>[...(mode==='starter'?starterPlots.get(starterSize):legacy)];
   const centerDistance=p=>Math.abs(p.r+.5-high/2)+Math.abs(p.c+.5-wide/2);
   for(const path of Object.values(paths))path.sort((a,b)=>centerDistance(a)-centerDistance(b));
   return {
     plots,byCell,
-    baseIds(mode){return mode==='starter'?[...starter]:[...legacy];},
+    baseIds,
     clean(saved,newTown=true){
       const known=list=>Array.isArray(list)?[...new Set(list.filter(id=>byId.has(id)))]:[];
       const mode=saved?.mode==='starter'||(!saved?.mode&&newTown)?'starter':'legacy';
-      const base=new Set(mode==='starter'?starter:legacy);
+      const land={mode};
+      if(mode==='starter'){
+        // Starter saves written before the size was recorded used 16×16.
+        land.starterSize=saved?.mode==='starter'&&saved.starterSize!==STARTER_SIZE?PREVIOUS_STARTER_SIZE:STARTER_SIZE;
+      }
+      const base=new Set(baseIds(land));
       const bought=known(saved?.bought).filter(id=>!base.has(id)),boughtSet=new Set(bought);
-      return {mode,bought,existing:known(saved?.existing).filter(id=>!base.has(id)&&!boughtSet.has(id)),starterGranted:saved?.starterGranted===true};
+      return {...land,bought,existing:known(saved?.existing).filter(id=>!base.has(id)&&!boughtSet.has(id)),starterGranted:saved?.starterGranted===true};
     },
     occupiedPlots(grid,footprint){
       const result=new Set();

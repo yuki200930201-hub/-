@@ -443,7 +443,7 @@ const landConfirm=document.getElementById('confirmLandExpansion');
 const landStatus=document.getElementById('landStatus');
 let openLandIds=new Set(),landMask=[];
 function rebuildLandMask(){
-openLandIds=new Set([...landMap.baseIds(state.land.mode),...state.land.bought,...state.land.existing]);
+openLandIds=new Set([...landMap.baseIds(state.land),...state.land.bought,...state.land.existing]);
 landMask=new Uint8Array(TOTAL);
 for(const plot of landMap.plots)if(openLandIds.has(plot.id))for(const i of plot.cells)landMask[i]=1;
 }
@@ -453,7 +453,7 @@ const found=landMap.occupiedPlots(state.grid,item=>{
 const def=BUILDINGS.find(b=>b.id===item.id);
 return def?[def.cols,def.rows]:[1,1];
 });
-const alreadyOpen=new Set([...state.land.bought,...landMap.baseIds(state.land.mode)]);
+const alreadyOpen=new Set([...state.land.bought,...landMap.baseIds(state.land)]);
 state.land.existing=[...new Set([...state.land.existing,...found])].filter(id=>!alreadyOpen.has(id));
 rebuildLandMask();
 }
@@ -479,7 +479,8 @@ option.textContent=LAND_EXPANSION.DIRECTIONS[option.value]+'側（候補 '+count
 }
 const owned=Object.entries(TRADE_EXCHANGE.land).map(([id,label])=>label+' '+state.exchange.land[id]+' / '+cost).join(' ／ ');
 document.getElementById('landCost').textContent='必要：各'+cost+'個\n'+owned;
-document.getElementById('landDetails').textContent=(state.land.mode==='starter'?'初期エリアは16×16マス。':'以前から使えたエリアは維持するよ。')+' 解放した追加区画：'+state.land.bought.length+'。';
+const size=state.land.starterSize;
+document.getElementById('landDetails').textContent=(state.land.mode==='starter'?`初期エリアは${size}×${size}マス。`:'以前から使えたエリアは維持するよ。')+' 解放した追加区画：'+state.land.bought.length+'。';
 landStatus.textContent=!canSave?'セーブを読み込めないため、拡張できないよ。':locked?'街Lv.'+TRADE_EXCHANGE.landLevel+'で解放するよ。':!plot?'この方向に解放できる区画はないよ。':!enough?'拡張アイテムが足りないよ。貿易センターで交換できるよ。':state.land.mode==='starter'?'選んだ方向で、今使える土地に隣り合う区画を1つ開くよ。':'選んだ方向の外周で、中央に近い未解放区画を1つ開くよ。';
 landConfirm.disabled=!canSave||locked||!plot||!enough;
 landConfirm.textContent=plot?LAND_EXPANSION.DIRECTIONS[plot.dir]+'側の8×8マスを解放する':'区画を解放する';
