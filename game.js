@@ -63,7 +63,7 @@ const BUILDINGS=[
 {id:'house',name:'家',emoji:'🏠',wood:2,coin:0,pop:5,serviceDemand:10,cols:2,rows:2},
 {id:'cafe',name:'カフェ',emoji:'☕',wood:3,coin:2,pop:12,cols:2,rows:3},
 {id:'tower',name:'ビル',emoji:'🏢',wood:5,coin:4,pop:25,serviceDemand:30,cols:2,rows:2},
-{id:'future_home',name:'近未来住宅',emoji:'🌐',pop:100,serviceDemand:110,cols:3,rows:3},
+{id:'future_home',name:'スマートハウス',emoji:'🌐',pop:100,serviceDemand:110,cols:3,rows:3},
 {id:'eco_tower',name:'エコタワー',emoji:'🌿',pop:140,serviceDemand:100,cols:3,rows:3},
 {id:'mega_tower',name:'メガタワー',emoji:'🏙️',pop:200,serviceDemand:200,cols:3,rows:3},
 {id:'factory',name:'工場',emoji:'🏭',wood:0,coin:0,pop:0,cols:2,rows:2,maxCount:INDUSTRY_BUILD_LIMIT},
@@ -556,7 +556,7 @@ document.getElementById('materialSummary').textContent=state.level===1?'鉄 '+re
 if(!materialsDialog.open)return;
 const root=document.getElementById('materialInventory');root.replaceChildren();
 const entries=Object.entries(MATERIALS).filter(([k])=>resourceUnlocked(k));
-const groups=[['factory','基本素材'],...(state.level>=RESIDENTIAL_LEVELS.future_home[0].playerLevel?[['housing_tokens','近未来住宅の強化']]:[]),...PRODUCTION_STORES.map(store=>[store.id,store.name])];
+const groups=[['factory','基本素材'],...(state.level>=RESIDENTIAL_LEVELS.future_home[0].playerLevel?[['housing_tokens','未来型住宅の強化']]:[]),...PRODUCTION_STORES.map(store=>[store.id,store.name])];
 for(const [facility,title] of groups){
 const items=entries.filter(([,m])=>m.facility===facility);
 if(!items.length)continue;
@@ -2392,7 +2392,7 @@ function featureUnlocks(){
 return [
 {level:requiredConstructionLevel(TRADE_CENTER),id:'park_medal_exchange',emoji:'🌳',name:'公園用メダルの交換',detail:'貿易センター'},
 {level:TRADE_EXCHANGE.landLevel,id:'land_expansion',emoji:'🗺️',name:'土地拡張',detail:'拡張アイテムの交換も開始'},
-{level:RESIDENTIAL_LEVELS.future_home[0].playerLevel,id:'future_exchange',emoji:'🔷',name:'近未来住宅用の交換',detail:'貿易センター'}
+{level:RESIDENTIAL_LEVELS.future_home[0].playerLevel,id:'future_exchange',emoji:'🔷',name:'未来型住宅用の交換',detail:'貿易センター'}
 ];
 }
 function highestUnlockLevel(){
