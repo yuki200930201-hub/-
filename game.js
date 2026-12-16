@@ -8,6 +8,7 @@ const SAVE_KEYS=['english-town-3d-save-v6','english-town-3d-save-v5','english-to
 const [KEY]=SAVE_KEYS;
 const DEFAULT_TOWN_NAME='English Town 3D';
 const NEW_TOWN_STARTER_GUIDE='active';
+const COMPLETED_STARTER_GUIDE='complete-with-infrastructure';
 // The older layouts keep their previous placement within the central 72×72 area.
 const PREVIOUS_LAYOUTS=new Map([
 [PREVIOUS_MAP_SIZE**2,{size:PREVIOUS_MAP_SIZE,scale:1,offset:0}],
@@ -691,38 +692,58 @@ document.getElementById('townNameSuffix').textContent=suffix;
 document.getElementById('openTownName').title=name+suffix;
 }
 const starterGuideSteps=[
-['道路を敷こう','メニューで「道路」を選ぼう。地面を長押しして、✓で道路を敷けるよ。'],
+['道路を敷こう','メニューで「道路」を選び、地面を長押ししたままドラッグしよう。✓を押すと、何マスかまとめて道路を敷けるよ。'],
 ['家の建設予定地を置こう','メニューの「住宅」から「家」を選ぼう。道路の横の空き地をタップして、✓で予定地を置こう。'],
 ['家を建てて街Lv.2へ','建設予定地の詳細で「建設する」を押そう。鉄を使って家が完成すると、人口が増えて街Lv.2になるよ。'],
 ['工場を建てよう','メニューの「産業」から「工場」を選び、道路の横に置いて✓を押そう。'],
-['英語クイズに挑戦しよう','工場をタップして「鉄」を選ぼう。英語クイズに1問正解して、鉄とコインを手に入れよう。']
+['英単語クイズでコインを集めよう','工場で「鉄」を選ぼう。英単語クイズに正解して、貯水塔と風力発電所の建設費を集めよう。'],
+['貯水塔を設置しよう','メニューの「水道」から「貯水塔」を選び、道路の横に置いて✓を押そう。'],
+['風力発電所を設置しよう','メニューの「発電」から「風力発電所」を選び、道路の横に置いて✓を押そう。']
 ];
+const starterGuideUtilities=BUILDINGS.filter(building=>building.id==='water_tower'||building.id==='wind_plant');
 const starterGuidePanel=document.getElementById('starterGuide');
+const starterGuideQuizHint=document.getElementById('starterGuideQuizHint');
 let starterGuideOpen=false;
-function starterGuideStep(){
-if(!state.grid.some(cell=>cell?.id==='road'))return 0;
-if(!state.grid.some(cell=>RESIDENTIAL_LEVELS[cell?.id]))return 1;
-if(!state.grid.some(cell=>RESIDENTIAL_LEVELS[cell?.id]&&residentialLevel(cell)>0))return 2;
-if(!state.grid.some(cell=>cell?.id==='factory'))return 3;
-return state.solved>0?starterGuideSteps.length:4;
+function starterGuideProgress(){
+if(!state.grid.some(cell=>cell?.id==='road'))return {step:0};
+if(!state.grid.some(cell=>RESIDENTIAL_LEVELS[cell?.id]))return {step:1};
+if(!state.grid.some(cell=>RESIDENTIAL_LEVELS[cell?.id]&&residentialLevel(cell)>0))return {step:2};
+if(!state.grid.some(cell=>cell?.id==='factory'))return {step:3};
+
+const remaining=starterGuideUtilities.filter(building=>!state.grid.some(cell=>cell?.id===building.id));
+const cost=remaining.reduce((total,building)=>total+(constructionCost(building).coin||0),0);
+const coinsNeeded=Math.max(0,cost-resourceCount('coin'));
+if(state.solved===0||coinsNeeded>0)return {step:4,coinsNeeded};
+if(remaining.some(building=>building.id==='water_tower'))return {step:5};
+if(remaining.length)return {step:6};
+return {step:starterGuideSteps.length};
 }
 function updateStarterGuide(){
 starterGuidePanel.hidden=!starterGuideOpen;
-if(!starterGuideOpen)return;
-const step=state.starterGuide==='complete'?starterGuideSteps.length:starterGuideStep();
+if(!starterGuideOpen){starterGuideQuizHint.hidden=true;return;}
+const {step,coinsNeeded}=state.starterGuide===COMPLETED_STARTER_GUIDE?{step:starterGuideSteps.length}:starterGuideProgress();
 const done=step===starterGuideSteps.length;
-if(done)state.starterGuide='complete';
-const [title,text]=done?['チュートリアル完了','街Lv.のボタンから、次に解放される建物や素材を確認できるよ。']:starterGuideSteps[step];
+if(done)state.starterGuide=COMPLETED_STARTER_GUIDE;
+const [title,instructions]=done?['チュートリアル完了','画面上部の「満足度」から、水道と電気の供給状況を確認できるよ。']:starterGuideSteps[step];
+const shortage=coinsNeeded>0?'設備の建設まであと '+coinsNeeded+' コイン。':'';
+const text=shortage?instructions+' '+shortage:instructions;
+let quizHint='';
+if(step===4)quizHint=shortage||'英単語クイズに1問正解しよう。';
+if(step>=5&&!done)quizHint='建設費が集まったよ。工場を閉じて、設備を設置しよう。';
+starterGuideQuizHint.hidden=!quizHint;
+if(starterGuideQuizHint.textContent!==quizHint)starterGuideQuizHint.textContent=quizHint;
 const heading=document.getElementById('starterGuideTitle');
-if(heading.textContent===title)return;
-document.getElementById('starterGuideProgress').textContent=done?'':('チュートリアル '+(step+1)+' / '+starterGuideSteps.length);
+if(heading.textContent!==title){
+document.getElementById('starterGuideProgress').textContent=done?'':'チュートリアル '+(step+1)+' / '+starterGuideSteps.length;
 heading.textContent=title;
-document.getElementById('starterGuideText').textContent=text;
 document.getElementById('closeStarterGuide').textContent=done?'閉じる':'あとで';
+}
+const description=document.getElementById('starterGuideText');
+if(description.textContent!==text)description.textContent=text;
 }
 function setStarterGuideOpen(open){
 starterGuideOpen=open;
-if(state.starterGuide!=='complete')state.starterGuide=open?'active':'paused';
+if(state.starterGuide!==COMPLETED_STARTER_GUIDE)state.starterGuide=open?'active':'paused';
 updateStarterGuide();
 save(false);
 }
@@ -808,7 +829,8 @@ if(!d||!Array.isArray(d.grid))throw Error('invalid-save');
 const layout=PREVIOUS_LAYOUTS.get(d.grid.length);
 if(d.grid.length!==TOTAL&&!layout)throw Error('unsupported-map-size');
 state.townName=typeof d.townName==='string'?d.townName.trim():'';
-state.starterGuide=['active','paused','complete'].includes(d.starterGuide)?d.starterGuide:'paused';
+// The previous completion covered the quiz. The remaining steps can be opened from the menu.
+state.starterGuide=['active','paused',COMPLETED_STARTER_GUIDE].includes(d.starterGuide)?d.starterGuide:'paused';
 state.materials=Object.fromEntries(Object.keys(MATERIALS).map(k=>[k,Math.max(0,Math.floor(Number(d.materials?.[k]??(k==='wood'?d.wood:0))||0))]));state.coin=Math.max(0,Number(d.coin)||0);
 state.population=Math.max(0,Number(d.population)||0);state.solved=Math.max(0,Number(d.solved)||0);
 state.level=townLevel(state.population);
