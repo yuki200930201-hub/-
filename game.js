@@ -167,7 +167,7 @@ const QUIZ=[
 ['environment','環境',['経験','環境','文化']],['improve','改善する',['改善する','想像する','招待する']],['culture','文化',['文化','自然','歴史']],['opportunity','機会',['理由','機会','結果']],
 ['comfortable','快適な',['快適な','複雑な','危険な']],['instead','その代わりに',['たとえば','その代わりに','さらに']],['prepare','準備する',['準備する','参加する','比較する']],['successful','成功した',['失敗した','成功した','有名な']]
 ];
-let state={townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,materials:initialMaterials(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,selected:null,moveSource:null,current:null,answered:false,activeFactory:null,activeMaterial:null,infraGuideSeen:[],infraGuidePending:[],infraGuideFocus:[]};
+let state={townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,selected:null,moveSource:null,current:null,answered:false,activeFactory:null,activeMaterial:null,infraGuideSeen:[],infraGuidePending:[],infraGuideFocus:[]};
 // wood/coin の旧定義は旧建物の返金互換に使い、新しい費用はこの関数で管理。
 function legacyCost(b){return Object.fromEntries(Object.entries({wood:b.wood||0,coin:b.coin||0}).filter(([,n])=>n>0))}
 function constructionCost(b){
@@ -294,7 +294,8 @@ const facility=activeProductionFacility(),root=document.getElementById('producti
 Object.entries(PRODUCTION_ITEMS).filter(([,m])=>m.facility===facility).forEach(([k,m])=>{
 const btn=document.createElement('button');btn.type='button';btn.className='build production-choice'+(k===state.activeMaterial?' selected':'');btn.dataset.product=k;
 const recipe=RECIPES[k],unlocked=resourceUnlocked(k);
-btn.disabled=!unlocked||Boolean(recipe&&!canPay(recipe.cost));
+btn.disabled=!unlocked||Boolean(recipe&&!canPay(recipe.cost))||!starterGuideAllowsMaterial(k);
+btn.classList.toggle('starter-guide-target',starterGuideSteps[restrictedStarterStep]?.material===k);
 if(facility==='factory')btn.setAttribute('aria-pressed',String(k===state.activeMaterial));
 const icon=document.createElement('span');icon.className='emoji';icon.textContent=m.emoji;icon.setAttribute('aria-hidden','true');
 const name=document.createElement('strong');name.textContent=m.name;
@@ -314,7 +315,7 @@ btn.appendChild(detail);btn.addEventListener('click',()=>facility==='factory'?ch
 });
 }
 function chooseMaterial(k){
-if(activeProductionFacility()!=='factory'||PRODUCTION_ITEMS[k]?.facility!=='factory'||!resourceUnlocked(k))return;
+if(activeProductionFacility()!=='factory'||PRODUCTION_ITEMS[k]?.facility!=='factory'||!resourceUnlocked(k)||!starterGuideAllowsMaterial(k))return;
 state.activeMaterial=k;const quiz=document.getElementById('factoryQuizContent');quiz.hidden=false;
 document.getElementById('quizHint').textContent='生産：'+MATERIALS[k].name+' ｜ 正解で素材 +1、コイン +1';
 nextQuiz();renderProductionChoices();
@@ -439,6 +440,7 @@ state.infraGuidePending=state.infraGuidePending.filter(id=>!idSet.has(id));
 return true;
 }
 function openInfraGuideCategory(category){
+if(restrictedStarterStep!==null)return false;
 if(!pendingInfraGuideGroups().some(group=>group.category===category))return false;
 const dialog=document.getElementById('infraUnlockDialog');
 if(dialog.open)dialog.close();
@@ -451,6 +453,7 @@ if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
 save(false);return true;
 }
 function showInfraUnlockGuide(){
+if(restrictedStarterStep!==null)return false;
 const groups=pendingInfraGuideGroups(),first=groups[0];
 const dialog=document.getElementById('infraUnlockDialog');
 if(!first||dialog.open||document.querySelector('.hud-dialog[open]')||document.getElementById('actionConfirm').classList.contains('open')||document.getElementById('factoryQuizPanel').classList.contains('open'))return false;
@@ -466,6 +469,7 @@ const next=pendingInfraGuideGroups()[0];
 if(next)openInfraGuideCategory(next.category);
 }
 function renderInfraGuideLink(root){
+if(restrictedStarterStep!==null)return;
 const groups=pendingInfraGuideGroups(),first=groups[0];
 if(!first)return;
 const panel=document.createElement('div');panel.className='infra-guide-link';
@@ -559,12 +563,18 @@ roadPreviewLastIndex=toIndex;
 updateRoadPreviewStatus();
 }
 function confirmRoadPlacement(){
-if(state.selected!=='road'||roadPreviewCells.size===0)return;
+if(state.selected!=='road'||roadPreviewCells.size===0||!starterGuideAllowsTool('road'))return;
 const cells=Array.from(roadPreviewCells).filter(index=>!state.grid[index]);
 if(!cells.length){toast('設置できる空きマスがないよ');disposeRoadPreviewObjects();updateRoadPreviewStatus();return;}
+const guided=restrictedStarterStep!==null;
 cells.forEach(index=>{state.grid[index]={id:'road'};});
 disposeRoadPreviewObjects();
 sync();update();save(false);
+if(guided){
+cancelSelectedTool();
+toast('🛣️ '+cells.length+'マスに道路を敷いたよ！');
+return;
+}
 document.getElementById('placementControls').classList.add('open');
 document.getElementById('placementControls').setAttribute('aria-hidden','false');
 document.getElementById('placementTitle').textContent='🛣️ 道路を配置';
@@ -574,6 +584,7 @@ document.getElementById('confirmPlacement').setAttribute('aria-label','道路プ
 toast('🛣️ '+cells.length+'マスに道路を敷いたよ！');
 }
 function checkBuildingPlacement(index,b){
+if(!starterGuideAllowsTool(b.id))return {valid:false,reason:'チュートリアルで案内中の建物を選んでね'};
 const requiredLevel=requiredConstructionLevel(b);
 if(state.level<requiredLevel)return {valid:false,reason:'街 Lv.'+requiredLevel+' で解放されるよ'};
 if(!Number.isInteger(index))return {valid:false,reason:'マップ上をドラッグして位置を決めてね'};
@@ -717,18 +728,38 @@ document.getElementById('townNameSuffix').textContent=suffix;
 document.getElementById('openTownName').title=name+suffix;
 }
 const starterGuideSteps=[
-['道路を敷こう','メニューで「道路」を選び、地面を長押ししたままドラッグしよう。✓を押すと、何マスかまとめて道路を敷けるよ。'],
-['家の建設予定地を置こう','メニューの「住宅」から「家」を選ぼう。道路の横の空き地をタップして、✓で予定地を置こう。'],
-['家を建てて街Lv.2へ','建設予定地の詳細で「建設する」を押そう。鉄を使って家が完成すると、人口が増えて街Lv.2になるよ。'],
-['工場を建てよう','メニューの「産業」から「工場」を選び、道路の横に置いて✓を押そう。'],
-['英単語クイズでコインを集めよう','工場で「鉄」を選ぼう。英単語クイズに正解して、貯水塔と風力発電所の建設費を集めよう。'],
-['貯水塔を設置しよう','メニューの「水道」から「貯水塔」を選び、道路の横に置いて✓を押そう。'],
-['風力発電所を設置しよう','メニューの「発電」から「風力発電所」を選び、道路の横に置いて✓を押そう。']
+{title:'道路を敷こう',instructions:'メニューで「道路」を選び、地面を長押ししたままドラッグしよう。✓を押すと、何マスかまとめて道路を敷けるよ。',tool:'road'},
+{title:'家の建設予定地を置こう',instructions:'メニューの「住宅」から「家」を選ぼう。道路の横の空き地をタップして、✓で予定地を置こう。',tool:'house',addRoad:true},
+{title:'家を建てて街Lv.2へ',instructions:'建設予定地をタップし、詳細で「建設する」を押そう。家が完成すると、人口が増えて街Lv.2になるよ。',mapTarget:'building-site',addRoad:true},
+{title:'工場を建てよう',instructions:'メニューの「産業」から「工場」を選び、道路の横に置いて✓を押そう。',tool:'factory',addRoad:true},
+{title:'英単語クイズでコインを集めよう',instructions:'工場で「鉄」を選ぼう。英単語クイズに正解して、貯水塔と風力発電所の建設費を集めよう。',mapTarget:'factory',material:'iron'},
+{title:'貯水塔を設置しよう',instructions:'メニューの「水道」から「貯水塔」を選び、道路の横に置いて✓を押そう。',tool:'water_tower',addRoad:true},
+{title:'風力発電所を設置しよう',instructions:'メニューの「発電」から「風力発電所」を選び、道路の横に置いて✓を押そう。',tool:'wind_plant',addRoad:true}
 ];
 const starterGuideUtilities=BUILDINGS.filter(building=>building.id==='water_tower'||building.id==='wind_plant');
 const starterGuidePanel=document.getElementById('starterGuide');
 const starterGuideQuizHint=document.getElementById('starterGuideQuizHint');
 let starterGuideOpen=false;
+let restrictedStarterStep=null;
+function starterGuideAllowsTool(id){
+const action=starterGuideSteps[restrictedStarterStep];
+return !action||id===action.tool||(id==='road'&&action.addRoad===true);
+}
+function starterGuideAllowsMaterial(id){
+return restrictedStarterStep===null||starterGuideSteps[restrictedStarterStep]?.material===id;
+}
+function updateStarterGuideRestrictions(step){
+if(step===restrictedStarterStep)return;
+const entering=restrictedStarterStep===null&&step!==null;
+restrictedStarterStep=step;
+const guided=step!==null;
+document.body.classList.toggle('starter-guide-guided',guided);
+document.getElementById('menuToggle').classList.toggle('starter-guide-target',Boolean(starterGuideSteps[step]?.tool));
+document.getElementById('openStarterGuide').textContent=guided?'チュートリアルはあとで':'チュートリアル';
+document.querySelectorAll('#gameHud button').forEach(button=>{button.disabled=guided;});
+if(guided&&!starterGuideSteps[step].material)document.getElementById('next').disabled=true;
+if(entering&&state.selected&&!starterGuideAllowsTool(state.selected))cancelSelectedTool();
+}
 function starterGuideProgress(){
 if(!state.grid.some(cell=>cell?.id==='road'))return {step:0};
 if(!state.grid.some(cell=>RESIDENTIAL_LEVELS[cell?.id]))return {step:1};
@@ -745,11 +776,19 @@ return {step:starterGuideSteps.length};
 }
 function updateStarterGuide(){
 starterGuidePanel.hidden=!starterGuideOpen;
-if(!starterGuideOpen){starterGuideQuizHint.hidden=true;return;}
+if(!starterGuideOpen){
+starterGuideQuizHint.hidden=true;
+updateStarterGuideRestrictions(null);
+return;
+}
 const {step,coinsNeeded}=state.starterGuide===COMPLETED_STARTER_GUIDE?{step:starterGuideSteps.length}:starterGuideProgress();
 const done=step===starterGuideSteps.length;
-if(done)state.starterGuide=COMPLETED_STARTER_GUIDE;
-const [title,instructions]=done?['チュートリアル完了','画面上部の「満足度」から、水道と電気の供給状況を確認できるよ。']:starterGuideSteps[step];
+if(done){
+state.starterGuide=COMPLETED_STARTER_GUIDE;
+state.starterGuideRestrictions=false;
+}
+updateStarterGuideRestrictions(state.starterGuideRestrictions?step:null);
+const {title,instructions}=done?{title:'チュートリアル完了',instructions:'画面上部の「満足度」から、水道と電気の供給状況を確認できるよ。'}:starterGuideSteps[step];
 const shortage=coinsNeeded>0?'設備の建設まであと '+coinsNeeded+' コイン。':'';
 const text=shortage?instructions+' '+shortage:instructions;
 let quizHint='';
@@ -769,7 +808,7 @@ if(description.textContent!==text)description.textContent=text;
 function setStarterGuideOpen(open){
 starterGuideOpen=open;
 if(state.starterGuide!==COMPLETED_STARTER_GUIDE)state.starterGuide=open?'active':'paused';
-updateStarterGuide();
+update();
 save(false);
 }
 function update(){
@@ -792,8 +831,8 @@ renderMenu();updateToolStatus();
 }
 let saveWritable=true;
 let townCloud=null;
-function townSnapshot(){return JSON.stringify({townName:state.townName,starterGuide:state.starterGuide,materials:state.materials,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.level,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending});}
-function blankTownSnapshot(){return JSON.stringify({townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,materials:initialMaterials(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,infraGuideSeen:[],infraGuidePending:[]});}
+function townSnapshot(){return JSON.stringify({townName:state.townName,starterGuide:state.starterGuide,starterGuideRestrictions:state.starterGuideRestrictions,materials:state.materials,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.level,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending});}
+function blankTownSnapshot(){return JSON.stringify({townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,infraGuideSeen:[],infraGuidePending:[]});}
 function save(show){
 if(!saveWritable){if(show)toast('読み込めないセーブは上書きしません');return false;}
 try{
@@ -859,6 +898,7 @@ state.starterGuide=['active','paused',COMPLETED_STARTER_GUIDE].includes(d.starte
 state.materials=Object.fromEntries(Object.keys(MATERIALS).map(k=>[k,Math.max(0,Math.floor(Number(d.materials?.[k]??(k==='wood'?d.wood:0))||0))]));state.coin=Math.max(0,Number(d.coin)||0);
 state.population=Math.max(0,Number(d.population)||0);state.solved=Math.max(0,Number(d.solved)||0);
 state.level=townLevel(state.population);
+state.starterGuideRestrictions=typeof d.starterGuideRestrictions==='boolean'?d.starterGuideRestrictions:d.starterGuide==='active'&&state.level<=2;
 // 旧セーブは現在解放済みの施設を案内済みとして扱い、大量の通知を避ける。
 state.infraGuideSeen=Array.isArray(d.infraGuideSeen)?validInfraGuideIds(d.infraGuideSeen):BUILDINGS.filter(b=>Object.prototype.hasOwnProperty.call(INFRA_UNLOCK_LEVELS,b.id)&&requiredConstructionLevel(b)<=state.level).map(b=>b.id);
 const guideSeen=new Set(state.infraGuideSeen);
@@ -909,7 +949,8 @@ function buildingCount(id){return state.grid.filter(x=>x&&x.id===id).length}
 function isAtBuildingLimit(b){return buildingCount(b.id)>=getBuildingLimit(b)}
 function renderMenu(){
 const root=document.getElementById('buildings');root.className='building-menu-content';root.innerHTML='';
-const groups=BUILDING_CATEGORIES;
+const target=starterGuideSteps[restrictedStarterStep]?.tool;
+const groups=restrictedStarterStep===null?BUILDING_CATEGORIES:BUILDING_CATEGORIES.map(group=>({...group,ids:group.ids.filter(starterGuideAllowsTool)})).filter(group=>group.ids.length);
 const active=groups.find(group=>group.name===renderMenu.activeCategory);
 const satisfactionSection=document.getElementById('residentSatisfactionSection');
 if(satisfactionSection)satisfactionSection.hidden=Boolean(active);
@@ -923,6 +964,7 @@ const locked=state.level<requiredLevel;
 const affordable=canPay(constructionCost(b))&&!atLimit;
 const btn=document.createElement('button');
 btn.className='build'+(state.selected===b.id?' selected':'')+(b.id==='road'?' road-tool':'');
+btn.classList.toggle('starter-guide-target',b.id===target);
 btn.disabled=locked||(!affordable&&state.selected!==b.id)||(atLimit&&state.selected!==b.id);
 const detail=b.serviceDemand?'<small>建設予定地 Lv.0</small><small>完成時：需要 '+b.serviceDemand+' ／ 人口 +'+b.pop+'人</small>':(b.policeCapacity?'<small>警察供給 '+b.policeCapacity+'</small>':(b.healthCapacity?'<small>医療供給 '+b.healthCapacity+'</small>':(b.waterCapacity?'<small>水道供給 '+b.waterCapacity+'</small>':(b.garbageCapacity?'<small>ゴミ処理 '+b.garbageCapacity+'</small>':(b.sewageCapacity?'<small>下水処理 '+b.sewageCapacity+'</small>':(b.fireCapacity?'<small>消防能力 '+b.fireCapacity+'</small>':(b.powerCapacity?'<small>電力供給 '+b.powerCapacity+'</small>':'<small>'+(Number.isFinite(limit)?limitLabel:'人口 +'+b.pop)+'</small>')))))));
 btn.innerHTML='<span class="emoji">'+b.emoji+'</span><strong>'+b.name+'</strong>'+('<small>'+costLabel(constructionCost(b))+'</small>')+(b.coverage?'<small>'+(b.coverageType==='health'?'🩺':(b.coverageType==='fire'?'🚒':'🛡️'))+' 半径 '+b.coverage+'</small>':'')+(b.id==='road'?'<small>道路 1×1</small>':detail+'<small>敷地 '+b.cols+'×'+b.rows+'</small>');
@@ -936,7 +978,7 @@ btn.classList.add('new-infra-building');
 const badge=document.createElement('small');badge.className='new-infra-label';badge.textContent='✨ 新しく解放！';btn.appendChild(badge);
 }
 btn.addEventListener('click',()=>{
-if(state.level<requiredConstructionLevel(b))return;
+if(state.level<requiredConstructionLevel(b)||!starterGuideAllowsTool(b.id))return;
 state.selected=state.selected===b.id?null:b.id;
 state.moveSource=null;updateMoveHighlight();
 if(state.selected&&b.id!=='road')startBuildingPlacement(b);else clearPlacementPreview();
@@ -947,10 +989,11 @@ renderMenu();updateToolStatus();setMenuOpen(false);
 return btn;
 }
 if(!active){
-const title=document.createElement('div');title.className='category-view-heading';title.textContent='建てたいもののカテゴリを選んでね';root.appendChild(title);
+const title=document.createElement('div');title.className='category-view-heading';title.textContent=groups.length?'建てたいもののカテゴリを選んでね':'メニューを閉じて、地図の工場をタップしよう';root.appendChild(title);
 const picker=document.createElement('div');picker.className='category-picker';
 groups.forEach(group=>{
 const tile=document.createElement('button');tile.type='button';tile.className='category-picker-item';
+tile.classList.toggle('starter-guide-target',group.ids.includes(target));
 const capacityKey=INFRA_CATEGORY_CAPACITY[group.name];
 const unlockLevel=capacityKey?infrastructureUnlockLevel(capacityKey):null;
 const locked=capacityKey&&!infrastructureUnlocked(capacityKey);
@@ -2133,6 +2176,12 @@ return;
 if(!state.selected){
 const anchor=resolveAnchor(index);
 const item=state.grid[anchor];
+if(restrictedStarterStep!==null){
+const target=starterGuideSteps[restrictedStarterStep].mapTarget;
+if(target==='building-site'&&item&&RESIDENTIAL_LEVELS[item.id]&&residentialLevel(item)===0)showResidentialDetails(anchor);
+if(target==='factory'&&item?.id==='factory')startFactoryQuiz(anchor);
+return;
+}
 if(item?.id==='trade_center'){
 toast('貿易センター：売買・交換は準備中');
 return;
@@ -2435,6 +2484,7 @@ showActionConfirm(b.name+'を移動しますか？','この建物を選んだ場
 }
 function place(i){
 if(!state.selected){toast('まずツールを選んでね！');return;}
+if(!starterGuideAllowsTool(state.selected))return;
 if(state.selected==='move'){attemptMove(i);return;}
 if(state.selected==='bulldozer'){
 const anchor=resolveAnchor(i);
@@ -2489,10 +2539,10 @@ clearBuilding(anchor);toast('建物を撤去！ 返金：'+(Object.keys(refund).
 state.level=townLevel(state.population);
 sync();update();save(false);
 }
-function nextQuiz(){if(activeProductionFacility()!=='factory'||!state.activeMaterial||!resourceUnlocked(state.activeMaterial))return;state.answered=false;state.current=QUIZ[Math.floor(Math.random()*QUIZ.length)];document.getElementById('question').textContent=state.current[0];document.getElementById('feedback').textContent='正しい意味を選んでね！';document.getElementById('next').disabled=true;const root=document.getElementById('answers');root.innerHTML='';state.current[2].slice().sort(()=>Math.random()-.5).forEach(opt=>{const b=document.createElement('button');b.className='answer';b.textContent=opt;b.addEventListener('click',()=>answer(opt,b));root.appendChild(b)})}
+function nextQuiz(){if(activeProductionFacility()!=='factory'||!state.activeMaterial||!resourceUnlocked(state.activeMaterial)||!starterGuideAllowsMaterial(state.activeMaterial))return;state.answered=false;state.current=QUIZ[Math.floor(Math.random()*QUIZ.length)];document.getElementById('question').textContent=state.current[0];document.getElementById('feedback').textContent='正しい意味を選んでね！';document.getElementById('next').disabled=true;const root=document.getElementById('answers');root.innerHTML='';state.current[2].slice().sort(()=>Math.random()-.5).forEach(opt=>{const b=document.createElement('button');b.className='answer';b.textContent=opt;b.addEventListener('click',()=>answer(opt,b));root.appendChild(b)})}
 function answer(opt,btn){
 const k=state.activeMaterial;
-if(state.answered||!state.current||activeProductionFacility()!=='factory'||MATERIALS[k]?.facility!=='factory'||!resourceUnlocked(k))return;
+if(state.answered||!state.current||activeProductionFacility()!=='factory'||MATERIALS[k]?.facility!=='factory'||!resourceUnlocked(k)||!starterGuideAllowsMaterial(k))return;
 state.answered=true;const ok=opt===state.current[1];
 document.querySelectorAll('.answer').forEach(b=>{b.disabled=true;if(b.textContent===state.current[1])b.classList.add('correct')});
 if(ok){state.solved++;changeResource(k,1);changeResource('coin',1);document.getElementById('feedback').textContent='🎉 正解！ '+state.current[0]+' = '+state.current[1]+'　'+MATERIALS[k].name+' +1、コイン +1をゲット！';}
@@ -2504,8 +2554,9 @@ document.getElementById('next').addEventListener('click',nextQuiz);document.getE
 document.getElementById('menuToggle').addEventListener('click',()=>setMenuOpen(!document.getElementById('gameMenu').classList.contains('open')));
 document.getElementById('openStarterGuide').addEventListener('click',()=>{
 setMenuOpen(false);
-setStarterGuideOpen(true);
-document.getElementById('closeStarterGuide').focus({preventScroll:true});
+const open=restrictedStarterStep===null;
+setStarterGuideOpen(open);
+document.getElementById(open?'closeStarterGuide':'menuToggle').focus({preventScroll:true});
 });
 document.getElementById('closeStarterGuide').addEventListener('click',()=>{
 setStarterGuideOpen(false);

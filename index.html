@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=starter-guide">
+<link rel="stylesheet" href="style.css?v=guided-starter-controls">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -42,7 +42,7 @@
     <div><strong>ゲームメニュー</strong><small>建築・データ管理</small></div>
     <button id="closeMenu" class="close-menu" type="button" aria-label="メニューを閉じる">×</button>
   </div>
-  <section class="menu-section">
+  <section id="constructionMenu" class="menu-section">
     <h2>🏗️ 街づくり</h2>
     <p class="sub">建物はマスをタップするか、プレビューをドラッグして場所を選び、✓で建築しよう。道路はマスを長押ししてプレビューを出し、✓で設置しよう。</p>
     <div id="buildings" class="building-menu-content"></div>
@@ -309,6 +309,6 @@
 <script src="production-data.js?v=production-20261214"></script>
 <script src="friends.js?v=automatic-friend-code"></script>
 <script src="cloud-save.js?v=automatic-friend-code"></script>
-<script src="game.js?v=future-homes-20261216"></script>
+<script src="game.js?v=guided-starter-controls"></script>
 </body>
 </html>

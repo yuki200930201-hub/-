@@ -16,6 +16,12 @@ body{background:#a9e0fb;color:var(--ink);font-family:"M PLUS Rounded 1c",sans-se
 #starterGuideTitle{margin:0 0 4px;color:#294b36;font-size:14px}
 #starterGuideText{margin:0;font-size:12px;line-height:1.6}
 #closeStarterGuide{min-height:36px}
+.starter-guide-guided #gameMenu > .menu-section:not(#constructionMenu),
+.starter-guide-guided #gameMenu > .menu-foot,
+.starter-guide-guided #gameMenu .menu-heading small{display:none}
+.starter-guide-guided #gameHud button:disabled{cursor:default}
+.starter-guide-guided .starter-guide-target:not(:disabled),
+.starter-guide-guided #confirmPlacement:not(:disabled){outline:2px solid #398b5b;outline-offset:2px}
 .brand-subtitle{font-size:11px;color:#9b8a70}
 .brand-edit{color:#96631e;font-size:14px}
 .stats{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
