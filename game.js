@@ -3955,6 +3955,9 @@ const mesh=new THREE.InstancedMesh(regionalGeometry,material,instances.length);
 mesh.name='landscape-'+name;
 mesh.frustumCulled=true;
 mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+// Three.js r128 selects the shader before drawing, even for a batch with zero visible instances.
+mesh.setColorAt(0,instances[0].color);
+mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
 scene.add(mesh);
 landscapeBatches.push({mesh,instances});
 }
@@ -3971,7 +3974,7 @@ count++;
 }
 mesh.count=count;
 mesh.instanceMatrix.needsUpdate=true;
-if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+mesh.instanceColor.needsUpdate=true;
 }
 }
 function makeBuilding(id,seed,upgradeLevel=1){
