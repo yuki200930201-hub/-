@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=factory-tier-select-1">
+<link rel="stylesheet" href="style.css?v=wordbook-1">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -47,7 +47,7 @@
     <p class="sub">建物はマスをタップするか、プレビューをドラッグして場所を選び、✓で建築しよう。道路はマスを長押ししてプレビューを出し、✓で設置しよう。</p>
     <div id="buildings" class="building-menu-content"></div>
     <div id="guide" class="sub guide">使うツールを選んでね。</div>
-    <div class="actions"><button id="openStarterGuide" class="action secondary" type="button" aria-controls="starterGuide">チュートリアル</button></div>
+    <div class="actions"><button id="openWordBook" class="action" type="button" aria-haspopup="dialog" aria-controls="wordBook">📖 苦手単語帳</button><button id="openStarterGuide" class="action secondary" type="button" aria-controls="starterGuide">チュートリアル</button></div>
   </section>
   <section id="policeSystemInfo" class="menu-section system-info-item" hidden>
     <h2>🛡️ 治安システム</h2>
@@ -138,6 +138,16 @@
   </section>
   <div class="menu-foot">ゲストは端末保存、ログイン中はアカウントの街をクラウドに保存します。</div>
 </aside>
+<dialog id="wordBook" class="hud-dialog" aria-labelledby="wordBookTitle">
+  <div class="hud-dialog-heading"><h2 id="wordBookTitle">📖 苦手単語帳</h2><form method="dialog"><button type="submit" class="close-menu" aria-label="閉じる" autofocus>×</button></form></div>
+  <div class="bookTools">
+    <input type="search" id="wordSearch" placeholder="英単語・意味・番号で検索" aria-label="英単語・意味・番号で検索">
+    <select id="wordTier" aria-label="難易度"><option value="">全難易度</option><option value="1">★1</option><option value="2">★2</option><option value="3">★3</option><option value="4">★4</option><option value="5">★5</option></select>
+  </div>
+  <div class="bookSummary"><span id="wordCount" role="status"></span><label><input type="checkbox" id="wordPending">復習待ちのみ</label></div>
+  <div id="wordRows" tabindex="0" aria-label="最近間違えた順"></div>
+  <p id="wordBookNote" class="sub" role="status"></p>
+</dialog>
 <dialog id="townNameDialog" class="hud-dialog" aria-labelledby="townNameTitle">
   <form id="townNameForm">
     <h2 id="townNameTitle">街の名前を変更</h2>
@@ -268,6 +278,16 @@
     <button id="confirmLandExpansion" class="action" type="submit" disabled>8×8マスを解放する</button>
   </form>
 </dialog>
+<dialog id="taxDialog" class="hud-dialog trade-dialog" aria-labelledby="taxTitle">
+  <div class="hud-dialog-heading">
+    <h2 id="taxTitle">🏛️ 町役場の税収</h2>
+    <form method="dialog"><button class="close-menu" aria-label="税収画面を閉じる" autofocus>×</button></form>
+  </div>
+  <p class="trade-intro">閉じている間も10分ごとに税収がたまるよ。上限は8時間分。</p>
+  <p id="taxAmount" class="trade-balance" aria-live="polite"></p>
+  <p id="taxCap"></p><p id="taxStatus"></p>
+  <button id="taxCollect" class="action" type="button" disabled>税収を受け取る</button>
+</dialog>
 <dialog id="tradeDialog" class="hud-dialog trade-dialog" aria-labelledby="tradeTitle">
   <div class="hud-dialog-heading">
     <h2 id="tradeTitle">📦 貿易センター</h2>
@@ -383,6 +403,7 @@
 <script src="trade-exchange.js?v=housing-electronics-20261217"></script>
 <script src="land-expansion.js?v=land-rings-1"></script>
 <script src="high-tech-data.js?v=factory-exchange-electronics-20261217"></script>
+<script src="town-tax.js?v=town-tax-20261217"></script>
 <script src="game.js?v=landscape-colors-1"></script>
 </body>
 </html>
