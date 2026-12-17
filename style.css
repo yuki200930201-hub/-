@@ -21,6 +21,8 @@ body{background:#a9e0fb;color:var(--ink);font-family:"M PLUS Rounded 1c",sans-se
 .starter-guide-guided #gameMenu .menu-heading small{display:none}
 .starter-guide-guided #gameHud button:disabled{cursor:default}
 .starter-guide-guided #starterGuide{background:#fff9df;border-color:#c87810;border-left-width:6px;box-shadow:0 6px 22px #36210a40}
+.starter-guide-guided #starterGuideProgress,
+.starter-guide-guided #closeStarterGuide{color:#23372c}
 .brand-subtitle{font-size:11px;color:#9b8a70}
 .brand-edit{color:#96631e;font-size:14px}
 .stats{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
@@ -357,7 +359,7 @@ button.secondary{background:#e9eff4;color:#536273}
 }
 .starter-guide-guided button.starter-guide-focus small{color:#52391e}
 .starter-guide-guided #answers.starter-guide-focus{background:#fff4bd;border-radius:10px;outline:3px solid #9d581b;outline-offset:5px}
-#starterGuideShade{position:fixed;z-index:1003;pointer-events:none;border-radius:16px;box-shadow:0 0 0 150vmax rgba(92,100,111,.28)}
+#starterGuideShade{position:fixed;z-index:1003;pointer-events:none;border-radius:16px;box-shadow:0 0 0 150vmax rgba(28,32,38,.42)}
 #starterGuideShade[data-map]{border-radius:50%}
 #starterGuideCue{position:fixed;z-index:1004;pointer-events:none}
 #starterGuideCueLabel{
