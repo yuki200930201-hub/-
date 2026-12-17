@@ -187,27 +187,47 @@ if(PRODUCTION_FACILITIES.has(b.id))return {};
 if(['policeCapacity','healthCapacity','fireCapacity','waterCapacity','powerCapacity','garbageCapacity','sewageCapacity'].some(k=>b[k]))return {coin:b.coin};
 return legacyCost(b);
 }
-// Keep the old unit count, but replace one unit with a draw from currently
-// producible items. Draw once per home and stage rather than on every render.
+// Save only ordinary materials. Dedicated items are derived from the target level.
+function rollHousingMaterials(item,b,target,next){
+const units=next.materials?Object.values(next.materials).reduce((sum,n)=>sum+n,0):target===1?b.wood:next.wood;
+const rand=seededRandom((item.seed>>>0)^Math.imul(target,0x9e3779b1));
+const draw=pool=>pool.splice(Math.floor(rand()*pool.length),1)[0];
+function available(k){
+const product=PRODUCTION_ITEMS[k];
+if(!product||!resourceUnlocked(k))return false;
+if(product.facility==='factory')return true;
+return STORE_BY_ID.get(product.facility)?.unlockLevel<=state.level&&
+  !!RECIPES[k]&&Object.keys(RECIPES[k].cost).every(available);
+}
+const pool=Object.keys(PRODUCTION_ITEMS).filter(available);
+const basic=pool.filter(k=>PRODUCTION_ITEMS[k].facility==='factory');
+const goods=pool.filter(k=>PRODUCTION_ITEMS[k].facility!=='factory');
+const cost={};
+let remaining=units;
+// One crafted item at most, since it can itself consume several ingredients.
+if(goods.length&&rand()<.5){
+cost[draw(goods)]=1;
+remaining--;
+}
+const kinds=Math.min(basic.length,remaining,units>=7?3:2);
+for(let i=kinds;i>0;i--){
+const quantity=i===1?remaining:1+Math.floor(rand()*(remaining-i+1));
+cost[draw(basic)]=quantity;
+remaining-=quantity;
+}
+return cost;
+}
 function residentialUpgradeCost(item,b,target,remember=false){
 const next=RESIDENTIAL_LEVELS[b.id][target-1];
-if(next.materials){
-const upgradeToken=FUTURE_UPGRADE_ITEM[b.id];
-const token=upgradeToken&&target===1?'smart_core':upgradeToken;
-const highTech=HIGH_TECH_BY_HOUSING[b.id];
-return {...next.materials,...(token?{[token]:1}:{}),...(highTech?{[highTech]:target}:{})};
-}
-const base=target===1&&b.id==='house'?'iron':'wood';
-const units=target===1?b.wood:next.wood;
-if(item.nextUpgradeCost)return item.nextUpgradeCost;
+if(!item.nextUpgradeCost){
 if(!remember||state.level<next.playerLevel)return null;
-const pool=Object.keys(PRODUCTION_ITEMS).filter(resourceUnlocked);
-const rand=seededRandom((item.seed>>>0)^Math.imul(target,0x9e3779b1));
-const picked=pool[Math.floor(rand()*pool.length)]??base;
-const cost= picked===base?{[base]:units}:{[base]:units-1,[picked]:1};
-item.nextUpgradeCost=cost;
+item.nextUpgradeCost=rollHousingMaterials(item,b,target,next);
 save(false);
-return cost;
+}
+const highTech=HIGH_TECH_BY_HOUSING[b.id];
+if(!highTech)return item.nextUpgradeCost;
+const token=target===1?'smart_core':FUTURE_UPGRADE_ITEM[b.id];
+return {...item.nextUpgradeCost,[token]:1,[highTech]:target};
 }
 function developerResourcesEnabled(){return townCloud?.developerResourcesEnabled?.()===true;}
 const DEVELOPER_TOWN_LEVEL=80;
