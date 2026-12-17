@@ -2110,15 +2110,50 @@ const FACTORY_WORDS=[
 ];
 const WORDS_PER_TIER=380;
 const factoryDecks=new Map();
-function nextFactoryWord(tier){
+const REVIEW_GAP=3;
+// Stable English prompts survive changes in answer order and page reloads.
+function restoreReviews(saved){
+const queues={};
+for(const key of ['1','2','3','4','5','reading']){
+const rows=saved?.[key];
+if(!Array.isArray(rows))continue;
+const bank=key==='reading'?HIGH_TECH_QUIZ:FACTORY_WORDS.slice((key-1)*WORDS_PER_TIER,key*WORDS_PER_TIER);
+const valid=new Set(bank.map(q=>q[0]));
+const queue=[];
+for(const row of rows){
+if(!valid.has(row?.prompt)||!Number.isInteger(row.left)||row.left<0||row.left>REVIEW_GAP)continue;
+valid.delete(row.prompt);
+queue.push({prompt:row.prompt,left:row.left});
+if(queue.length===REVIEW_GAP+1)break;
+}
+queues[key]=queue;
+}
+return queues;
+}
+function recordQuizAnswer(key,prompt,correct){
+const queue=state.reviews[key]??=[];
+const index=queue.findIndex(entry=>entry.prompt===prompt);
+if(index!==-1)queue.splice(index,1);
+for(const entry of queue)entry.left=Math.max(0,entry.left-1);
+if(!correct)queue.push({prompt,left:REVIEW_GAP});
+}
+function nextFactoryWord(tier,pending=[],due=null){
+if(due){
+const index=FACTORY_WORDS.findIndex(pair=>pair[0]===due.prompt);
+const deck=factoryDecks.get(tier);
+if(deck)deck.last=index;
+return factoryWordQuestion(tier,index);
+}
+const blocked=new Set(pending.map(entry=>entry.prompt));
 const start=(tier-1)*WORDS_PER_TIER;
 let deck=factoryDecks.get(tier);
 if(!deck){
 deck={remaining:[],last:null};
 factoryDecks.set(tier,deck);
 }
+deck.remaining=deck.remaining.filter(i=>!blocked.has(FACTORY_WORDS[i][0]));
 if(!deck.remaining.length){
-deck.remaining=Array.from({length:WORDS_PER_TIER},(_,i)=>start+i);
+deck.remaining=Array.from({length:WORDS_PER_TIER},(_,i)=>start+i).filter(i=>!blocked.has(FACTORY_WORDS[i][0]));
 for(let i=deck.remaining.length-1;i>0;i--){
 const j=Math.floor(Math.random()*(i+1));
 [deck.remaining[i],deck.remaining[j]]=[deck.remaining[j],deck.remaining[i]];
@@ -2130,6 +2165,10 @@ if(deck.remaining[end]===deck.last){
 }
 const index=deck.remaining.pop();
 deck.last=index;
+return factoryWordQuestion(tier,index);
+}
+function factoryWordQuestion(tier,index){
+const start=(tier-1)*WORDS_PER_TIER;
 const [word,meaning]=FACTORY_WORDS[index];
 // Prefer similar grammatical endings; avoid duplicate or overlapping glosses.
 const category=t=>/[うくぐすつぬぶむるず]$/.test(t)?1:/[いなのた]$/.test(t)?2:0;
@@ -2148,7 +2187,7 @@ quiz.number=index+1;
 quiz.tier=tier;
 return quiz;
 }
-let state={townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),highestTownLevel:1,level:1,selected:null,moveSource:null,current:null,answered:false,activeFactory:null,activeMaterial:null,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[],infraGuideFocus:[]};
+let state={reviews:{},townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),highestTownLevel:1,level:1,selected:null,moveSource:null,current:null,answered:false,activeFactory:null,activeMaterial:null,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[],infraGuideFocus:[]};
 // wood/coin の旧定義は旧建物の返金互換に使い、新しい費用はこの関数で管理。
 function legacyCost(b){return Object.fromEntries(Object.entries({wood:b.wood||0,coin:b.coin||0}).filter(([,n])=>n>0))}
 function constructionCost(b){
@@ -3426,7 +3465,7 @@ renderMenu();updateToolStatus();
 }
 let saveWritable=true;
 let townCloud=null;
-function townSnapshot(){return JSON.stringify({townName:state.townName,starterGuide:state.starterGuide,starterGuideRestrictions:state.starterGuideRestrictions,materials:state.materials,exchange:state.exchange,land:state.land,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.highestTownLevel,highestTownLevel:state.highestTownLevel,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending,pendingUnlockLevels:state.pendingUnlockLevels});}
+function townSnapshot(){return JSON.stringify({reviews:state.reviews,townName:state.townName,starterGuide:state.starterGuide,starterGuideRestrictions:state.starterGuideRestrictions,materials:state.materials,exchange:state.exchange,land:state.land,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.highestTownLevel,highestTownLevel:state.highestTownLevel,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending,pendingUnlockLevels:state.pendingUnlockLevels});}
 function blankTownSnapshot(){return JSON.stringify({townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,highestTownLevel:1,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[]});}
 function save(show){
 if(!saveWritable){if(show)toast('読み込めないセーブは上書きしません');return false;}
@@ -3487,6 +3526,7 @@ function applyTownSave(d){
 if(!d||!Array.isArray(d.grid))throw Error('invalid-save');
 const layout=PREVIOUS_LAYOUTS.get(d.grid.length);
 if(d.grid.length!==TOTAL&&!layout)throw Error('unsupported-map-size');
+state.reviews=restoreReviews(d.reviews);
 state.exchange=TRADE_EXCHANGE.clean(d.exchange);
 state.land=landMap.clean(d.land,false);
 state.townName=typeof d.townName==='string'?d.townName.trim():'';
@@ -3524,6 +3564,7 @@ if(raw!==null)applyTownSave(JSON.parse(raw));
 }
 // アカウントの街とゲストの街を切り替える。既存のセーブ移行処理を共有する。
 function refreshSwitchedTown(){
+factoryDecks.clear();
 clearPlacementPreview();closeActionConfirm();setFactoryQuizOpen(false);
 starterGuideOpen=state.starterGuide==='active';
 state.selected=null;state.moveSource=null;state.infraGuideFocus=[];
@@ -5180,19 +5221,21 @@ function nextQuiz(){
 const facility=activeProductionFacility(),k=state.activeMaterial;
 if(!quizBasedFactory(facility)||PRODUCTION_CATALOG[k]?.facility!==facility||!resourceUnlocked(k)||!starterGuideAllowsMaterial(k))return;
 const long=facility===HIGH_TECH_FACTORY.id;
+const pending=state.reviews[long?'reading':factoryTier]||[];
+const due=pending.find(entry=>entry.left===0);
 state.answered=false;
 if(long){
-const pool=HIGH_TECH_QUIZ.filter(question=>question!==state.current);
-state.current=pool[Math.floor(Math.random()*pool.length)];
+const pool=HIGH_TECH_QUIZ.filter(question=>question!==state.current&&!pending.some(entry=>entry.prompt===question[0]));
+state.current=due?HIGH_TECH_QUIZ.find(q=>q[0]===due.prompt):pool[Math.floor(Math.random()*pool.length)];
 }else{
-state.current=nextFactoryWord(factoryTier);
+state.current=nextFactoryWord(factoryTier,pending,due);
 state.current.material=k;
 }
 renderFactoryTiers(k);
 document.getElementById('quizHint').textContent=long?'生産：'+MATERIALS[k].name+' ｜ 長文読解の正解で建材 +1':'正解で'+MATERIALS[k].name+' ＋'+factoryYield(k,state.current.tier)+'個、コイン ＋1枚';
 document.getElementById('factoryQuizContent').classList.toggle('reading-quiz',long);
 document.getElementById('quizHeading').textContent=long?'📖 英語の長文読解':'英単語 No.'+state.current.number+' ｜ 難易度 '+state.current.tier+'/5';
-document.getElementById('quizPrompt').textContent=long?'英文を読んで、質問に答えよう。':'この英語の意味はどれ？';
+document.getElementById('quizPrompt').textContent=due?(long?'復習｜もう一度、英文を読んで答えよう。':'復習｜この英語の意味はどれ？'):long?'英文を読んで、質問に答えよう。':'この英語の意味はどれ？';
 const passage=document.getElementById('quizPassage');passage.hidden=!long;passage.textContent=state.current[3]||'';
 document.getElementById('question').textContent=state.current[0];
 document.getElementById('feedback').textContent=long?'本文の内容に合う答えを選んでね。':'正しい意味を選んでね！';
@@ -5212,11 +5255,12 @@ const long=facility===HIGH_TECH_FACTORY.id,tier=state.current.tier;
 if(!long&&(state.current.material!==k||!Number.isInteger(tier)||tier<FACTORY_MIN[k]||tier>5||tier!==factoryTier))return;
 const amount=long?1:factoryYield(k,tier);
 state.answered=true;const ok=opt===state.current[1];
+recordQuizAnswer(long?'reading':tier,state.current[0],ok);
 document.querySelectorAll('#answers .answer').forEach(b=>{b.disabled=true;if(b.textContent===state.current[1])b.classList.add('correct');});
 if(ok){
 state.solved++;changeResource(k,amount);if(!long)changeResource('coin',1);
 document.getElementById('feedback').textContent=long?'🎉 正解！ '+MATERIALS[k].name+' を1個作ったよ。':'🎉 正解！ '+state.current[0]+' = '+state.current[1]+'　'+MATERIALS[k].name+' +'+amount+'、コイン +1をゲット！';
-}else{btn.classList.add('wrong');document.getElementById('feedback').textContent='おしい！ 正解は「'+state.current[1]+'」だよ。次も挑戦しよう！';}
+}else{btn.classList.add('wrong');document.getElementById('feedback').textContent='おしい！ 正解は「'+state.current[1]+'」だよ。'+(long?'長文を':'同じ難易度で')+'3問解いたあとに復習しよう！';}
 document.getElementById('next').disabled=false;update();save(false);renderProductionChoices();
 }
 document.getElementById('speak').addEventListener('click',()=>{if(!state.current)return;if(!('speechSynthesis'in window)){toast('このブラウザでは発音機能を使えません');return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(state.current[3]||state.current[0]);u.lang='en-US';u.rate=.85;speechSynthesis.speak(u)});
