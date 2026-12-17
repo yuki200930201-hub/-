@@ -467,3 +467,33 @@ button.secondary{background:#e9eff4;color:#536273}
 #wordBookNote:empty{display:none}
 #wordBookNote{margin:0}
 @media(max-height:450px){#wordBook[open]{gap:4px;padding:8px 12px}}
+
+#studyDialog{width:min(500px,calc(100% - 24px));font-size:14px;font-variant-numeric:tabular-nums;overflow:auto;touch-action:pan-y}
+#studyDialog h3{margin:16px 0 8px;font-size:15px}
+.studyHero{margin:10px 0 12px;border-radius:16px;background:linear-gradient(120deg,#164b66,#106b65);color:white;padding:14px 18px}
+.studyHero div,.studyLevel,.studyTier,.studyWord{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.studyHero b{font-size:32px;line-height:1.4}
+.studyHero progress,.studyTier progress{appearance:none;display:block;width:100%;height:8px;background:#e1ecf0;border:0;border-radius:10px;overflow:hidden}
+.studyHero progress{background:#ffffff40;margin:4px 0 7px}
+#studyDialog progress::-webkit-progress-bar{background:transparent}
+#studyDialog progress::-webkit-progress-value{background:#16847a;border-radius:10px}
+#studyDialog .studyHero progress::-webkit-progress-value{background:#91efbe}
+#studyStats,#studyLevels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#studyStats>div,.studyLevel{background:#f1f6fa;border-radius:9px;padding:8px;font-size:12px}
+#studyStats strong,.studyLevel small{display:block;font-size:14px}
+.studyLevel{border-left:4px solid var(--mark)}
+.studyLevel small{font-size:11px;color:#52687b}
+.studyLevel b{white-space:nowrap}
+#studyDialog summary{cursor:pointer;color:#176186;font-weight:700;padding:12px 0}
+.studyRules p{line-height:1.65;margin:0 0 6px}
+.studyTier{font-size:13px;margin:9px 0}
+.studyTier progress{flex:1;min-width:18px}
+.studyTier b{width:54px;text-align:right}
+.studyTier>span:nth-child(3){width:78px;text-align:right}
+#studyWords{max-height:36dvh;overflow:auto;overscroll-behavior:contain;margin-top:8px}
+.studyWord{padding:9px 0;border-bottom:1px solid #e1ecf0;content-visibility:auto;contain-intrinsic-size:auto 46px}
+.studyWord span{overflow-wrap:anywhere}
+.studyWord small{display:block;color:#52687b}
+.studyWord b,.wordMastery{font-size:12px;white-space:nowrap;color:#165d72}
+.wordMastery{display:block;margin-top:4px}
+@media(max-width:360px){#studyLevels{grid-template-columns:1fr}}
