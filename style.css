@@ -361,6 +361,14 @@ button.secondary{background:#e9eff4;color:#536273}
 .starter-guide-guided #answers.starter-guide-focus{background:#fff4bd;border-radius:10px;outline:3px solid #9d581b;outline-offset:5px}
 #starterGuideShade{position:fixed;z-index:1003;pointer-events:none;border-radius:16px;box-shadow:0 0 0 150vmax rgba(28,32,38,.42)}
 #starterGuideShade[data-map]{border-radius:50%}
+#starterGuideShade::after{
+  content:"";position:absolute;inset:0;border:2px solid #ffde70;border-radius:inherit;
+  box-shadow:0 0 14px 4px #ffde70b3;opacity:.75;
+}
+@media(prefers-reduced-motion:no-preference){
+  #starterGuideShade::after{animation:starter-guide-glow 1.3s ease-in-out infinite alternate}
+}
+@keyframes starter-guide-glow{from{opacity:.5}to{opacity:1}}
 #starterGuideCue{position:fixed;z-index:1004;pointer-events:none}
 #starterGuideCueLabel{
   position:absolute;bottom:11px;left:0;transform:translateX(-50%);padding:6px 12px;
