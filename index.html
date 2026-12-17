@@ -278,6 +278,16 @@
     <button id="confirmLandExpansion" class="action" type="submit" disabled>8×8マスを解放する</button>
   </form>
 </dialog>
+<dialog id="taxDialog" class="hud-dialog trade-dialog" aria-labelledby="taxTitle">
+  <div class="hud-dialog-heading">
+    <h2 id="taxTitle">🏛️ 町役場の税収</h2>
+    <form method="dialog"><button class="close-menu" aria-label="税収画面を閉じる" autofocus>×</button></form>
+  </div>
+  <p class="trade-intro">閉じている間も10分ごとに税収がたまるよ。上限は8時間分。</p>
+  <p id="taxAmount" class="trade-balance" aria-live="polite"></p>
+  <p id="taxCap"></p><p id="taxStatus"></p>
+  <button id="taxCollect" class="action" type="button" disabled>税収を受け取る</button>
+</dialog>
 <dialog id="tradeDialog" class="hud-dialog trade-dialog" aria-labelledby="tradeTitle">
   <div class="hud-dialog-heading">
     <h2 id="tradeTitle">📦 貿易センター</h2>
@@ -393,6 +403,7 @@
 <script src="trade-exchange.js?v=housing-electronics-20261217"></script>
 <script src="land-expansion.js?v=land-rings-1"></script>
 <script src="high-tech-data.js?v=factory-exchange-electronics-20261217"></script>
-<script src="game.js?v=wordbook-1"></script>
+<script src="town-tax.js?v=town-tax-20261217"></script>
+<script src="game.js?v=town-tax-wordbook-20261217"></script>
 </body>
 </html>
