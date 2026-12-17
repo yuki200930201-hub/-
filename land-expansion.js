@@ -28,6 +28,14 @@ function create(cols,rows){
     return [size,ids];
   }));
   const baseIds=({mode,starterSize})=>[...(mode==='starter'?starterPlots.get(starterSize):legacy)];
+  // Distance from the original rectangle, including corners in the same ring.
+  function nextCost(land,plot){
+    if(!plot)return null;
+    const marginR=land.mode==='starter'?(high-land.starterSize/SIZE)/2:1;
+    const marginC=land.mode==='starter'?(wide-land.starterSize/SIZE)/2:1;
+    return Math.min(5,Math.max(0,marginR-plot.r,plot.r+1-high+marginR,
+      marginC-plot.c,plot.c+1-wide+marginC));
+  }
   const centerDistance=p=>Math.abs(p.r+.5-high/2)+Math.abs(p.c+.5-wide/2);
   for(const path of Object.values(paths))path.sort((a,b)=>centerDistance(a)-centerDistance(b));
   return {
@@ -87,7 +95,7 @@ function create(cols,rows){
       }
       return edges;
     },
-    nextCost(land){return land.bought.length+1;}
+    nextCost
   };
 }
 return {SIZE,DIRECTIONS,create};

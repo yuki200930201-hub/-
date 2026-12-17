@@ -2475,26 +2475,45 @@ for(const k of Object.keys(TRADE_EXCHANGE.land)){
 if(Number.isSafeInteger(state.exchange.land[k]+1))state.exchange.land[k]++;
 }
 }
+const landColors=['#3785bc','#46ae76','#edcb4d','#ea8934','#d44d53','#9857c0'];
+function landCandidates(dir){
+return landMap.available(dir,openLandIds,state.land.mode)
+.sort((a,b)=>landMap.nextCost(state.land,a)-landMap.nextCost(state.land,b));
+}
+function renderLandPrices(target){
+const canvas=document.getElementById('landPrices'),ctx=canvas.getContext('2d');
+const step=canvas.width*LAND_EXPANSION.SIZE/MAP_COLS;
+ctx.fillStyle='#18354a';ctx.fillRect(0,0,canvas.width,canvas.height);
+for(const p of landMap.plots){
+ctx.fillStyle=landColors[openLandIds.has(p.id)?0:landMap.nextCost(state.land,p)];
+ctx.fillRect(p.c*step,p.r*step,step-1,step-1);
+}
+if(target){
+ctx.strokeStyle='#fff';ctx.lineWidth=3;
+ctx.strokeRect(target.c*step+1.5,target.r*step+1.5,step-4,step-4);
+}
+}
 function landQuote(){
 const dir=landDirection.value;
-const choices=landMap.available(dir,openLandIds,state.land.mode);
-const cost=landMap.nextCost(state.land);
-const enough=Object.keys(TRADE_EXCHANGE.land).every(id=>state.exchange.land[id]>=cost);
+const choices=landCandidates(dir);
+const cost=landMap.nextCost(state.land,choices[0]);
+const enough=cost!==null&&Object.keys(TRADE_EXCHANGE.land).every(id=>state.exchange.land[id]>=cost);
 return {plot:choices[0],cost,enough,locked:state.level<TRADE_EXCHANGE.landLevel,canSave:saveWritable};
 }
 function renderLandDialog(){
 const {plot,cost,enough,locked,canSave}=landQuote();
 for(const option of landDirection.options){
-const count=landMap.available(option.value,openLandIds,state.land.mode).length;
+const count=landCandidates(option.value).length;
 option.textContent=LAND_EXPANSION.DIRECTIONS[option.value]+'側（候補 '+count+' 区画）';
 }
 const owned=Object.entries(TRADE_EXCHANGE.land).map(([id,label])=>label+' '+state.exchange.land[id]+' / '+cost).join(' ／ ');
-document.getElementById('landCost').textContent='必要：各'+cost+'個\n'+owned;
+renderLandPrices(plot);
+document.getElementById('landCost').textContent=plot?'白枠の区画：各'+cost+'個（所持 / 必要）\n'+owned:'この方向は解放済みです。';
 const size=state.land.starterSize;
 document.getElementById('landDetails').textContent=(state.land.mode==='starter'?`初期エリアは${size}×${size}マス。`:'以前から使えたエリアは維持するよ。')+' 解放した追加区画：'+state.land.bought.length+'。';
 landStatus.textContent=!canSave?'セーブを読み込めないため、拡張できないよ。':locked?'街Lv.'+TRADE_EXCHANGE.landLevel+'で解放するよ。':!plot?'この方向に解放できる区画はないよ。':!enough?'拡張アイテムが足りないよ。貿易センターで交換できるよ。':state.land.mode==='starter'?'選んだ方向で、今使える土地に隣り合う区画を1つ開くよ。':'選んだ方向の外周で、中央に近い未解放区画を1つ開くよ。';
 landConfirm.disabled=!canSave||locked||!plot||!enough;
-landConfirm.textContent=plot?LAND_EXPANSION.DIRECTIONS[plot.dir]+'側の8×8マスを解放する':'区画を解放する';
+landConfirm.textContent=plot?LAND_EXPANSION.DIRECTIONS[landDirection.value]+'側の8×8マスを解放する':'区画を解放する';
 }
 function refreshLandOverlay(){
 if(!scene||!landOverlay||!landBoundary)return;
@@ -2503,8 +2522,10 @@ let n=0;
 for(const plot of landMap.plots){
 if(openLandIds.has(plot.id))continue;
 const tile=tiles[plot.row*MAP_COLS+plot.col];
+landOverlay.setColorAt(n,new THREE.Color(landDialog.open?landColors[landMap.nextCost(state.land,plot)]:0x435c6f));
 landOverlay.setMatrixAt(n++,matrix.makeTranslation(tile.x+half,.067,tile.z+half));
 }
+if(landOverlay.instanceColor)landOverlay.instanceColor.needsUpdate=true;
 landOverlay.count=n;landOverlay.instanceMatrix.needsUpdate=true;
 n=0;
 for(const {row,col,horizontal} of landMap.boundaryEdges(openLandIds)){
@@ -2519,7 +2540,7 @@ landBoundary.count=n;landBoundary.instanceMatrix.needsUpdate=true;
 function createLandOverlay(){
 const width=LAND_EXPANSION.SIZE*CELL_SPACING;
 const geometry=new THREE.PlaneGeometry(width,width).rotateX(-Math.PI/2);
-const material=new THREE.MeshBasicMaterial({color:0x435c6f,transparent:true,opacity:.61,depthWrite:false});
+const material=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.61,depthWrite:false});
 landOverlay=new THREE.InstancedMesh(geometry,material,landMap.plots.length);
 landOverlay.frustumCulled=false;landOverlay.renderOrder=2;
 landOverlay.name='locked-land';scene.add(landOverlay);
@@ -2539,11 +2560,18 @@ controls.target.set(x,0,z);camera.position.copy(controls.target).add(offset);con
 }
 function bindLandExpansion(){
 if(!landDialog)return;
+const legend=document.getElementById('landLegend');
+landColors.forEach((color,i)=>{
+const label=document.createElement('span'),dot=document.createElement('span');
+dot.style.color=color;dot.textContent='■ ';
+label.append(dot,i?i+'個':'解放済');legend.append(label);
+});
 landButton.addEventListener('click',()=>{
 if(state.selected)cancelSelectedTool();
 setMenuOpen(false);
-renderLandDialog();landDialog.showModal();
+landDialog.showModal();renderLandDialog();refreshLandOverlay();
 });
+landDialog.addEventListener('close',refreshLandOverlay);
 landDirection.addEventListener('change',renderLandDialog);
 document.getElementById('landForm').addEventListener('submit',event=>{
 event.preventDefault();
@@ -2559,7 +2587,7 @@ landStatus.textContent='保存できなかったので、区画もアイテム�
 }
 rebuildLandMask();refreshLandOverlay();refreshLandscape();
 landDialog.close();if(scene)focusLandPlot(plot);update();
-toast('🗺️ '+LAND_EXPANSION.DIRECTIONS[plot.dir]+'側に8×8マスの区画を解放したよ！');
+toast('🗺️ '+LAND_EXPANSION.DIRECTIONS[landDirection.value]+'側に8×8マスの区画を解放したよ！');
 });
 }
 
