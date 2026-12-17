@@ -3904,10 +3904,10 @@ rock:{geometry:new THREE.DodecahedronGeometry(1),material}
 const regionSize=36,regionsAcross=Math.ceil(MAP_COLS/regionSize),regionsDown=Math.ceil(MAP_ROWS/regionSize);
 const regions=Array.from({length:regionsAcross*regionsDown},()=>Object.fromEntries(Object.keys(batches).map(name=>[name,[]])));
 const up=new THREE.Vector3(0,1,0),position=new THREE.Vector3(),rotation=new THREE.Quaternion(),scale=new THREE.Vector3();
-function add(type,index,x,y,z,w,h,d,color,yaw=0){
+function add(type,index,x,y,z,w,h,d,color,yaw=0,{requiresOpenLand=false}={}){
 const matrix=new THREE.Matrix4().compose(position.set(x,y,z),rotation.setFromAxisAngle(up,yaw),scale.set(w,h,d));
 const regionRow=Math.floor(index/MAP_COLS/regionSize),regionCol=Math.floor(index%MAP_COLS/regionSize);
-regions[regionRow*regionsAcross+regionCol][type].push({index,matrix,color:new THREE.Color(color)});
+regions[regionRow*regionsAcross+regionCol][type].push({index,matrix,color:new THREE.Color(color),requiresOpenLand});
 }
 tiles.forEach(({x,z},index)=>{
 const previousRow=Math.floor(index/MAP_COLS)-(MAP_ROWS-PREVIOUS_MAP_SIZE)/2;
@@ -3939,8 +3939,8 @@ add('foliage',index,px-.05,.06+height*.59,pz+.04,width*.65,height*.23,width*.65,
 }else if(radius>6.1&&roll<treeLimit+(sand>.4?.023:.012)){
 const width=.09+rand()*.105,yaw=rand()*Math.PI*2;
 const color=[0x57675b,0x5e6976,0x706b56][Math.floor(rand()*3)];
-add('groundShadow',index,px+.035,.061,pz+.035,width*1.15,1,width*.95,0xffffff);
-add('rock',index,px,.06+width*.49,pz,width,width*.63,width*.84,color,yaw);
+add('groundShadow',index,px+.035,.061,pz+.035,width*1.15,1,width*.95,0xffffff,0,{requiresOpenLand:true});
+add('rock',index,px,.06+width*.49,pz,width,width*.63,width*.84,color,yaw,{requiresOpenLand:true});
 }
 });
 const regionWidth=regionSize*CELL_SPACING;
@@ -3967,7 +3967,7 @@ function refreshLandscape(){
 for(const {mesh,instances} of landscapeBatches){
 let count=0;
 for(const item of instances){
-if(!landCellOpen(item.index)||state.grid[item.index])continue;
+if(state.grid[item.index]||(item.requiresOpenLand&&!landCellOpen(item.index)))continue;
 mesh.setMatrixAt(count,item.matrix);
 mesh.setColorAt(count,item.color);
 count++;
