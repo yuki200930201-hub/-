@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=wordbook-1">
+<link rel="stylesheet" href="style.css?v=mastery-1">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -47,7 +47,7 @@
     <p class="sub">建物はマスをタップするか、プレビューをドラッグして場所を選び、✓で建築しよう。道路はマスを長押ししてプレビューを出し、✓で設置しよう。</p>
     <div id="buildings" class="building-menu-content"></div>
     <div id="guide" class="sub guide">使うツールを選んでね。</div>
-    <div class="actions"><button id="openWordBook" class="action" type="button" aria-haspopup="dialog" aria-controls="wordBook">📖 苦手単語帳</button><button id="openStarterGuide" class="action secondary" type="button" aria-controls="starterGuide">チュートリアル</button></div>
+    <div class="actions"><button id="openStudy" class="action" type="button" aria-haspopup="dialog" aria-controls="studyDialog">📊 学習記録</button><button id="openWordBook" class="action" type="button" aria-haspopup="dialog" aria-controls="wordBook">📖 苦手単語帳</button><button id="openStarterGuide" class="action secondary" type="button" aria-controls="starterGuide">チュートリアル</button></div>
   </section>
   <section id="policeSystemInfo" class="menu-section system-info-item" hidden>
     <h2>🛡️ 治安システム</h2>
@@ -138,6 +138,27 @@
   </section>
   <div class="menu-foot">ゲストは端末保存、ログイン中はアカウントの街をクラウドに保存します。</div>
 </aside>
+<dialog id="studyDialog" class="hud-dialog" aria-labelledby="studyTitle">
+  <div class="hud-dialog-heading"><h2 id="studyTitle">学習記録</h2><form method="dialog"><button type="submit" class="close-menu" aria-label="閉じる" autofocus>×</button></form></div>
+  <section class="studyHero">
+    <strong>ターゲット1900 習得率</strong>
+    <div><b id="studyRate"></b><span id="studyTotal"></span></div>
+    <progress id="studyProgress" max="1900" aria-label="習得済みの単語数"></progress>
+    <small>定着Lv.4以上で習得済み</small>
+  </section>
+  <div id="studyStats"></div>
+  <h3>定着度の内訳</h3>
+  <div id="studyLevels"></div>
+  <details class="studyRules"><summary>定着度が上がる条件</summary>
+  <p>初回の誤答でLv.1、初めて正解するとLv.2。次の昇格にはLv.2で1日、Lv.3で3日、Lv.4で7日待ってからの正解が必要です。早く正解しても待ち時間は延びません。</p>
+  <p>間違えると1段階下がり（最低Lv.1）、その時点から待ち時間を数え直します。定着度はゲーム内の学習の目安です。</p></details>
+  <h3>難易度別の習得率</h3><div id="studyTiers"></div>
+  <details id="studyLookup"><summary>単語ごとの定着度を見る</summary>
+    <div class="bookTools"><input id="studyQuery" type="search" aria-label="英単語・意味・番号で検索" placeholder="英単語・意味・番号">
+    <select id="studyFilter" aria-label="定着レベル"><option value="">全レベル</option></select></div>
+    <div id="studyWords"></div>
+  </details>
+</dialog>
 <dialog id="wordBook" class="hud-dialog" aria-labelledby="wordBookTitle">
   <div class="hud-dialog-heading"><h2 id="wordBookTitle">📖 苦手単語帳</h2><form method="dialog"><button type="submit" class="close-menu" aria-label="閉じる" autofocus>×</button></form></div>
   <div class="bookTools">
@@ -404,6 +425,6 @@
 <script src="land-expansion.js?v=land-rings-1"></script>
 <script src="high-tech-data.js?v=factory-exchange-electronics-20261217"></script>
 <script src="town-tax.js?v=town-tax-20261217"></script>
-<script src="game.js?v=town-tax-wordbook-20261217"></script>
+<script src="game.js?v=mastery-1"></script>
 </body>
 </html>

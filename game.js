@@ -2144,7 +2144,34 @@ if(!entries.has(prompt))entries.set(prompt,1);
 }
 return [...entries];
 }
+const STUDY_LABELS=['未学習','学習中','理解し始めた','ある程度覚えた','習得済み','完全定着'];
+const STUDY_COLORS=['#98a7b5','#dc5252','#e98934','#dbb21b','#20a56a','#3684dc'];
+const STUDY_WAIT_DAYS=[0,0,1,3,7];
+function wordLevel(number){return state.mastery[number]?.[0]??0;}
+function restoreMastery(saved,mistakes,reviews){
+const result={},now=Date.now();
+if(saved&&typeof saved==='object'){
+for(let n=1;n<=FACTORY_WORDS.length;n++){
+const entry=saved[n];
+if(!Array.isArray(entry))continue;
+const [level,since]=entry;
+if(Number.isInteger(level)&&level>=1&&level<=5)
+result[n]=[level,Number.isSafeInteger(since)&&since>0?Math.min(since,now):now];
+}
+}
+// Old saves identify pending and corrected mistakes, but have no answer dates.
+const pending=new Set(Object.values(reviews).flat().map(item=>item.prompt));
+for(const [word] of mistakes)result[wordNumbers.get(word)]??=[pending.has(word)?1:2,now];
+return result;
+}
+function updateMastery(number,correct,now=Date.now()){
+const [level,since]=state.mastery[number]??[0,now];
+if(!correct)state.mastery[number]=[Math.max(1,level-1),now];
+else if(level<2)state.mastery[number]=[2,now];
+else if(level<5&&now-since>=STUDY_WAIT_DAYS[level]*86400000)state.mastery[number]=[level+1,now];
+}
 function recordQuizAnswer(key,prompt,correct){
+if(key!=='reading')updateMastery(wordNumbers.get(prompt),correct);
 if(!correct&&key!=='reading'){
 const list=state.wordMistakes;
 const index=list.findIndex(([word])=>word===prompt);
@@ -2207,7 +2234,7 @@ quiz.number=index+1;
 quiz.tier=tier;
 return quiz;
 }
-let state={tax:TOWN_TAX.clean(),wordMistakes:[],reviews:{},townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),highestTownLevel:1,level:1,selected:null,moveSource:null,current:null,answered:false,activeFactory:null,activeMaterial:null,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[],infraGuideFocus:[]};
+let state={mastery:{},tax:TOWN_TAX.clean(),wordMistakes:[],reviews:{},townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),highestTownLevel:1,level:1,selected:null,moveSource:null,current:null,answered:false,activeFactory:null,activeMaterial:null,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[],infraGuideFocus:[]};
 // wood/coin の旧定義は旧建物の返金互換に使い、新しい費用はこの関数で管理。
 function legacyCost(b){return Object.fromEntries(Object.entries({wood:b.wood||0,coin:b.coin||0}).filter(([,n])=>n>0))}
 function constructionCost(b){
@@ -3517,7 +3544,7 @@ renderMenu();updateToolStatus();
 }
 let saveWritable=true;
 let townCloud=null;
-function townSnapshot(){return JSON.stringify({tax:state.tax,wordMistakes:state.wordMistakes,reviews:state.reviews,townName:state.townName,starterGuide:state.starterGuide,starterGuideRestrictions:state.starterGuideRestrictions,materials:state.materials,exchange:state.exchange,land:state.land,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.highestTownLevel,highestTownLevel:state.highestTownLevel,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending,pendingUnlockLevels:state.pendingUnlockLevels});}
+function townSnapshot(){return JSON.stringify({mastery:state.mastery,tax:state.tax,wordMistakes:state.wordMistakes,reviews:state.reviews,townName:state.townName,starterGuide:state.starterGuide,starterGuideRestrictions:state.starterGuideRestrictions,materials:state.materials,exchange:state.exchange,land:state.land,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.highestTownLevel,highestTownLevel:state.highestTownLevel,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending,pendingUnlockLevels:state.pendingUnlockLevels});}
 function blankTownSnapshot(){return JSON.stringify({tax:TOWN_TAX.clean(),townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,highestTownLevel:1,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[]});}
 function save(show){
 if(!saveWritable){if(show)toast('読み込めないセーブは上書きしません');return false;}
@@ -3580,6 +3607,7 @@ const layout=PREVIOUS_LAYOUTS.get(d.grid.length);
 if(d.grid.length!==TOTAL&&!layout)throw Error('unsupported-map-size');
 state.reviews=restoreReviews(d.reviews);
 state.wordMistakes=restoreWordMistakes(d.wordMistakes,state.reviews);
+state.mastery=restoreMastery(d.mastery,state.wordMistakes,state.reviews);
 state.tax=TOWN_TAX.clean(d.tax);
 state.exchange=TRADE_EXCHANGE.clean(d.exchange);
 state.land=landMap.clean(d.land,false);
@@ -5316,11 +5344,79 @@ if(ok){
 state.solved++;changeResource(k,amount);if(!long)changeResource('coin',1);
 document.getElementById('feedback').textContent=long?'🎉 正解！ '+MATERIALS[k].name+' を1個作ったよ。':'🎉 正解！ '+state.current[0]+' = '+state.current[1]+'　'+MATERIALS[k].name+' +'+amount+'、コイン +1をゲット！';
 }else{btn.classList.add('wrong');document.getElementById('feedback').textContent='おしい！ 正解は「'+state.current[1]+'」だよ。'+(long?'長文を':'同じ難易度で')+'3問解いたあとに復習しよう！';}
+if(!long){
+const level=wordLevel(state.current.number);
+document.getElementById('feedback').textContent+='　定着Lv.'+level+'（'+level*20+'%）';
+}
 document.getElementById('next').disabled=false;update();save(false);renderProductionChoices();
 }
 document.getElementById('speak').addEventListener('click',()=>{if(!state.current)return;if(!('speechSynthesis'in window)){toast('このブラウザでは発音機能を使えません');return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(state.current[3]||state.current[0]);u.lang='en-US';u.rate=.85;speechSynthesis.speak(u)});
 document.getElementById('next').addEventListener('click',nextQuiz);document.getElementById('save').addEventListener('click',()=>save(true));
 document.getElementById('menuToggle').addEventListener('click',()=>setMenuOpen(!document.getElementById('gameMenu').classList.contains('open')));
+function bindStudy(){
+const el=id=>document.getElementById(id);
+const dialog=el('studyDialog'),lookup=el('studyLookup'),query=el('studyQuery'),filter=el('studyFilter');
+const percent=(n,total)=>(100*n/total).toFixed(1)+'%';
+function add(parent,tag,text,cls){
+const child=document.createElement(tag);
+if(cls)child.className=cls;
+if(text!==undefined)child.textContent=text;
+parent.append(child);return child;
+}
+STUDY_LABELS.forEach((label,i)=>filter.add(new Option('Lv.'+i+' '+label,i)));
+function listWords(){
+if(!lookup.open)return;
+const q=query.value.trim().toLowerCase(),fragment=document.createDocumentFragment();
+FACTORY_WORDS.forEach(([word,meaning],i)=>{
+const n=i+1,l=wordLevel(n);
+if(filter.value!==''&&l!==Number(filter.value))return;
+if(q&&!word.toLowerCase().includes(q)&&!meaning.includes(q)&&String(n)!==q)return;
+const row=add(fragment,'div',undefined,'studyWord');
+const title=add(row,'span','No.'+n+'　'+word);
+add(title,'small',meaning);
+add(row,'b','Lv.'+l+' ・ '+l*20+'%');
+});
+if(!fragment.childElementCount)add(fragment,'p','条件に合う単語がありません。');
+el('studyWords').replaceChildren(fragment);el('studyWords').scrollTop=0;
+}
+lookup.addEventListener('toggle',listWords);
+query.addEventListener('input',listWords);
+filter.addEventListener('change',listWords);
+dialog.addEventListener('close',()=>{if(!dialog.open)el('studyWords').replaceChildren();});
+el('openStudy').addEventListener('click',()=>{
+const total=FACTORY_WORDS.length,counts=Array(6).fill(0),tiers=Array(5).fill(0);
+let sum=0;
+for(let i=0;i<total;i++){
+const l=wordLevel(i+1);counts[l]++;sum+=l;
+if(l>=4)tiers[Math.floor(i/WORDS_PER_TIER)]++;
+}
+const mastered=counts[4]+counts[5];
+el('studyRate').textContent=percent(mastered,total);
+el('studyTotal').textContent=mastered.toLocaleString('ja-JP')+' / 1,900語';
+el('studyProgress').value=mastered;
+const stats=el('studyStats'),levels=el('studyLevels'),bands=el('studyTiers');
+stats.replaceChildren();levels.replaceChildren();bands.replaceChildren();
+add(add(stats,'div','学習済み'),'strong',(total-counts[0])+'語 ・ '+percent(total-counts[0],total));
+add(add(stats,'div','平均定着度'),'strong',percent(sum,5*total));
+counts.forEach((count,l)=>{
+const row=add(levels,'div',undefined,'studyLevel');
+row.style.setProperty('--mark',STUDY_COLORS[l]);
+add(add(row,'span',STUDY_LABELS[l]),'small','Lv.'+l+' ・ '+l*20+'%');
+add(row,'b',count+'語');
+});
+tiers.forEach((count,i)=>{
+const row=add(bands,'div',undefined,'studyTier');
+add(row,'span','★'+(i+1));
+const bar=add(row,'progress');bar.max=WORDS_PER_TIER;bar.value=count;
+bar.setAttribute('aria-label','難易度'+(i+1)+'の習得語数');
+add(row,'span',count+' / '+WORDS_PER_TIER+'語');
+add(row,'b',percent(count,WORDS_PER_TIER));
+});
+lookup.open=false;query.value='';filter.value='';
+dialog.showModal();dialog.scrollTop=0;
+});
+}
+bindStudy();
 function bindWordBook(){
 const book=document.getElementById('wordBook'),rows=document.getElementById('wordRows');
 const search=document.getElementById('wordSearch'),tier=document.getElementById('wordTier'),waiting=document.getElementById('wordPending');
@@ -5345,6 +5441,8 @@ const info=document.createElement('div'),stats=document.createElement('div');
 add(info,'small','No.'+number+'　★'+level);
 add(info,'strong',word).lang='en';
 add(info,'span',meaning);
+const learned=wordLevel(number);
+add(info,'div','定着Lv.'+learned+' ・ '+learned*20+'%').className='wordMastery';
 add(stats,'small','誤答 '+mistakes+'回');
 add(stats,'b',due?'復習待ち':'復習済み').classList.toggle('pending',due);
 row.append(info,stats);
