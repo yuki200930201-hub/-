@@ -169,7 +169,42 @@ const UPGRADE_SERVICES=[
 {level:4,label:'消防',capacityKey:'fireCapacity',coverageType:'fire'},
 {level:5,label:'医療',capacityKey:'healthCapacity',coverageType:'health'}
 ];
-const FACTORY_TIERS={iron:1,wood:1,plastic:2,seed:2,ore:3,chemicals:3,textile:3,seasoning:4,glass:4,fertilizer:4,electronic_parts:5};
+const FACTORY_MIN={iron:1,wood:1,plastic:1,seed:1,ore:2,chemicals:2,textile:2,seasoning:2,glass:3,fertilizer:3,electronic_parts:3};
+const FACTORY_CHOICES=[0,3,3,4,4,5];
+const FACTORY_PREF='english-town-factory-tier';
+let factoryTier=1;
+try{
+const savedTier=Number(localStorage.getItem(FACTORY_PREF));
+if(Number.isInteger(savedTier)&&savedTier>=1&&savedTier<=5)factoryTier=savedTier;
+}catch{}
+function factoryYield(k,tier){return tier-FACTORY_MIN[k]+1;}
+function setFactoryTier(tier){
+factoryTier=tier;
+try{localStorage.setItem(FACTORY_PREF,String(tier));}catch{}
+}
+function renderFactoryTiers(k){
+const root=document.getElementById('factoryTiers');
+root.replaceChildren();
+root.hidden=!FACTORY_MIN[k];
+if(root.hidden)return;
+for(let tier=1;tier<=5;tier++){
+const btn=document.createElement('button');
+btn.type='button';
+btn.disabled=tier<FACTORY_MIN[k];
+btn.setAttribute('aria-pressed',String(tier===factoryTier));
+btn.textContent='★'+tier;
+const count=document.createElement('small');
+count.textContent=btn.disabled?'対象外':'＋'+factoryYield(k,tier)+'個';
+btn.append(count);
+btn.addEventListener('click',()=>{
+if(state.activeMaterial!==k||activeProductionFacility()!=='factory'||tier<FACTORY_MIN[k]||tier===factoryTier)return;
+setFactoryTier(tier);
+nextQuiz();
+root.children[tier-1]?.focus({preventScroll:true});
+});
+root.append(btn);
+}
+}
 // Index + 1 is the reference number in the supplied vocabulary list.
 const FACTORY_WORDS=[
 ["create","創り出す"],
@@ -2102,7 +2137,7 @@ const options=[meaning];
 const pool=FACTORY_WORDS.slice(start,start+WORDS_PER_TIER).map(pair=>pair[1]);
 for(const match of [true,false]){
 const choices=match?pool.filter(t=>category(t)===category(meaning)):pool;
-while(options.length<3&&choices.length){
+while(options.length<FACTORY_CHOICES[tier]&&choices.length){
 const t=choices.splice(Math.floor(Math.random()*choices.length),1)[0];
 if(options.some(o=>o.includes(t)||t.includes(o)||[...o].some(c=>/[一-龥]/.test(c)&&t.includes(c))))continue;
 options.push(t);
@@ -2110,6 +2145,7 @@ options.push(t);
 }
 const quiz=[word,meaning,options];
 quiz.number=index+1;
+quiz.tier=tier;
 return quiz;
 }
 let state={townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),highestTownLevel:1,level:1,selected:null,moveSource:null,current:null,answered:false,activeFactory:null,activeMaterial:null,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[],infraGuideFocus:[]};
@@ -2623,7 +2659,7 @@ const icon=document.createElement('span');icon.className='emoji';icon.textConten
 const name=document.createElement('strong');name.textContent=m.name;
 const count=document.createElement('small');count.textContent='所持 '+resourceLabel(k);
 const detail=document.createElement('small');
-detail.textContent=!unlocked?'🔒 街 Lv.'+materialUnlockLevel(k)+' で解放':recipe?(canPay(recipe.cost)?recipe.amount+' 個作る':'材料不足'):facility===HIGH_TECH_FACTORY.id?'長文読解の正解で +1':'単語・難易度 '+FACTORY_TIERS[k]+'/5';
+detail.textContent=!unlocked?'🔒 街 Lv.'+materialUnlockLevel(k)+' で解放':recipe?(canPay(recipe.cost)?recipe.amount+' 個作る':'材料不足'):facility===HIGH_TECH_FACTORY.id?'長文読解の正解で +1':'難易度 ★'+FACTORY_MIN[k]+'〜5';
 btn.append(icon,name,count);
 if(recipe&&unlocked){
 const ingredients=document.createElement('span');ingredients.className='production-ingredients';
@@ -2666,7 +2702,7 @@ function chooseMaterial(k){
 const facility=activeProductionFacility();
 if(!quizBasedFactory(facility)||PRODUCTION_CATALOG[k]?.facility!==facility||!resourceUnlocked(k)||!starterGuideAllowsMaterial(k))return;
 state.activeMaterial=k;const quiz=document.getElementById('factoryQuizContent');quiz.hidden=false;
-document.getElementById('quizHint').textContent='生産：'+MATERIALS[k].name+(facility===HIGH_TECH_FACTORY.id?' ｜ 長文読解の正解で建材 +1':' ｜ 正解で素材 +1、コイン +1');
+if(facility==='factory'&&factoryTier<FACTORY_MIN[k])setFactoryTier(FACTORY_MIN[k]);
 nextQuiz();renderProductionChoices();
 if(facility!==HIGH_TECH_FACTORY.id)quiz.scrollIntoView({block:'start'});
 }
@@ -5121,10 +5157,13 @@ if(long){
 const pool=HIGH_TECH_QUIZ.filter(question=>question!==state.current);
 state.current=pool[Math.floor(Math.random()*pool.length)];
 }else{
-state.current=nextFactoryWord(FACTORY_TIERS[k]);
+state.current=nextFactoryWord(factoryTier);
+state.current.material=k;
 }
+renderFactoryTiers(k);
+document.getElementById('quizHint').textContent=long?'生産：'+MATERIALS[k].name+' ｜ 長文読解の正解で建材 +1':'正解で'+MATERIALS[k].name+' ＋'+factoryYield(k,state.current.tier)+'個、コイン ＋1枚';
 document.getElementById('factoryQuizContent').classList.toggle('reading-quiz',long);
-document.getElementById('quizHeading').textContent=long?'📖 英語の長文読解':'英単語 No.'+state.current.number+' ｜ 難易度 '+FACTORY_TIERS[k]+'/5';
+document.getElementById('quizHeading').textContent=long?'📖 英語の長文読解':'英単語 No.'+state.current.number+' ｜ 難易度 '+state.current.tier+'/5';
 document.getElementById('quizPrompt').textContent=long?'英文を読んで、質問に答えよう。':'この英語の意味はどれ？';
 const passage=document.getElementById('quizPassage');passage.hidden=!long;passage.textContent=state.current[3]||'';
 document.getElementById('question').textContent=state.current[0];
@@ -5132,18 +5171,23 @@ document.getElementById('feedback').textContent=long?'本文の内容に合う�
 document.getElementById('next').disabled=true;
 const root=document.getElementById('answers');root.replaceChildren();
 const options=[...state.current[2]];
+root.dataset.count=String(options.length);
+const question=state.current;
 for(let i=options.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[options[i],options[j]]=[options[j],options[i]];}
-for(const opt of options){const b=document.createElement('button');b.type='button';b.className='answer';b.textContent=opt;b.addEventListener('click',()=>answer(opt,b));root.appendChild(b);}
+for(const opt of options){const b=document.createElement('button');b.type='button';b.className='answer';b.textContent=opt;b.addEventListener('click',()=>{if(question===state.current)answer(opt,b)});root.appendChild(b);}
 if(long)document.getElementById('quizHeading').scrollIntoView({block:'start'});
 }
 function answer(opt,btn){
 const k=state.activeMaterial,facility=activeProductionFacility();
 if(state.answered||!state.current||!quizBasedFactory(facility)||PRODUCTION_CATALOG[k]?.facility!==facility||!resourceUnlocked(k)||!starterGuideAllowsMaterial(k)||!state.current[2].includes(opt))return;
-state.answered=true;const ok=opt===state.current[1],long=facility===HIGH_TECH_FACTORY.id;
+const long=facility===HIGH_TECH_FACTORY.id,tier=state.current.tier;
+if(!long&&(state.current.material!==k||!Number.isInteger(tier)||tier<FACTORY_MIN[k]||tier>5||tier!==factoryTier))return;
+const amount=long?1:factoryYield(k,tier);
+state.answered=true;const ok=opt===state.current[1];
 document.querySelectorAll('#answers .answer').forEach(b=>{b.disabled=true;if(b.textContent===state.current[1])b.classList.add('correct');});
 if(ok){
-state.solved++;changeResource(k,1);if(!long)changeResource('coin',1);
-document.getElementById('feedback').textContent=long?'🎉 正解！ '+MATERIALS[k].name+' を1個作ったよ。':'🎉 正解！ '+state.current[0]+' = '+state.current[1]+'　'+MATERIALS[k].name+' +1、コイン +1をゲット！';
+state.solved++;changeResource(k,amount);if(!long)changeResource('coin',1);
+document.getElementById('feedback').textContent=long?'🎉 正解！ '+MATERIALS[k].name+' を1個作ったよ。':'🎉 正解！ '+state.current[0]+' = '+state.current[1]+'　'+MATERIALS[k].name+' +'+amount+'、コイン +1をゲット！';
 }else{btn.classList.add('wrong');document.getElementById('feedback').textContent='おしい！ 正解は「'+state.current[1]+'」だよ。次も挑戦しよう！';}
 document.getElementById('next').disabled=false;update();save(false);renderProductionChoices();
 }

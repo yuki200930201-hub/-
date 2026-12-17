@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=starter-guide-glow">
+<link rel="stylesheet" href="style.css?v=factory-tier-select-1">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -331,6 +331,7 @@
       <div id="highTechExchangeChoices" class="buildings production-choices"></div>
     </section>
     <section id="factoryQuizContent" class="factory-quiz-content" hidden>
+    <div id="factoryTiers" role="group" aria-label="難易度と獲得素材数" hidden></div>
     <h2 id="quizHeading">📚 英語クイズ</h2>
     <p class="sub" id="quizHint">生産する建材を選択してね。</p>
     <p class="sub" id="starterGuideQuizHint" role="status" hidden></p>
@@ -380,6 +381,6 @@
 <script src="trade-exchange.js?v=housing-electronics-20261217"></script>
 <script src="land-expansion.js?v=initial-land-32x32"></script>
 <script src="high-tech-data.js?v=factory-exchange-electronics-20261217"></script>
-<script src="game.js?v=word-tiers-20261217"></script>
+<script src="game.js?v=factory-tier-select-1"></script>
 </body>
 </html>
