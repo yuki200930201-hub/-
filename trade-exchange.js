@@ -25,6 +25,12 @@ const TRADE_EXCHANGE = (() => {
     return {basic:pick(basics,rng),craftedA,craftedB:pick(crafted.filter(k=>k!==craftedA),rng)};
   }
   const cost = o => validOrder(o)?{[o.basic]:3,[o.craftedA]:2,[o.craftedB]:1}:null;
+  function housingCost(order) {
+    const inputs=cost(order);
+    if(!inputs)return null;
+    inputs.electronic_parts=(inputs.electronic_parts??0)+2;
+    return inputs;
+  }
   const craftSteps=new Map();
   function effort(k) {
     if(isBasic(k))return 1;
@@ -37,5 +43,5 @@ const TRADE_EXCHANGE = (() => {
     return craftSteps.get(k);
   }
   const parkValue=k=>isCrafted(k)?Math.max(1,Math.floor(effort(k)/3)):null;
-  return {land,housing,parkName,landLevel,isCrafted,clean,draw,cost,parkValue,pickHousing:(rng=Math.random)=>pick(Object.keys(housing),rng)};
+  return {land,housing,parkName,landLevel,isCrafted,clean,draw,cost,housingCost,parkValue};
 })();

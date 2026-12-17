@@ -422,3 +422,9 @@ button.secondary{background:#e9eff4;color:#536273}
 #infraUnlockLinks{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 #infraUnlockLinks:empty{display:none}
 #infraUnlockLinks button{min-height:38px;font-size:.75rem}
+
+.reading-quiz #quizHeading{scroll-margin-top:76px}
+.reading-quiz .quizword{text-align:left}
+.reading-quiz #quizPassage{padding:11px;margin:8px 0;background:#fff9;border-radius:8px;font-size:16px;line-height:1.65}
+.reading-quiz .word{font-size:16px;line-height:1.45}
+.reading-quiz .answer{text-align:left;line-height:1.45}
