@@ -2130,7 +2130,27 @@ queues[key]=queue;
 }
 return queues;
 }
+const wordNumbers=new Map(FACTORY_WORDS.map(([word],i)=>[word,i+1]));
+function restoreWordMistakes(saved,reviews){
+const entries=new Map();
+if(Array.isArray(saved))for(const pair of saved){
+if(!Array.isArray(pair))continue;
+const [word,count]=pair;
+if(wordNumbers.has(word)&&Number.isSafeInteger(count)&&count>0)entries.set(word,count);
+}
+// Prior saves kept only pending questions, without their historical counts.
+for(let tier=1;tier<=5;tier++)for(const {prompt} of reviews[tier]||[]){
+if(!entries.has(prompt))entries.set(prompt,1);
+}
+return [...entries];
+}
 function recordQuizAnswer(key,prompt,correct){
+if(!correct&&key!=='reading'){
+const list=state.wordMistakes;
+const index=list.findIndex(([word])=>word===prompt);
+const count=index<0?0:list.splice(index,1)[0][1];
+list.unshift([prompt,count+1]);
+}
 const queue=state.reviews[key]??=[];
 const index=queue.findIndex(entry=>entry.prompt===prompt);
 if(index!==-1)queue.splice(index,1);
@@ -2187,7 +2207,7 @@ quiz.number=index+1;
 quiz.tier=tier;
 return quiz;
 }
-let state={reviews:{},townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),highestTownLevel:1,level:1,selected:null,moveSource:null,current:null,answered:false,activeFactory:null,activeMaterial:null,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[],infraGuideFocus:[]};
+let state={wordMistakes:[],reviews:{},townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),highestTownLevel:1,level:1,selected:null,moveSource:null,current:null,answered:false,activeFactory:null,activeMaterial:null,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[],infraGuideFocus:[]};
 // wood/coin の旧定義は旧建物の返金互換に使い、新しい費用はこの関数で管理。
 function legacyCost(b){return Object.fromEntries(Object.entries({wood:b.wood||0,coin:b.coin||0}).filter(([,n])=>n>0))}
 function constructionCost(b){
@@ -3465,7 +3485,7 @@ renderMenu();updateToolStatus();
 }
 let saveWritable=true;
 let townCloud=null;
-function townSnapshot(){return JSON.stringify({reviews:state.reviews,townName:state.townName,starterGuide:state.starterGuide,starterGuideRestrictions:state.starterGuideRestrictions,materials:state.materials,exchange:state.exchange,land:state.land,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.highestTownLevel,highestTownLevel:state.highestTownLevel,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending,pendingUnlockLevels:state.pendingUnlockLevels});}
+function townSnapshot(){return JSON.stringify({wordMistakes:state.wordMistakes,reviews:state.reviews,townName:state.townName,starterGuide:state.starterGuide,starterGuideRestrictions:state.starterGuideRestrictions,materials:state.materials,exchange:state.exchange,land:state.land,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.highestTownLevel,highestTownLevel:state.highestTownLevel,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending,pendingUnlockLevels:state.pendingUnlockLevels});}
 function blankTownSnapshot(){return JSON.stringify({townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,highestTownLevel:1,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[]});}
 function save(show){
 if(!saveWritable){if(show)toast('読み込めないセーブは上書きしません');return false;}
@@ -3527,6 +3547,7 @@ if(!d||!Array.isArray(d.grid))throw Error('invalid-save');
 const layout=PREVIOUS_LAYOUTS.get(d.grid.length);
 if(d.grid.length!==TOTAL&&!layout)throw Error('unsupported-map-size');
 state.reviews=restoreReviews(d.reviews);
+state.wordMistakes=restoreWordMistakes(d.wordMistakes,state.reviews);
 state.exchange=TRADE_EXCHANGE.clean(d.exchange);
 state.land=landMap.clean(d.land,false);
 state.townName=typeof d.townName==='string'?d.townName.trim():'';
@@ -5266,6 +5287,57 @@ document.getElementById('next').disabled=false;update();save(false);renderProduc
 document.getElementById('speak').addEventListener('click',()=>{if(!state.current)return;if(!('speechSynthesis'in window)){toast('このブラウザでは発音機能を使えません');return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(state.current[3]||state.current[0]);u.lang='en-US';u.rate=.85;speechSynthesis.speak(u)});
 document.getElementById('next').addEventListener('click',nextQuiz);document.getElementById('save').addEventListener('click',()=>save(true));
 document.getElementById('menuToggle').addEventListener('click',()=>setMenuOpen(!document.getElementById('gameMenu').classList.contains('open')));
+function bindWordBook(){
+const book=document.getElementById('wordBook'),rows=document.getElementById('wordRows');
+const search=document.getElementById('wordSearch'),tier=document.getElementById('wordTier'),waiting=document.getElementById('wordPending');
+const note=document.getElementById('wordBookNote');
+function add(parent,tag,value){
+const el=document.createElement(tag);el.textContent=value;parent.append(el);return el;
+}
+
+function render(){
+const query=search.value.trim().toLowerCase();
+const pending=new Set(Object.values(state.reviews).flat().map(item=>item.prompt));
+const fragment=document.createDocumentFragment();
+let count=0;
+for(const [word,mistakes] of state.wordMistakes){
+const number=wordNumbers.get(word),level=Math.ceil(number/WORDS_PER_TIER);
+const meaning=FACTORY_WORDS[number-1][1],due=pending.has(word);
+if(tier.value&&level!==Number(tier.value)||waiting.checked&&!due)continue;
+if(query&&!word.toLowerCase().includes(query)&&!meaning.includes(query)&&String(number)!==query)continue;
+const row=document.createElement('div');
+row.className='bookEntry';
+const info=document.createElement('div'),stats=document.createElement('div');
+add(info,'small','No.'+number+'　★'+level);
+add(info,'strong',word).lang='en';
+add(info,'span',meaning);
+add(stats,'small','誤答 '+mistakes+'回');
+add(stats,'b',due?'復習待ち':'復習済み').classList.toggle('pending',due);
+row.append(info,stats);
+const audio=add(row,'button','🔊');
+audio.type='button';audio.dataset.word=word;audio.setAttribute('aria-label',word+' の発音を聞く');
+fragment.append(row);count++;
+}
+if(!count)add(fragment,'p',state.wordMistakes.length?'条件に合う単語がありません。':'通常工場で間違えた英単語がここに記録されます。');
+document.getElementById('wordCount').textContent=count+' / '+state.wordMistakes.length+'語・誤答が新しい順';
+rows.replaceChildren(fragment);rows.scrollTop=0;note.textContent='';
+}
+rows.addEventListener('click',e=>{
+const word=e.target.closest('button')?.dataset.word;
+if(!word)return;
+if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){note.textContent='このブラウザでは発音を再生できません。';return;}
+const utterance=new SpeechSynthesisUtterance(word);
+utterance.lang='en-US';speechSynthesis.cancel();speechSynthesis.speak(utterance);
+});
+search.addEventListener('input',render);
+tier.addEventListener('change',render);
+waiting.addEventListener('change',render);
+book.addEventListener('close',()=>{if(book.open)return;rows.replaceChildren();search.value='';});
+document.getElementById('openWordBook').addEventListener('click',()=>{
+search.value='';tier.value='';waiting.checked=false;render();book.showModal();
+});
+}
+bindWordBook();
 document.getElementById('openStarterGuide').addEventListener('click',()=>{
 setMenuOpen(false);
 const open=restrictedStarterStep===null;
