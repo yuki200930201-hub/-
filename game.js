@@ -5408,7 +5408,8 @@ meshes[anchor]=null;
 }
 sync();update();save(false);
 toast(b.name+'が Lv.'+target+' になったよ！');
-if(!newUnlocks||!showInfraUnlockGuide())showResidentialDetails(anchor);
+const showedUnlocks=newUnlocks&&showInfraUnlockGuide();
+if(target===1&&!showedUnlocks)showResidentialDetails(anchor);
 }
 function moveBuildingTo(source,destination,item,b){
 const oldAnchor=source;
