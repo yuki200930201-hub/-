@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=reading-grades-5">
+<link rel="stylesheet" href="style.css?v=acquisition-shortages-1">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -295,6 +295,7 @@
       <option value="south">南側</option><option value="west">西側</option>
     </select>
     <p id="landCost"></p>
+    <div id="landShortages" class="acquisition-shortages" hidden></div>
     <p id="landStatus" role="status"></p>
     <button id="confirmLandExpansion" class="action" type="submit" disabled>8×8マスを解放する</button>
   </form>
@@ -328,6 +329,7 @@
     <label for="tradeQuantity">個数</label>
     <input id="tradeQuantity" type="number" inputmode="numeric" min="1" max="99" step="1" value="1" required>
     <p id="tradeTotal" aria-live="polite"></p>
+    <div id="tradeShortages" class="acquisition-shortages" hidden></div>
     <p id="tradeHint" aria-live="polite"></p>
     <button id="tradeSubmit" class="action" type="submit" disabled>購入する</button>
   </form>
@@ -343,6 +345,7 @@
       <select id="exchangeItem"></select>
     </div>
     <p id="exchangeStock"></p>
+    <div id="exchangeShortages" class="acquisition-shortages" hidden></div>
     <p id="exchangeQuote" aria-live="polite"></p>
     <button id="exchangeSubmit" class="action" type="submit" disabled>交換する</button>
   </form>
@@ -401,6 +404,7 @@
       <div><strong id="confirmTitle">実行しますか？</strong><p id="confirmMessage">内容を確認してください。</p></div>
     </div>
     <div id="confirmDetails" class="action-confirm-details"></div>
+    <div id="confirmShortages" class="acquisition-shortages" hidden></div>
     <div class="action-confirm-buttons">
       <button id="cancelAction" class="action-confirm-cancel" type="button">キャンセル</button>
       <button id="confirmAction" class="action-confirm-yes" type="button">実行する</button>
@@ -409,6 +413,7 @@
 </div>
 <div id="placementControls" aria-live="polite" aria-hidden="true">
   <div class="placement-info"><strong id="placementTitle">建物を配置</strong><span id="placementStatus">建てる場所を選んでね</span><span id="placementGestureHint" class="sub" hidden>配置変更：マスをタップ、またはプレビューをドラッグ ／ 視点移動：地面をドラッグ</span></div>
+    <div id="placementShortages" class="acquisition-shortages" hidden></div>
   <div class="placement-buttons">
     <button id="cancelPlacement" type="button" aria-label="建築選択をキャンセル">✕</button>
     <button id="confirmPlacement" type="button" aria-label="この場所に建築する" disabled>✓</button>
@@ -429,6 +434,6 @@
 <script src="reading-bank.js?v=reading-bank-1"></script>
 <script src="reading-levels.js?v=reading-grades-5"></script>
 <script src="town-tax.js?v=town-tax-20261217"></script>
-<script src="game.js?v=tower-front-20261218"></script>
+<script src="game.js?v=acquisition-shortages-1"></script>
 </body>
 </html>

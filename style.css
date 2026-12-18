@@ -502,3 +502,17 @@ button.secondary{background:#e9eff4;color:#536273}
 
 #readingTiers:not([hidden]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0 12px}
 #readingTiers button{font-size:14px;padding:7px 3px}
+
+/* Resource source links sit beside, not inside, disabled purchase/build buttons. */
+.acquisition-shortages:not([hidden]){display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.acquisition-link{display:flex;flex-wrap:wrap;gap:3px 7px;align-content:center;align-items:baseline;min-height:36px;padding:5px 8px;border:1px solid #89aeb7;border-radius:8px;background:#effbfc;color:#174957;font:inherit;font-size:12px;line-height:1.3;cursor:pointer;text-align:left}
+.acquisition-link small{font-size:10px}
+.acquisition-link:focus-visible{outline:2px solid #135e72;outline-offset:2px}
+.acquisition-card{display:flex;flex-direction:column;min-width:0;gap:4px}
+.acquisition-card>.build{width:100%;max-width:none}
+.acquisition-card .acquisition-shortages{margin:0}
+.acquisition-card .acquisition-link{width:100%}
+.acquisition-target.build{outline:2px solid #177589;outline-offset:-2px}
+.acquisition-notice{background:#eaf7f9;color:#174957;font-size:13px;margin:6px 8px;padding:8px;border-radius:8px}
+.action-confirm-card{max-height:calc(100dvh - 28px);overflow-y:auto}
+#placementShortages:not([hidden]){margin:0 5px}

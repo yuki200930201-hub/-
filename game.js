@@ -2355,6 +2355,118 @@ function costLabel(cost){return Object.entries(cost).filter(([,n])=>n>0).map(([k
 function cleanCost(value,fallback){if(!value||typeof value!=='object'||Array.isArray(value))return {...fallback};return Object.fromEntries(Object.entries(value).filter(([k,n])=>(k==='coin'||Object.prototype.hasOwnProperty.call(MATERIALS,k))&&Number.isSafeInteger(n)&&n>0))}
 function refundCost(item,b){return Object.fromEntries(Object.entries(cleanCost(item.constructionCost,legacyCost(b))).map(([k,n])=>[k,Math.floor(n/2)]).filter(([,n])=>n>0))}
 function credit(cost){Object.entries(cost).forEach(([k,n])=>changeResource(k,n))}
+// This only opens a screen. Production, purchases and exchanges still require
+// the existing controls, checks and confirmations.
+function acquisitionSource(k){
+  if(k==='coin')return {facility:'factory',label:'コイン',mode:'quiz',product:'iron',level:1,unit:'枚'};
+  if(Object.hasOwn(TRADE_EXCHANGE.land,k))return {
+    facility:'trade_center',label:TRADE_EXCHANGE.land[k],mode:'land',product:k,level:exchangeLevel('land'),unit:'個'
+  };
+  if(k==='park_coin')return {
+    facility:'trade_center',label:TRADE_EXCHANGE.parkName,mode:'park',product:k,level:exchangeLevel('park'),unit:'枚'
+  };
+  const item=Object.hasOwn(MATERIALS,k)?MATERIALS[k]:null;
+  if(!item||item.legacy)return null;
+  const level=materialUnlockLevel(k);
+  if(Object.hasOwn(TRADE_EXCHANGE.housing,k)){
+    const housing=Object.keys(FUTURE_UPGRADE_ITEM).find(id=>FUTURE_UPGRADE_ITEM[id]===k);
+    const firstTradeLevel=RESIDENTIAL_LEVELS[housing]?.[housing==='future_home'?0:1]?.playerLevel??exchangeLevel('housing');
+    return {facility:'trade_center',label:item.name,mode:'housing',product:k,level:Math.max(level,firstTradeLevel),unit:'個'};
+  }
+  if(!PRODUCTION_FACILITIES.has(item.facility))return null;
+  return {facility:item.facility,label:item.name,mode:quizBasedFactory(item.facility)?'quiz':'craft',product:k,level,unit:'個'};
+}
+function acquisitionCount(k){
+  return Object.hasOwn(TRADE_EXCHANGE.land,k)?state.exchange.land[k]??0:
+    k==='park_coin'?state.exchange.park:resourceCount(k);
+}
+function renderAcquisitionShortages(root,cost){
+  if(!root)return false;
+  root.replaceChildren();
+  for(const [k,n] of Object.entries(cost||{})){
+    const source=acquisitionSource(k);
+    if(!source||n<=0)continue;
+    const building=BUILDINGS.find(b=>b.id===source.facility);
+    if(!building)continue;
+    const level=Math.max(source.level,requiredConstructionLevel(building));
+    const missing=Math.max(0,n-acquisitionCount(k));
+    if(!missing&&state.level>=level)continue;
+    const button=document.createElement('button');
+    button.type='button';button.className='acquisition-link';button.dataset.missingItem=k;
+    const label=document.createElement('strong');
+    label.textContent=source.label+(missing?' あと'+missing+source.unit:'');
+    const where=document.createElement('small');
+    where.textContent=state.level<level?'街Lv.'+level+'で解放 ›':building.name+'へ ›';
+    button.append(label,where);
+    button.addEventListener('click',()=>openAcquisitionSource(k));
+    root.append(button);
+  }
+  root.hidden=!root.childElementCount;
+  return !root.hidden;
+}
+function withAcquisitionShortages(card,cost){
+  const actions=document.createElement('div');
+  actions.className='acquisition-shortages';
+  if(!renderAcquisitionShortages(actions,cost))return card;
+  const wrap=document.createElement('div');wrap.className='acquisition-card';wrap.append(card,actions);return wrap;
+}
+function openAcquisitionSource(k){
+  const source=acquisitionSource(k);
+  if(!source)return;
+  const building=BUILDINGS.find(b=>b.id===source.facility);
+  if(!building)return;
+  const level=Math.max(source.level,requiredConstructionLevel(building));
+  const anchor=state.grid.findIndex(cell=>cell?.id===source.facility);
+  const category=BUILDING_CATEGORIES.find(group=>group.ids.includes(source.facility));
+  const isTrade=source.facility==='trade_center';
+  if(restrictedStarterStep!==null&&!(source.facility==='factory'&&anchor>=0&&starterGuideAllowsMaterial(source.product))){
+    toast('まずチュートリアルの手順を進めてね。');return;
+  }
+  if(isTrade&&!saveWritable&&anchor>=0){toast('セーブを読み込めないため、取引できないよ。');return;}
+  closeActionConfirm();
+  setFactoryQuizOpen(false);
+  if(tradeDialog.open)tradeDialog.close();
+  if(landDialog.open)landDialog.close();
+  if(state.selected)cancelSelectedTool();
+  if(anchor<0||state.level<requiredConstructionLevel(building)){
+    if(!category)return;
+    renderMenu.activeCategory=category.name;renderMenu();setMenuOpen(true);
+    const root=document.getElementById('buildings');
+    const hint=document.createElement('p');hint.className='acquisition-notice';
+    hint.textContent=state.level<level?source.label+'は街Lv.'+level+'で入手できるよ。入手先：'+building.name:
+      source.label+'の入手先：'+building.name+'を建てよう。';
+    const heading=root.querySelector('.category-detail-top');
+    if(heading)heading.after(hint);else root.prepend(hint);
+    const card=root.querySelector('[data-build-id="'+source.facility+'"]');
+    card?.classList.add('acquisition-target');
+    if(card&&!card.disabled){card.focus({preventScroll:true});card.scrollIntoView({block:'nearest'});}
+    else{hint.tabIndex=-1;hint.focus({preventScroll:true});hint.scrollIntoView({block:'nearest'});}
+    return;
+  }
+  if(isTrade){
+    openTradeCenter(anchor);
+    if(!tradeDialog.open)return;
+    tradeMode='exchange';exchangeType.value=source.mode;
+    renderTradeMode(source.product);
+    tradeNotice.textContent=state.level<level?source.label+'は街Lv.'+level+'で解放されるよ。':source.label+'の交換先だよ。内容を確認してね。';
+    (exchangeItem.disabled?exchangeType:exchangeItem).focus({preventScroll:true});
+    return;
+  }
+  startFactoryQuiz(anchor);
+  if(activeProductionFacility()!==source.facility)return;
+  const unlocked=state.level>=level;
+  document.getElementById('productionStatus').textContent=!unlocked?source.label+'は街Lv.'+level+'で解放されるよ。':
+    k==='coin'?'工場の英単語クイズで正解するとコインを1枚もらえるよ。':source.label+'の入手先だよ。';
+  if(unlocked&&source.mode==='quiz'){chooseMaterial(source.product);return;}
+  const product=document.querySelector('#productionChoices [data-product="'+source.product+'"]');
+  if(product){
+    product.classList.add('acquisition-target');
+    const target=product.closest('.acquisition-card')||product;
+    target.scrollIntoView({block:'nearest'});
+    if(!product.disabled)product.focus({preventScroll:true});
+    else target.querySelector('.acquisition-link')?.focus({preventScroll:true});
+  }
+}
 const TRADE_MAX_QUANTITY=99;
 const TRADE_CENTER=BUILDINGS.find(b=>b.id==='trade_center');
 const tradeDialog=document.getElementById('tradeDialog');
@@ -2408,6 +2520,8 @@ document.getElementById('tradeOwned').textContent=k?'所持：'+resourceLabel(k)
 document.getElementById('tradeTotal').textContent=quote.total===undefined?'':(buying?'支払い：':'受け取り：')+quote.total+' コイン';
 document.getElementById('tradeHint').textContent=k?(quote.error||''):(buying?'購入できる基本素材がないよ。':tradeItem.disabled?'売れる品物を持っていないよ。':'次に売る品物を選んでね。');
 tradeQuantity.disabled=!k;
+const insufficient=k&&Number.isSafeInteger(quantity)&&quantity>=1&&quantity<=TRADE_MAX_QUANTITY&&Number.isFinite(quote.total)&&quote.error;
+renderAcquisitionShortages(document.getElementById('tradeShortages'),insufficient?(buying?{coin:quote.total}:{[k]:quantity}):null);
 const submit=document.getElementById('tradeSubmit');submit.disabled=!!quote.error;
 submit.textContent=buying?'購入する':'売却する';
 return quote;
@@ -2489,6 +2603,7 @@ const affordable=!!quote&&canPay(quote.cost);
 exchangeQuote.textContent=locked?'街Lv.'+height+' で解放':
 !quote?(type==='park'?'交換できる加工品を持っていないよ。':'交換の要求を読み込めなかったよ。'):
 '渡す：'+labels+'\n受け取る：'+reward+(affordable?'':'\n必要な品物が足りないか、まだ解放されていないよ。');
+renderAcquisitionShortages(document.getElementById('exchangeShortages'),quote?.cost);
 const balance=type==='land'?state.exchange.land[k]:type==='housing'?resourceCount(k):state.exchange.park;
 exchangeSubmit.disabled=!affordable||(!developerResourcesEnabled()&&!Number.isSafeInteger(balance+quote.amount));
 return exchangeSubmit.disabled?null:quote;
@@ -2538,14 +2653,14 @@ renderExchangeQuote();return;
 update();renderExchange(k);
 tradeNotice.textContent=label+' ×'+quote.amount+' を受け取ったよ。';
 }
-function renderTradeMode(){
+function renderTradeMode(preferred){
 const exchanging=tradeMode==='exchange';
 tradeForm.hidden=exchanging;exchangeForm.hidden=!exchanging;
 tradeExchange.setAttribute('aria-pressed',String(exchanging));
 if(exchanging){
 tradeBuy.setAttribute('aria-pressed','false');tradeSell.setAttribute('aria-pressed','false');
-renderExchange();
-}else renderTradeItems();
+renderExchange(preferred);
+}else renderTradeItems(preferred);
 }
 const taxDialog=document.getElementById('taxDialog');
 const taxCollect=document.getElementById('taxCollect');
@@ -2676,6 +2791,8 @@ const size=state.land.starterSize;
 document.getElementById('landDetails').textContent=(state.land.mode==='starter'?`初期エリアは${size}×${size}マス。`:'以前から使えたエリアは維持するよ。')+' 解放した追加区画：'+state.land.bought.length+'。';
 const help=landTarget?'地図でタップした区画を解放するよ。':state.land.mode==='starter'?'選んだ方向で、今使える土地に隣り合う区画を1つ開くよ。':'選んだ方向の外周で、中央に近い未解放区画を1つ開くよ。';
 landStatus.textContent=!canSave?'セーブを読み込めないため、拡張できないよ。':locked?'街Lv.'+TRADE_EXCHANGE.landLevel+'で解放するよ。':!plot?'この方向に解放できる区画はないよ。':!eligible?'今使える土地に隣り合う区画から解放してね。':!enough?'拡張アイテムが足りないよ。貿易センターで交換できるよ。':help;
+renderAcquisitionShortages(document.getElementById('landShortages'),
+  canSave&&!locked&&eligible&&plot?Object.fromEntries(Object.keys(TRADE_EXCHANGE.land).map(id=>[id,cost])):null);
 landConfirm.disabled=!canSave||locked||!eligible||!enough;
 landConfirm.textContent=landTarget?'この8×8マスを解放する':plot?LAND_EXPANSION.DIRECTIONS[landDirection.value]+'側の8×8マスを解放する':'区画を解放する';
 }
@@ -2795,11 +2912,12 @@ let healthCoverageVisible=true,healthCoverageGroup=null,healthCoverageRanks=Arra
 let fireCoverageVisible=true,fireCoverageGroup=null,fireCoverageRanks=Array(TOTAL).fill(0);
 let waterIndicatorsGroup=null,powerIndicatorsGroup=null,garbageIndicatorsGroup=null,sewageIndicatorsGroup=null;
 function toast(s){const el=document.getElementById('toast');el.textContent=s;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),1900)}
-function showActionConfirm(title,message,details,confirmLabel,onConfirm,icon='🏗️'){
+function showActionConfirm(title,message,details,confirmLabel,onConfirm,icon='🏗️',cost=null){
 pendingAction=onConfirm;
 document.getElementById('confirmTitle').textContent=title;
 document.getElementById('confirmMessage').textContent=message;
 document.getElementById('confirmDetails').textContent=details;
+renderAcquisitionShortages(document.getElementById('confirmShortages'),cost);
 const button=document.getElementById('confirmAction');
 button.textContent=confirmLabel;
 button.hidden=!confirmLabel;
@@ -2868,7 +2986,7 @@ line.classList.toggle('ingredient-short',resourceCount(ingredient)<n||!resourceU
 }
 btn.appendChild(ingredients);
 }
-btn.appendChild(detail);btn.addEventListener('click',()=>quizBasedFactory(facility)?chooseMaterial(k):openProductionConfirm(k));root.appendChild(btn);
+btn.appendChild(detail);btn.addEventListener('click',()=>quizBasedFactory(facility)?chooseMaterial(k):openProductionConfirm(k));root.appendChild(withAcquisitionShortages(btn,unlocked?recipe?.cost:null));
 });
 renderHighTechExchange(facility);
 }
@@ -2890,7 +3008,7 @@ for(const [id,n] of Object.entries(recipe.cost)){
 const line=document.createElement('small');line.textContent=recipeLabel(id,n);
 line.classList.toggle('ingredient-short',resourceCount(id)<n||!resourceUnlocked(id));ingredients.append(line);
 }
-button.append(name,ingredients);button.addEventListener('click',()=>openProductionConfirm(k));root.append(button);
+button.append(name,ingredients);button.addEventListener('click',()=>openProductionConfirm(k));root.append(withAcquisitionShortages(button,recipe.cost));
 }
 }
 function productionRecipe(facility,k){
@@ -3251,6 +3369,8 @@ const hint=document.getElementById('placementGestureHint');
 if(hint)hint.hidden=true;
 const panel=document.getElementById('placementControls');
 if(panel){panel.classList.remove('open');panel.setAttribute('aria-hidden','true');}
+const shortages=document.getElementById('placementShortages');
+if(shortages){delete shortages.dataset.key;renderAcquisitionShortages(shortages,null);}
 const status=document.getElementById('toolStatus');
 if(status)status.classList.remove('placement-active');
 const confirm=document.getElementById('confirmPlacement');
@@ -3290,6 +3410,14 @@ const statusText=document.getElementById('placementStatus');
 const confirm=document.getElementById('confirmPlacement');
 const dragging=Boolean(previewGesture?.grabbed&&previewGesture.moved);
 if(statusText)statusText.textContent=dragging?'建物を移動中…':result.reason;
+const shortages=document.getElementById('placementShortages');
+if(shortages){
+  const cost=constructionCost(b);
+  if(!canPay(cost)){
+    const key=JSON.stringify(Object.entries(cost).map(([id,n])=>[id,n,resourceCount(id),state.level]));
+    if(shortages.dataset.key!==key){shortages.dataset.key=key;renderAcquisitionShortages(shortages,cost);}
+  }else if(!shortages.hidden){delete shortages.dataset.key;renderAcquisitionShortages(shortages,null);}
+}
 if(confirm)confirm.disabled=!result.valid||dragging;
 }
 function startBuildingPlacement(b){
@@ -3741,6 +3869,7 @@ const locked=state.level<requiredLevel;
 const affordable=canPay(constructionCost(b))&&!atLimit;
 const btn=document.createElement('button');
 btn.className='build'+(state.selected===b.id?' selected':'')+(b.id==='road'?' road-tool':'');
+btn.dataset.buildId=b.id;
 btn.classList.toggle('starter-guide-target',b.id===target);
 btn.disabled=locked||(!affordable&&state.selected!==b.id)||(atLimit&&state.selected!==b.id);
 const detail=b.serviceDemand?'<small>建設予定地 Lv.0</small><small>完成時：需要 '+b.serviceDemand+' ／ 人口 +'+b.pop+'人</small>':(b.policeCapacity?'<small>警察供給 '+b.policeCapacity+'</small>':(b.healthCapacity?'<small>医療供給 '+b.healthCapacity+'</small>':(b.waterCapacity?'<small>水道供給 '+b.waterCapacity+'</small>':(b.garbageCapacity?'<small>ゴミ処理 '+b.garbageCapacity+'</small>':(b.sewageCapacity?'<small>下水処理 '+b.sewageCapacity+'</small>':(b.fireCapacity?'<small>消防能力 '+b.fireCapacity+'</small>':(b.powerCapacity?'<small>電力供給 '+b.powerCapacity+'</small>':'<small>'+(Number.isFinite(limit)?limitLabel:'人口 +'+b.pop)+'</small>')))))));
@@ -3818,7 +3947,10 @@ renderMenu.activeCategory=null;renderMenu();updateToolStatus();setMenuOpen(false
 grid.append(erase,move);root.appendChild(grid);
 }else{
 const grid=document.createElement('div');grid.className='buildings category-buildings';
-groupItems(active).forEach(b=>grid.appendChild(makeBuildButton(b)));
+groupItems(active).forEach(b=>{
+  const card=makeBuildButton(b),needs=state.level>=requiredConstructionLevel(b)&&!isAtBuildingLimit(b)?constructionCost(b):null;
+  grid.appendChild(withAcquisitionShortages(card,needs));
+});
 root.appendChild(grid);
 }
 }
@@ -5510,7 +5642,7 @@ cost?'必要な建材 '+Object.entries(cost).map(([k,n])=>MATERIALS[k].name+' '+
 '現在の需要を満たしていないインフラ '+(missing.map(service=>service.label).join('・')||'なし')
 ].join('\n');
 showActionConfirm(title,stats+'　｜　次のレベル Lv.'+target,details,level===0?'建設する':'アップグレード',
-canUpgrade?()=>upgradeResidential(anchor,item,target):null,b.emoji);
+canUpgrade?()=>upgradeResidential(anchor,item,target):null,b.emoji,cost);
 document.getElementById(canUpgrade?'confirmAction':'cancelAction').focus();
 }
 function upgradeResidential(anchor,item,target){
