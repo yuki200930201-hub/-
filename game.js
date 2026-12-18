@@ -2938,15 +2938,25 @@ const action=pendingAction;
 closeActionConfirm();
 if(action)action();
 }
+function setSideMenuOpen(menu,toggle,open){
+menu.classList.toggle('open',open);
+menu.setAttribute('aria-hidden',String(!open));
+menu.inert=!open;
+toggle.setAttribute('aria-expanded',String(open));
+}
+function setLearningMenuOpen(open){
+const menu=document.getElementById('learningMenu'),toggle=document.getElementById('learningMenuToggle');
+setSideMenuOpen(menu,toggle,open);
+}
 function setMenuOpen(open){
 const menu=document.getElementById('gameMenu'),toggle=document.getElementById('menuToggle');
+setLearningMenuOpen(false);
 if(!open){
 state.infraGuideFocus=[];
 renderMenu.activeCategory=null;
 renderMenu();
 }
-menu.classList.toggle('open',open);menu.setAttribute('aria-hidden',String(!open));
-toggle.setAttribute('aria-expanded',String(open));
+setSideMenuOpen(menu,toggle,open);
 refreshPoliceCoverage();refreshHealthCoverage();refreshFireCoverage();
 refreshResidentialServiceStatus();
 }
@@ -3490,13 +3500,13 @@ document.getElementById('townNameSuffix').textContent=suffix;
 document.getElementById('openTownName').title=name+suffix;
 }
 const starterGuideSteps=[
-{title:'道路を敷こう',instructions:'メニューで「道路」を選び、地面を長押ししたままドラッグしよう。✓を押すと、何マスかまとめて道路を敷けるよ。',tool:'road'},
-{title:'家の建設予定地を置こう',instructions:'メニューの「住宅」から「家」を選ぼう。道路の横の空き地をタップして、✓で予定地を置こう。',tool:'house',addRoad:true},
+{title:'道路を敷こう',instructions:'「建築」で「道路」を選び、地面を長押ししたままドラッグしよう。✓を押すと、何マスかまとめて道路を敷けるよ。',tool:'road'},
+{title:'家の建設予定地を置こう',instructions:'「建築」の「住宅」から「家」を選ぼう。道路の横の空き地をタップして、✓で予定地を置こう。',tool:'house',addRoad:true},
 {title:'家を建てて街Lv.2へ',instructions:'建設予定地をタップし、詳細で「建設する」を押そう。家が完成すると、人口が増えて街Lv.2になるよ。',mapTarget:'building-site',addRoad:true},
-{title:'工場を建てよう',instructions:'メニューの「産業」から「工場」を選び、道路の横に置いて✓を押そう。',tool:'factory',addRoad:true},
+{title:'工場を建てよう',instructions:'「建築」の「産業」から「工場」を選び、道路の横に置いて✓を押そう。',tool:'factory',addRoad:true},
 {title:'英単語クイズでコインを集めよう',instructions:'工場で「鉄」を選ぼう。英単語クイズに正解して、貯水塔と風力発電所の建設費を集めよう。',mapTarget:'factory',material:'iron'},
-{title:'貯水塔を設置しよう',instructions:'メニューの「水道」から「貯水塔」を選び、道路の横に置いて✓を押そう。',tool:'water_tower',addRoad:true},
-{title:'風力発電所を設置しよう',instructions:'メニューの「発電」から「風力発電所」を選び、道路の横に置いて✓を押そう。',tool:'wind_plant',addRoad:true}
+{title:'貯水塔を設置しよう',instructions:'「建築」の「水道」から「貯水塔」を選び、道路の横に置いて✓を押そう。',tool:'water_tower',addRoad:true},
+{title:'風力発電所を設置しよう',instructions:'「建築」の「発電」から「風力発電所」を選び、道路の横に置いて✓を押そう。',tool:'wind_plant',addRoad:true}
 ];
 const starterGuideUtilities=BUILDINGS.filter(building=>building.id==='water_tower'||building.id==='wind_plant');
 const starterGuidePanel=document.getElementById('starterGuide');
@@ -3524,6 +3534,8 @@ restrictedStarterStep=step;
 const guided=step!==null;
 document.body.classList.toggle('starter-guide-guided',guided);
 document.getElementById('menuToggle').classList.toggle('starter-guide-target',Boolean(starterGuideSteps[step]?.tool));
+document.getElementById('learningMenuToggle').disabled=guided;
+if(guided)setLearningMenuOpen(false);
 document.getElementById('openStarterGuide').textContent=guided?'チュートリアルはあとで':'チュートリアル';
 document.querySelectorAll('#gameHud button').forEach(button=>{button.disabled=guided;});
 if(guided&&!starterGuideSteps[step].material)document.getElementById('next').disabled=true;
@@ -3695,7 +3707,7 @@ const building=BUILDINGS.find(item=>item.id===placementBuildingId);
 return pointToStarterMap('placement','道路の横をタップ',building);
 }
 if(step.mapTarget)return pointToStarterMap(step.mapTarget,step.mapTarget==='factory'?'工場をタップ':'建設予定地をタップ');
-pointToStarterControl(byId('menuToggle'),'メニューを押す');
+pointToStarterControl(byId('menuToggle'),'建築を押す');
 }
 function setStarterGuideOpen(open){
 starterGuideOpen=open;
@@ -5846,6 +5858,16 @@ document.getElementById('next').disabled=false;update();save(false);renderProduc
 document.getElementById('speak').addEventListener('click',()=>{if(!state.current)return;if(!('speechSynthesis'in window)){toast('このブラウザでは発音機能を使えません');return}speechSynthesis.cancel();const reading=state.current[3];const spoken=reading?reading.replace('___',state.answered?state.current[1]:'blank'):state.current[0];const u=new SpeechSynthesisUtterance(spoken);u.lang='en-US';u.rate=.85;speechSynthesis.speak(u)});
 document.getElementById('next').addEventListener('click',nextQuiz);document.getElementById('save').addEventListener('click',()=>save(true));
 document.getElementById('menuToggle').addEventListener('click',()=>setMenuOpen(!document.getElementById('gameMenu').classList.contains('open')));
+const learningMenuToggle=document.getElementById('learningMenuToggle');
+learningMenuToggle.addEventListener('click',()=>{
+const open=learningMenuToggle.getAttribute('aria-expanded')==='false';
+if(open&&document.getElementById('gameMenu').classList.contains('open'))setMenuOpen(false);
+setLearningMenuOpen(open);
+});
+document.getElementById('closeLearningMenu').addEventListener('click',()=>{
+setLearningMenuOpen(false);
+learningMenuToggle.focus({preventScroll:true});
+});
 function bindStudy(){
 const el=id=>document.getElementById(id);
 const dialog=el('studyDialog'),lookup=el('studyLookup'),query=el('studyQuery'),filter=el('studyFilter');

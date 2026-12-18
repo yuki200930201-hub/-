@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=acquisition-shortages-1">
+<link rel="stylesheet" href="style.css?v=split-building-study-menus">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -36,18 +36,21 @@
   </div>
   <button id="closeStarterGuide" class="action secondary" type="button">あとで</button>
 </section>
-<button id="menuToggle" class="menu-toggle" type="button" aria-controls="gameMenu" aria-expanded="false">☰ メニュー</button>
-<aside id="gameMenu" aria-hidden="true">
+<nav class="menu-switcher" aria-label="ゲームメニュー">
+  <button id="menuToggle" class="menu-toggle" type="button" aria-controls="gameMenu" aria-expanded="false"><span aria-hidden="true">🏗️</span> 建築</button>
+  <button id="learningMenuToggle" class="menu-toggle" type="button" aria-controls="learningMenu" aria-expanded="false"><span aria-hidden="true">📘</span> 英語学習</button>
+</nav>
+<aside id="gameMenu" class="side-menu" aria-label="建築・街の管理" aria-hidden="true" inert>
   <div class="menu-heading">
-    <div><strong>ゲームメニュー</strong><small>建築・データ管理</small></div>
-    <button id="closeMenu" class="close-menu" type="button" aria-label="メニューを閉じる">×</button>
+    <strong>建築・街の管理</strong>
+    <button id="closeMenu" class="close-menu" type="button" aria-label="建築メニューを閉じる">×</button>
   </div>
   <section id="constructionMenu" class="menu-section">
     <h2>🏗️ 街づくり</h2>
     <p class="sub">建物はマスをタップするか、プレビューをドラッグして場所を選び、✓で建築しよう。道路はマスを長押ししてプレビューを出し、✓で設置しよう。</p>
     <div id="buildings" class="building-menu-content"></div>
     <div id="guide" class="sub guide">使うツールを選んでね。</div>
-    <div class="actions"><button id="openStudy" class="action" type="button" aria-haspopup="dialog" aria-controls="studyDialog">📊 学習記録</button><button id="openWordBook" class="action" type="button" aria-haspopup="dialog" aria-controls="wordBook">📖 苦手単語帳</button><button id="openStarterGuide" class="action secondary" type="button" aria-controls="starterGuide">チュートリアル</button></div>
+    <div class="actions"><button id="openStarterGuide" class="action secondary" type="button" aria-controls="starterGuide">チュートリアル</button></div>
   </section>
   <section id="policeSystemInfo" class="menu-section system-info-item" hidden>
     <h2>🛡️ 治安システム</h2>
@@ -137,6 +140,16 @@
     </div>
   </section>
   <div class="menu-foot">ゲストは端末保存、ログイン中はアカウントの街をクラウドに保存します。</div>
+</aside>
+<aside id="learningMenu" class="side-menu" aria-label="英語学習" aria-hidden="true" inert>
+  <div class="menu-heading">
+    <strong>英語学習</strong>
+    <button id="closeLearningMenu" class="close-menu" type="button" aria-label="英語学習メニューを閉じる">×</button>
+  </div>
+  <div class="actions">
+    <button id="openStudy" class="action" type="button" aria-haspopup="dialog" aria-controls="studyDialog">📊 学習記録</button>
+    <button id="openWordBook" class="action" type="button" aria-haspopup="dialog" aria-controls="wordBook">📖 苦手単語帳</button>
+  </div>
 </aside>
 <dialog id="studyDialog" class="hud-dialog" aria-labelledby="studyTitle">
   <div class="hud-dialog-heading"><h2 id="studyTitle">学習記録</h2><form method="dialog"><button type="submit" class="close-menu" aria-label="閉じる" autofocus>×</button></form></div>
@@ -434,6 +447,6 @@
 <script src="reading-bank.js?v=reading-bank-1"></script>
 <script src="reading-levels.js?v=reading-grades-5"></script>
 <script src="town-tax.js?v=town-tax-20261217"></script>
-<script src="game.js?v=acquisition-shortages-1"></script>
+<script src="game.js?v=split-building-study-menus"></script>
 </body>
 </html>

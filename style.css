@@ -4,7 +4,7 @@ html,body{width:100%;height:100%;min-height:100%;margin:0;overflow:hidden}
 body{background:#a9e0fb;color:var(--ink);font-family:"M PLUS Rounded 1c",sans-serif}
 #world{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;overflow:hidden;background:linear-gradient(#a9e0fb,#e7f8ff);touch-action:none}
 #world canvas{display:block;width:100%;height:100%;outline:none}
-#gameHud{position:fixed;z-index:4;top:12px;left:14px;right:160px;display:flex;align-items:center;gap:12px;pointer-events:none}
+#gameHud{position:fixed;z-index:4;top:12px;left:14px;right:205px;display:flex;align-items:center;gap:12px;pointer-events:none}
 .brand{display:inline-flex;align-items:center;gap:6px;min-width:0;min-height:44px;max-width:min(45%,30rem);padding:8px 12px;border:1px solid #ffffffb8;border-radius:15px;background:#ffffffd9;backdrop-filter:blur(10px);box-shadow:0 4px 18px #40566b16;color:#96631e;font-size:17px;font-weight:800;white-space:nowrap}
 .town-name-label{display:inline-flex;min-width:0}
 #townNameText{overflow:hidden;text-overflow:ellipsis}
@@ -17,8 +17,7 @@ body{background:#a9e0fb;color:var(--ink);font-family:"M PLUS Rounded 1c",sans-se
 #starterGuideText{margin:0;font-size:12px;line-height:1.6}
 #closeStarterGuide{min-height:36px}
 .starter-guide-guided #gameMenu > .menu-section:not(#constructionMenu),
-.starter-guide-guided #gameMenu > .menu-foot,
-.starter-guide-guided #gameMenu .menu-heading small{display:none}
+.starter-guide-guided #gameMenu > .menu-foot{display:none}
 .starter-guide-guided #gameHud button:disabled{cursor:default}
 .starter-guide-guided #starterGuide{background:#fff9df;border-color:#c87810;border-left-width:6px;box-shadow:0 6px 22px #36210a40}
 .starter-guide-guided #starterGuideProgress,
@@ -27,13 +26,17 @@ body{background:#a9e0fb;color:var(--ink);font-family:"M PLUS Rounded 1c",sans-se
 .brand-edit{color:#96631e;font-size:14px}
 .stats{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
 .stat{padding:7px 11px;border:1px solid #ffffffc9;border-radius:30px;background:#ffffffdc;backdrop-filter:blur(10px);box-shadow:0 3px 12px #40566b12;font-size:13px;font-weight:800;white-space:nowrap;color:#35445b}
-.menu-toggle{position:fixed;z-index:9;top:12px;right:14px;border:0;border-radius:15px;padding:12px 17px;background:#30465f;color:#fff;font:inherit;font-size:15px;font-weight:800;box-shadow:0 5px 18px #1d344733;cursor:pointer}
+.menu-switcher{position:fixed;z-index:9;top:12px;right:14px;display:flex;gap:6px}
+.menu-toggle{min-height:44px;border:0;border-radius:15px;padding:8px 12px;background:#30465f;color:#fff;font:inherit;font-size:14px;font-weight:800;white-space:nowrap;box-shadow:0 5px 18px #1d344733;cursor:pointer}
+.menu-toggle[aria-expanded="true"]{background:#1f5c80}
+.menu-toggle:disabled{opacity:.55;cursor:default}
 .menu-toggle:active{transform:translateY(1px)}
-#gameMenu{position:fixed;z-index:8;top:72px;right:14px;width:min(370px,calc(100vw - 28px));max-height:calc(100dvh - 86px);overflow:auto;overscroll-behavior:contain;padding:14px;border:1px solid #ffffffd9;border-radius:22px;background:#ffffffef;backdrop-filter:blur(18px);box-shadow:0 16px 50px #1e34433d;opacity:0;visibility:hidden;pointer-events:none;transform:translateX(calc(100% + 30px));transition:transform .22s ease,opacity .22s ease,visibility .22s}
-#gameMenu.open{opacity:1;visibility:visible;pointer-events:auto;transform:translateX(0)}
+.side-menu{position:fixed;z-index:8;top:72px;right:14px;width:min(430px,calc(100vw - 28px));max-height:calc(100dvh - 86px);overflow:auto;overscroll-behavior:contain;padding:14px;border:1px solid #ffffffd9;border-radius:22px;background:#ffffffef;backdrop-filter:blur(18px);box-shadow:0 16px 50px #1e34433d;opacity:0;visibility:hidden;pointer-events:none;transform:translateX(calc(100% + 30px));transition:transform .22s ease,opacity .22s ease,visibility .22s}
+.side-menu.open{opacity:1;visibility:visible;pointer-events:auto;transform:translateX(0)}
 .menu-heading{position:sticky;z-index:2;top:-14px;display:flex;align-items:center;justify-content:space-between;margin:-14px -14px 12px;padding:14px 14px 11px;background:#fffffffa;border-bottom:1px solid #e8eef1;border-radius:22px 22px 0 0}
 .menu-heading strong{display:block;color:#855c26;font-size:17px}
-.menu-heading small{display:block;color:#8190a1;font-size:11px}
+#learningMenu .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0}
+#learningMenu .action{min-height:44px}
 .close-menu{width:34px;height:34px;border:0;border-radius:50%;background:#edf2f5;color:#526477;font-size:25px;line-height:1;cursor:pointer}
 .menu-section{padding:2px 0 13px}
 .menu-section+ .menu-section{border-top:1px solid #e8eef1;padding-top:13px}
@@ -76,18 +79,19 @@ button.secondary{background:#e9eff4;color:#536273}
 @media(max-width:1000px){
 #gameHud{top:9px;left:9px;right:9px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px}
 #starterGuide{top:110px;left:9px;width:min(245px,calc(100vw - 18px))}
-.brand{grid-column:1/-1;justify-self:start;max-width:calc(100% - 108px);padding:6px 9px;font-size:14px}
+.brand{grid-column:1/-1;justify-self:start;max-width:calc(100% - 172px);padding:6px 9px;font-size:14px}
 .brand-subtitle{font-size:9px}
 .stats{width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;pointer-events:auto}
 .stats::-webkit-scrollbar{display:none}
 .stat{padding:5px 8px;font-size:11px}
-.menu-toggle{top:10px;right:9px;padding:10px 12px;font-size:13px}
-#gameMenu{top:100px;right:9px;width:min(370px,calc(100vw - 18px));max-height:calc(100dvh - 110px);padding:12px}
+.menu-switcher{top:9px;right:9px}
+.menu-toggle{padding:8px 9px;font-size:13px}
+.side-menu{right:9px;padding:12px}
 .menu-heading{top:-12px;margin:-12px -12px 10px;padding:12px}
 }
 @media(max-width:480px){.brand-subtitle{display:none}}
 @media(max-height:620px){
-#gameMenu{max-height:calc(100dvh - 82px);top:68px}
+.side-menu{max-height:calc(100dvh - 82px);top:68px}
 .menu-section{padding-bottom:8px}
 .quizword{padding:7px;margin:6px 0}
 #toolStatus{bottom:8px}
@@ -123,13 +127,12 @@ button.secondary{background:#e9eff4;color:#536273}
 .tool-category{background:#f9f9fb}
 
 /* 建築カードをコンパクトにし、細い縦文字表示を防ぐ */
-#gameMenu{width:min(430px,calc(100vw - 28px))}
 .category-buildings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:7px}
 .category-buildings .build{width:100%;min-width:0;max-width:none;padding:6px 4px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;overflow:hidden}
 .category-buildings .build .emoji{font-size:20px;line-height:1.15;margin-bottom:1px}
 .category-buildings .build strong{display:block;width:100%;font-size:11px;line-height:1.25;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
 .category-buildings .build small{display:block;width:100%;font-size:9px;line-height:1.25;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
-@media(max-width:700px){#gameMenu{width:min(430px,calc(100vw - 18px))}}
+@media(max-width:700px){.side-menu{width:min(430px,calc(100vw - 18px))}}
 
 /* カテゴリ選択画面とカテゴリ別の建築画面 */
 .category-view-heading{margin:2px 2px 10px;color:#64788a;font-size:12px;font-weight:700}
@@ -296,7 +299,7 @@ button.secondary{background:#e9eff4;color:#536273}
 #gameHud .level-hud-stat{min-width:103px;padding:6px 7px;gap:4px;border-radius:11px}
 .level-hud-line{gap:6px}
 .level-hud-remaining{font-size:9px}
-#gameMenu{top:100px;max-height:calc(100dvh - 110px)}
+.side-menu{top:100px;max-height:calc(100dvh - 110px)}
 }
 
 /* 次のレベルの解放予定 */
