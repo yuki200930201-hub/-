@@ -2110,6 +2110,7 @@ const FACTORY_WORDS=[
 ];
 const WORDS_PER_TIER=380;
 const factoryDecks=new Map();
+const readingDeck=READING_PACK.create(globalThis.AI_READING_BANK,HIGH_TECH_QUIZ);
 const REVIEW_GAP=3;
 // Stable English prompts survive changes in answer order and page reloads.
 function restoreReviews(saved){
@@ -2117,7 +2118,7 @@ const queues={};
 for(const key of ['1','2','3','4','5','reading']){
 const rows=saved?.[key];
 if(!Array.isArray(rows))continue;
-const bank=key==='reading'?HIGH_TECH_QUIZ:FACTORY_WORDS.slice((key-1)*WORDS_PER_TIER,key*WORDS_PER_TIER);
+const bank=key==='reading'?readingDeck.all:FACTORY_WORDS.slice((key-1)*WORDS_PER_TIER,key*WORDS_PER_TIER);
 const valid=new Set(bank.map(q=>q[0]));
 const queue=[];
 for(const row of rows){
@@ -5518,8 +5519,7 @@ const pending=state.reviews[long?'reading':factoryTier]||[];
 const due=pending.find(entry=>entry.left===0);
 state.answered=false;
 if(long){
-const pool=HIGH_TECH_QUIZ.filter(question=>question!==state.current&&!pending.some(entry=>entry.prompt===question[0]));
-state.current=due?HIGH_TECH_QUIZ.find(q=>q[0]===due.prompt):pool[Math.floor(Math.random()*pool.length)];
+state.current=readingDeck.next(state.current,pending);
 }else{
 state.current=nextFactoryWord(factoryTier,pending,due);
 state.current.material=k;
