@@ -4018,7 +4018,6 @@ const mesh=new THREE.Mesh(houseShapes.get(key),new THREE.MeshStandardMaterial({v
 mesh.castShadow=mesh.receiveShadow=true;
 // The town's spawn animation scales the parent horizontally by 1.3.
 mesh.scale.set(CELL_SPACING*.96/1.3,CELL_SPACING*.82,CELL_SPACING*.96/1.3);
-mesh.rotation.y=Math.floor(random()*4)*Math.PI/2;
 return mesh;
 }
 
@@ -5030,8 +5029,10 @@ material.color.copy(original).lerp(served.has(anchor)?suppliedColor:unsuppliedCo
 }
 function sync(){
 refreshLandscape();
+const houseSpec=BUILDINGS.find(b=>b.id==='house');
 for(let i=0;i<TOTAL;i++){
 const item=state.grid[i];
+if(meshes[i]&&item?.id==='house'&&residentialLevel(item)>0)faceHouseToRoad(meshes[i],i,houseSpec);
 if(meshes[i]&&(!item||item.id==='occupied'||item.id==='road')){scene.remove(meshes[i]);meshes[i]=null;}
 }
 state.grid.forEach((item,i)=>{
@@ -5039,6 +5040,7 @@ if(!item||item.id==='occupied'||meshes[i])return;
 const id=item.id,p=tiles[i];
 const m=id==='road'?makeRoad(i):makeBuilding(id,item.seed||i+1,residentialLevel(item));
 const spec=BUILDINGS.find(b=>b.id===id);const offset=id==='road'?0:(spec.cols-1)*CELL_SPACING/2;
+if(id==='house'&&residentialLevel(item)>0)faceHouseToRoad(m,i,spec);
 m.position.set(p.x+offset,.08,p.z+offset);
 const target=id==='road'?1:1.3;
 m.userData.targetScale=target;
@@ -5300,18 +5302,29 @@ window.addEventListener('blur',()=>cancelPreviewGesture());
 window.addEventListener('resize',()=>{const ww=el.clientWidth,hh=el.clientHeight;camera.aspect=ww/hh;camera.updateProjectionMatrix();renderer.setSize(ww,hh)});
 sync();(function animate(){requestAnimationFrame(animate);meshes.forEach(m=>{if(m&&m.scale.x<(m.userData.targetScale||1)-.005){const target=m.userData.targetScale||1;m.scale.x+=(target-m.scale.x)*.14;m.scale.y+=(1-m.scale.y)*.14;m.scale.z+=(target-m.scale.z)*.14}});ocean.material.uniforms.time.value=performance.now()*.001;controls.update();renderer.render(scene,camera);updateStarterGuideCue()})();
 }
-function hasAdjacentRoad(i,b){
+// 玄関はローカルの +Z。Y軸の正回転順に、敷地の各辺に接する道路を数える。
+function roadContacts(i,b){
 const row=Math.floor(i/MAP_COLS),col=i%MAP_COLS;
-if(row+b.rows>MAP_ROWS||col+b.cols>MAP_COLS)return false;
+const counts=[0,0,0,0];
+if(i<0||row+b.rows>MAP_ROWS||col+b.cols>MAP_COLS)return counts;
 for(let c=col;c<col+b.cols;c++){
-if(row>0&&isRoad((row-1)*MAP_COLS+c))return true;
-if(row+b.rows<MAP_ROWS&&isRoad((row+b.rows)*MAP_COLS+c))return true;
+if(row+b.rows<MAP_ROWS&&isRoad((row+b.rows)*MAP_COLS+c))counts[0]++;
+if(row>0&&isRoad((row-1)*MAP_COLS+c))counts[2]++;
 }
 for(let r=row;r<row+b.rows;r++){
-if(col>0&&isRoad(r*MAP_COLS+col-1))return true;
-if(col+b.cols<MAP_COLS&&isRoad(r*MAP_COLS+col+b.cols))return true;
+if(col+b.cols<MAP_COLS&&isRoad(r*MAP_COLS+col+b.cols))counts[1]++;
+if(col>0&&isRoad(r*MAP_COLS+col-1))counts[3]++;
 }
-return false;
+return counts;
+}
+function hasAdjacentRoad(i,b){
+return roadContacts(i,b).some(Boolean);
+}
+function faceHouseToRoad(group,i,spec){
+const counts=roadContacts(i,spec);
+const longest=Math.max(...counts);
+// 同数なら固定順で決め、再読み込みや増築でも向きを揃える。
+if(longest)group.rotation.y=counts.indexOf(longest)*Math.PI/2;
 }
 function resolveAnchor(i){
 const item=state.grid[i];
