@@ -3998,6 +3998,197 @@ mesh.instanceMatrix.needsUpdate=true;
 mesh.instanceColor.needsUpdate=true;
 }
 }
+// One vertex-coloured mesh per home. Keep materials independent for service and move tints.
+const houseShapes=new Map();
+function makeHouse(level,seed){
+const random=seededRandom(seed),variant=Math.floor(random()*3);
+const key=level*3+variant;
+if(!houseShapes.has(key))houseShapes.set(key,houseGeometry(level,variant));
+const mesh=new THREE.Mesh(houseShapes.get(key),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.82}));
+mesh.castShadow=mesh.receiveShadow=true;
+// The town's spawn animation scales the parent horizontally by 1.3.
+mesh.scale.set(CELL_SPACING*.96/1.3,CELL_SPACING*.82,CELL_SPACING*.96/1.3);
+mesh.rotation.y=Math.floor(random()*4)*Math.PI/2;
+return mesh;
+}
+
+function houseGeometry(l,v){
+const wall=[0xffedd2,0xfff4e3,0xffdfba][v],tile=[0xde5823,0xc54620,0xeb712c][v];
+const oak=0xaf5828,frame=0x60351e,glass=0x4485ad,white=0xfff6e5,stone=0xd9c5aa;
+const leaf=[0x78ad28,0x559d39,0x91b52c][v],pink=0xff7992;
+const positions=[],normals=[],colors=[],indices=[];
+const cube=new THREE.BoxGeometry(),ball=new THREE.IcosahedronGeometry(.5,0);
+const point=new THREE.Vector3(),color=new THREE.Color();
+function part(shape,x,y,z,w,h,d,c,rx=0,rz=0){
+const start=positions.length/3,rot=new THREE.Euler(rx,0,rz);
+const {position,normal}=shape.attributes;
+color.setHex(c).multiplyScalar(.70);
+for(let i=0;i<position.count;i++){
+point.fromBufferAttribute(position,i);
+point.set(point.x*w,point.y*h,point.z*d).applyEuler(rot);
+positions.push(x+point.x,y+point.y,z+point.z);
+point.fromBufferAttribute(normal,i);
+point.set(point.x/w,point.y/h,point.z/d).normalize().applyEuler(rot);
+normals.push(point.x,point.y,point.z);
+colors.push(color.r,color.g,color.b);
+}
+if(shape.index)for(const i of shape.index.array)indices.push(start+i);
+else for(let i=0;i<position.count;i++)indices.push(start+i);
+}
+// Y is the bottom of a block, or the centre line of a sloping roof board.
+function block(x,y,z,w,h,d,c){part(cube,x,y+h/2,z,w,h,d,c)}
+function bush(x,y,z,s,c=leaf){part(ball,x,y+s*.34,z,s,s*.8,s,c)}
+function tree(x,y,z,s,c=leaf){
+block(x,y,z,.075*s,.55*s,.075*s,oak);
+bush(x,y+.35*s,z,.48*s,c);
+bush(x-.14*s,y+.27*s,z+.04*s,.32*s,0x52862c);
+bush(x+.12*s,y+.42*s,z,.3*s,c);
+}
+function flowers(x,y,z,w){
+block(x,y,z,w,.085,.13,0x488729);
+for(let i=-1;i<=1;i++)bush(x+i*w*.31,y+.057,z,.104,i===0?white:pink);
+}
+function pane(x,y,z,w,h,side=0){
+function strip(u,b,t,a,r,d,c){
+if(side)block(x+side*t,y+b,z+u,d,r,a,c);
+else block(x+u,y+b,z+t,a,r,d,c);
+}
+strip(0,0,0,w,h,.032,frame);
+strip(0,.03,.018,w-.055,h-.06,.018,glass);
+strip(0,.03,.033,.022,h-.06,.014,frame);
+strip(0,0,.018,w+.04,.028,.072,white);
+}
+function balcony(x,y,z,w){
+block(x,y,z-.11,w,.055,.32,white);
+block(x,y+.055,z+.035,w,.17,.024,0x79b6cb);
+block(x,y+.22,z+.035,w+.02,.027,.04,oak);
+for(const k of [-1,0,1])block(x+k*(w/2-.015),y+.05,z+.054,.021,.174,.021,frame);
+}
+function roof(x,y,z,w,d,solar=false){
+// Ridge along X. Fill both gable ends with the same triangular prism.
+const rise=d*.26,angle=Math.atan(.52);
+const prism=new THREE.CylinderGeometry(1,1,1,3,1,false);
+prism.rotateZ(Math.PI/2);
+prism.rotateX(-Math.PI/2);
+part(prism,x,y+rise/3,z,w,rise/1.5,d/Math.sqrt(3),wall);
+const span=d/2+.085;
+for(const sign of [-1,1]){
+function board(u,t,offset,width,height,length,c){
+part(cube,x+u,y+rise-t*.52+offset,z+sign*t,width,height,length,c,sign*angle);
+}
+board(0,span/2,.015,w+.16,.068,span/Math.cos(angle),tile);
+for(let j=1;j<=4;j++)board(0,span*j/4,.052,w+.17,.019,.034,0xf06e2d);
+if(solar&&sign===1){
+board(0,span*.5,.086,w*.73,.04,span*.78,0xc6cbd2);
+for(let i=-2;i<=2;i++)for(const r of [-1,1])
+board(i*w*.14,span*(.5+r*.16),.115,w*.132,.021,span*.335,0x233f72);
+}
+}
+block(x,y+rise+.03,z,w+.19,.055,.085,0xf58035);
+}
+block(0,0,0,2,.09,2,0x8dbf45);
+block(0,0,.967,2,.105,.066,stone);
+const door=l===1?-.22:l===2?-.47:l===3?-.55:-.12;
+for(let i=0;i<3;i++)block(door,.09,.46+i*.184,.32,.027,.153,stone);
+block(door,.09,.34,.41,.078,.2,stone);
+block(door,.15,.31,.254,.471,.052,frame);
+block(door,.15,.339,.207,.44,.018,oak);
+block(door,.43,.352,.137,.127,.014,glass);
+block(door+.07,.316,.36,.029,.042,.031,0xffcc54);
+block(door-.183,.457,.34,.07,.154,.073,frame);
+block(door-.183,.477,.354,.058,.115,.073,0xffdc77);
+const floor=.72;
+if(l<=3){
+const w=[0,1.03,1.46,1.10][l],x=l===3?-.32:0;
+block(x,.09,-.19,w,floor,1,wall);
+pane(l===1?.215:l===2?.24:-.02,.295,.31,l===1?.34:.53,.35);
+if(l<3)roof(x,.81,-.19,w,1);
+else block(x,.784,-.19,w+.12,.067,1.12,tile);
+if(l===1||l===2){
+block(door,.638,.412,l===1?.4:.51,.055,.31,tile);
+if(l===2){
+for(const k of [-1,1])block(door+k*.217,.1,.52,.044,.54,.044,oak);
+flowers(.24,.231,.409,.54);
+for(let i=0;i<6;i++)block(.04+i*.14,.09,.801,.075,.23,.048,white);
+block(.39,.167,.80,.81,.042,.036,white);
+tree(.765,.09,.55,.86);
+}
+}else{
+// Upper floor and carport
+block(-.365,.81,-.225,.95,.68,.92,wall);
+roof(-.365,1.49,-.225,.95,.92);
+pane(-.365,.926,.235,.62,.448);
+balcony(-.365,.86,.465,.78);
+flowers(-.365,.95,.474,.65);
+block(.57,.09,.24,.64,.025,1.38,stone);
+for(const z of [-.47,.41])block(.846,.1,z,.045,.64,.045,oak);
+block(.56,.73,0,.71,.065,1.12,tile);
+block(.557,.17,.16,.407,.164,.695,white);
+block(.557,.32,.098,.348,.167,.39,glass);
+block(.557,.47,.098,.37,.036,.41,white);
+for(const k of [-1,1]){
+block(.557+k*.142,.242,.509,.088,.051,.018,0xffcf61);
+for(const z of [-.05,.376])block(.557+k*.19,.117,z,.055,.119,.153,0x30323a);
+}
+flowers(-.056,.09,.739,.585);
+}
+for(const k of [-1,1]){
+pane(x+k*w/2,.293,-.19,.48,.35,k);
+if(l===3)pane(-.365+k*.475,1.01,-.225,.438,.32,k);
+}
+pane(x,.31,-.705,.55,.31);
+if(l!==2)flowers(l===1?.432:-.83,.09,.53,l===1?.43:.24);
+}else{
+// Garage, timber cladding and stacked terraces
+block(.51,.09,.53,.66,.023,.80,stone);
+block(0,.09,-.21,1.68,floor,1.04,wall);
+pane(-.558,.19,.31,.475,.521);
+block(.497,.114,.328,.625,.567,.039,frame);
+for(let i=0;i<6;i++)block(.497,.122+i*.09,.351,.583,.08,.02,oak);
+tree(-.708,.09,.645,.92);
+flowers(-.471,.09,.783,.304);
+for(let i=1;i<=(l===5?2:1);i++){
+const y=.09+floor*i;
+block(0,y,-.246,1.68,.72,.968,white);
+if(l===4){
+block(.507,y,.282,.632,.692,.151,oak);
+pane(.507,y+.179,.36,.404,.365);
+pane(-.329,y+.072,.24,.832,.545);
+balcony(-.326,y,.54,1.034);
+}else{
+pane(-.583,y+.051,.24,.416,.596);
+pane(.391,y+.05,.24,.773,.574);
+balcony(.365,y,.55,1.042);
+flowers(.685,y+.067,.421,.27);
+}
+}
+for(const k of [-1,1])for(let i=0;i<l-2;i++){
+pane(k*.84,.248+i*floor,-.18,.682,.402,k);
+pane(.389*k,.248+i*floor,-.737,.593,.402);
+}
+if(l===4)roof(0,1.53,-.246,1.68,.968,true);
+else{
+for(let j=0;j<5;j++)block(-.327+j*.06,.81,.286,.038,1.44,.09,oak);
+block(0,2.25,-.105,1.824,.092,1.419,white);
+balcony(0,2.297,.551,1.775);
+for(const k of [-1,1]){
+block(k*.871,2.334,-.134,.037,.192,1.38,0x87bdca);
+for(const z of [-.543,.104])block(k*.375,2.34,z,.042,.462,.043,oak);
+flowers(.581*k,2.342,.319,.469);
+}
+for(let j=-3;j<=3;j++)block(j*.145,2.8,-.211,.118,.056,.861,tile);
+for(const z of [-.543,.104])block(0,2.752,z,1.013,.05,.055,oak);
+tree(-.655,2.342,-.195,.76,0xe56532);
+tree(.644,2.342,-.28,.69);
+}
+}
+const geo=new THREE.BufferGeometry();
+for(const [name,data] of Object.entries({position:positions,normal:normals,color:colors}))
+geo.setAttribute(name,new THREE.Float32BufferAttribute(data,3));
+geo.setIndex(indices);
+return geo;
+}
+
 function makeBuilding(id,seed,upgradeLevel=1){
 const g=new THREE.Group(),rand=seededRandom(seed),pick=a=>a[Math.floor(rand()*a.length)],range=(a,b)=>a+rand()*(b-a);
 const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.78});
@@ -4032,37 +4223,8 @@ add(crown,x,.12+trunkH+.22*s,z);
 for(let i=0;i<3;i++){const flower=add(new THREE.Mesh(new THREE.SphereGeometry(.055,7,6),mat(pick([0xffe08a,0xffa6c8,0xffffff]))),range(-.62,.62),.17,range(-.62,.62));flower.scale.set(1,.55,1)}
 }
 if(id==='house'){
-const w=range(.96,1.25)*.8,d=range(.9,1.22)*.8,h=range(.72,1.08);
-const wall=pick([0xfff0c7,0xffd9bd,0xe9f3ff,0xe1f2d5,0xffe5ef,0xf1e5ff]),roofColor=pick([0xe76b58,0x9b5c42,0x4e718c,0x596b50,0x8557a2]);
-box(w,h,d,wall,.08+h/2);
-const upper=upgradeLevel>=3?h*.58:0;
-const roofBase=.08+h+upper;
-if(upper)box(w,upper,d,wall,.08+h+upper/2);
-const roofStyle=Math.floor(rand()*3);
-if(roofStyle===0){const roof=add(new THREE.Mesh(new THREE.ConeGeometry(w*.76,range(.42,.7),4),mat(roofColor)),0,roofBase+.2,0);roof.rotation.y=Math.PI/4}
-else if(roofStyle===1){box(w+.12,.16,d+.12,roofColor,roofBase+.08);box(w*.72,.22,d*.72,pick([0xffd36b,0xe9a64d,0xe5eef4]),roofBase+.27)}
-else{box(w+.12,.13,d+.12,roofColor,roofBase+.06);const cap=add(new THREE.Mesh(new THREE.ConeGeometry(w*.45,.38,4),mat(roofColor)),0,roofBase+.29,0);cap.rotation.y=Math.PI/4}
-const windowColor=pick([0x78c9ed,0x8ad8d2,0x9bb9e8,0xfff2a8]);
-for(const x of [-w*.25,w*.25]){const win=box(w*.19,h*.25,.035,windowColor,.08+h*.58,x,d/2+.025);box(w*.23,.035,.05,0xffffff,.08+h*.58+h*.14,x,d/2+.04)}
-const door=box(w*.2,h*.42,.055,pick([0x8b5e45,0x6e5141,0x9b6846]),.08+h*.21,0,d/2+.04);
-box(w*.28,.07,.12,roofColor,.08+h*.43,0,d/2+.07);
-if(upgradeLevel>=2){
-box(w*.36,.06,.14,0xd2bca8,.105,0,d/2+.065);
-for(const x of [-w*.24,w*.24])box(.055,.08,.055,0xffda86,.08+h*.31,x,d/2+.025);
-}
-if(upper){
-for(const x of [-w*.25,w*.25])box(w*.19,upper*.44,.035,windowColor,.08+h+upper*.54,x,d/2+.025);
-}
-if(upgradeLevel>=4){
-box(w*.68,.065,.18,roofColor,.08+h+.03,0,d/2+.08);
-box(w*.68,.035,.035,0xffffff,.08+h+.19,0,d/2+.16);
-for(const x of [-w*.3,0,w*.3])box(.027,.15,.027,0xffffff,.08+h+.11,x,d/2+.16);
-}
-if(upgradeLevel>=5){
-box(w+.09,.065,d+.09,0xffedc9,roofBase+.015);
-for(const x of [-w*.43,w*.43])box(.06,h+upper,.045,0xffedc9,.08+(h+upper)/2,x,d/2+.015);
-box(.13,.32,.13,roofColor,roofBase+.32,w*.26,-d*.21);
-}
+g.add(makeHouse(upgradeLevel,seed));
+return g;
 }
 if(id==='cafe'){
 const w=range(1.05,1.36),d=range(.95,1.25),h=range(.78,1.04);
@@ -4429,7 +4591,7 @@ box(w*.56,.045,d*.55,0xffda86,.08+h+.41);
 }
 }
 g.rotation.y=Math.floor(rand()*4)*Math.PI/2;
-const spec=BUILDINGS.find(b=>b.id===id),base={park:[1.58,1.58],house:[1.37,1.34],cafe:[1.56,1.45],tower:[1.14,1.14],factory:[1.1,1.1],high_tech_factory:[1.55,1.48],police_hq:[1.7,1.7],police_station:[1.1,1.1],koban:[.52,.52],clinic:[.9,.9],hospital:[1.42,1.42],university_hospital:[1.86,1.86],water_tower:[.96,.96],water_tank:[1.48,1.48],pumping_station:[1.84,1.63],garbage_site:[1.28,1.28],incinerator:[1.64,1.5],recycling_plant:[1.84,1.8],small_sewer_pipe:[1.52,1.48],sewer_pipe:[2.18,2.08],large_sewage_plant:[2.78,2.76],small_fire_station:[1.52,1.48],fire_station:[2.14,2.04],central_fire_station:[2.78,2.72],solar_plant:[1.48,1.48],wind_plant:[.75,.75],large_wind_plant:[.75,.75],oil_plant:[1.7,1.55],coal_plant:[1.72,1.55],nuclear_plant:[1.82,1.82],fusion_plant:[1.82,1.82],town_office:[1.48,1.42],city_hall:[1.55,1.48],mayor_residence:[1.58,1.52],storage_center:[2.02,1.48],bank:[1.55,1.42],trade_center:[1.55,1.48]}[id]||(store?[1.03,1.16]:[1,1]);
+const spec=BUILDINGS.find(b=>b.id===id),base={park:[1.58,1.58],cafe:[1.56,1.45],tower:[1.14,1.14],factory:[1.1,1.1],high_tech_factory:[1.55,1.48],police_hq:[1.7,1.7],police_station:[1.1,1.1],koban:[.52,.52],clinic:[.9,.9],hospital:[1.42,1.42],university_hospital:[1.86,1.86],water_tower:[.96,.96],water_tank:[1.48,1.48],pumping_station:[1.84,1.63],garbage_site:[1.28,1.28],incinerator:[1.64,1.5],recycling_plant:[1.84,1.8],small_sewer_pipe:[1.52,1.48],sewer_pipe:[2.18,2.08],large_sewage_plant:[2.78,2.76],small_fire_station:[1.52,1.48],fire_station:[2.14,2.04],central_fire_station:[2.78,2.72],solar_plant:[1.48,1.48],wind_plant:[.75,.75],large_wind_plant:[.75,.75],oil_plant:[1.7,1.55],coal_plant:[1.72,1.55],nuclear_plant:[1.82,1.82],fusion_plant:[1.82,1.82],town_office:[1.48,1.42],city_hall:[1.55,1.48],mayor_residence:[1.58,1.52],storage_center:[2.02,1.48],bank:[1.55,1.42],trade_center:[1.55,1.48]}[id]||(store?[1.03,1.16]:[1,1]);
 g.scale.set(spec.cols*CELL_SPACING*.9/base[0],1,spec.rows*CELL_SPACING*.9/base[1]);
 return g;
 }
