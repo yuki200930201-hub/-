@@ -4178,7 +4178,7 @@ mesh.instanceColor.needsUpdate=true;
 }
 }
 // One vertex-coloured mesh per home. Keep materials independent for service and move tints.
-const roadFacingHomes=new Map(BUILDINGS.filter(b=>b.id==='house'||b.id==='tower').map(b=>[b.id,b]));
+const roadFacingHomes=new Map(BUILDINGS.filter(b=>b.id==='house'||b.id==='tower'||b.id==='future_home').map(b=>[b.id,b]));
 const houseShapes=new Map();
 function makeHomeModel(id,level,seed){
 const random=seededRandom(seed),variant=Math.floor(random()*3);
@@ -4187,7 +4187,8 @@ if(!houseShapes.has(key))houseShapes.set(key,homeGeometry(id,level,variant));
 const mesh=new THREE.Mesh(houseShapes.get(key),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.82}));
 mesh.castShadow=mesh.receiveShadow=true;
 // The town's spawn animation scales the parent horizontally by 1.3.
-mesh.scale.set(CELL_SPACING*.96/1.3,CELL_SPACING*.82,CELL_SPACING*.96/1.3);
+const unit=CELL_SPACING*roadFacingHomes.get(id).cols/2;
+mesh.scale.set(unit*.96/1.3,unit*.82,unit*.96/1.3);
 return mesh;
 }
 
@@ -4264,6 +4265,133 @@ board(i*w*.14,span*(.5+r*.16),.115,w*.132,.021,span*.335,0x233f72);
 }
 }
 block(x,y+rise+.03,z,w+.19,.055,.085,0xf58035);
+}
+function drawSmartHome(){
+const ice=0xe3eff5,ink=0x172b40,blue=[0x255477,0x215d76,0x244969][v],cyan=0x14faff;
+const count=[0,2,3,5,7,8][l],step=.45,top=.09+count*step;
+// Reuse a rounded footprint for the glazed wings and white balcony edges.
+const outline=new THREE.Shape();
+outline.moveTo(-.32,-.5);
+outline.lineTo(.32,-.5);outline.quadraticCurveTo(.5,-.5,.5,-.32);
+outline.lineTo(.5,.32);outline.quadraticCurveTo(.5,.5,.32,.5);
+outline.lineTo(-.32,.5);outline.quadraticCurveTo(-.5,.5,-.5,.32);
+outline.lineTo(-.5,-.32);outline.quadraticCurveTo(-.5,-.5,-.32,-.5);
+const shell=new THREE.ExtrudeGeometry(outline,{depth:1,bevelEnabled:false,curveSegments:3}).rotateX(-Math.PI/2);
+function slab(x,y,z,w,h,d,c){part(shell,x,y,z,w,h,d,c)}
+function solar(x,y,z,w,d){
+part(cube,x,y,z,w,.042,d,ice,.16);
+for(let i=-1;i<=1;i++)part(cube,x+i*w*.321,y+.029,z,w*.304,.017,d*.93,0x1b3974,.16);
+}
+slab(0,0,0,2,.088,2,stone);
+block(0,.088,.774,.431,.024,.423,white);
+for(const side of [-1,1]){
+block(side*.91,.088,-.14,.109,.061,1.284,leaf);
+block(side*.246,.088,.787,.038,.157,.038,ink);
+block(side*.246,.245,.787,.04,.047,.04,0xffda7a);
+if(side<0||l>=3){
+tree(side*.79,.09,.632,.694,side>0&&l===5?pink:leaf);
+flowers(side*.504,.092,.806,.39);
+}
+}
+// Recessed entrance and illuminated control core on the +Z side.
+slab(0,.09,.467,.492,.628,.322,white);
+block(0,.112,.627,.397,.553,.044,ink);
+for(const side of [-1,1]){
+block(side*.173,.123,.653,.014,.501,.014,cyan);
+block(side*.068,.112,.656,.129,.36,.023,oak);
+block(side*.024,.236,.675,.012,.105,.016,stone);
+}
+part(new THREE.TorusGeometry(.066,.013,6,20),0,.566,.657,1,1,1,cyan);
+part(ball,0,.566,.661,.066,.066,.026,0x96ffff);
+for(let f=0;f<count;f++){
+const y=.09+f*step;
+for(const side of [-1,1]){
+const setback=(l===1&&f===1&&side>0)||(l===2&&f===2);
+const x=side*(l===4?.568:l===5?.439-.009*f:.43);
+const width=l===4?.574:l===5?.836-.024*f:.783;
+const z=setback?-.315:-.147;
+const front=z+.573;
+slab(x,y,z,width,step,1.146,blue);
+for(const a of [-1,1]){
+block(x+a*width*.203,y,front,.025,step,.026,ink);
+block(x+side*width/2,y,z+a*.267,.023,step,.029,ink);
+}
+block(x,y+.329,front+.008,.134,.018,.018,0xffc370);
+const lip=l===5?.152:.086;
+slab(x,y+step-.059,z,width+lip,.061,1.313,ice);
+if(f>0){
+block(x,y+.005,front+.052,width*.765,.105,.022,0x78b8ce);
+block(x,y+.108,front+.052,width*.778,.014,.024,ink);
+if((f+v)%2===(side>0?1:0))bush(x+side*.201,y+.05,front+.026,.142,leaf);
+}
+if(l===3||l===5){
+const edge=x+side*(width/2-.012);
+block(edge,y,z+.336,.055,step,.104,white);
+}
+}
+}
+if(l<3){
+block(0,.09,-.159,.154,top-.09,1.111,ink);
+// EV bay and charger.
+block(.562,.09,.675,.457,.023,.576,0xacb2b6);
+slab(.547,.158,.642,.294,.134,.504,white);
+slab(.547,.281,.594,.266,.108,.293,ink);
+slab(.547,.373,.59,.241,.036,.262,ice);
+for(const side of [-1,1]){
+block(.547+side*.092,.22,.897,.075,.026,.018,cyan);
+for(const z of [.485,.791])block(.547+side*.14,.118,z,.042,.101,.099,ink);
+}
+block(.811,.09,.779,.079,.264,.076,ink);
+block(.811,.249,.821,.05,.074,.016,cyan);
+solar(-.43,top+.067,-.21,.687,.785);
+if(l===2){
+for(const x of [.329,.813])block(x,.112,.734,.025,.466,.03,ink);
+solar(.57,.579,.65,.602,.646);
+part(cube,0,1.045,.499,1.636,.059,.092,ice,0,.105);
+tree(.589,top,-.29,.488);
+}
+}
+if(l===3||l===5){
+// Panoramic lift shaft, framed by the two wings.
+slab(0,.09,-.09,.264,top-.09,1.176,0x087f96);
+for(const side of [-1,1]){
+block(side*.138,.714,.503,.05,top-.714,.061,white);
+block(side*.101,.716,.519,.016,top-.716,.019,cyan);
+}
+for(let i=2;i<count;i++)block(0,.09+i*step,.507,.177,.027,.02,cyan);
+}
+if(l===3){
+for(const x of [-.62,.62])for(const z of [-.52,.126])block(x,top,z,.035,.346,.035,ink);
+solar(0,top+.373,-.187,1.51,.922);
+flowers(-.452,top,.302,.491);
+}
+if(l===4){
+// Skybridge, with open space underneath.
+const y=.09+step*4;
+slab(0,.09,.131,.662,.451,.647,blue);
+flowers(0,.546,.101,.46);
+block(0,y,.184,.64,.327,.426,0x4e9fb5);
+for(const dy of [0,.31])block(0,y+dy,.184,.648,.046,.49,ice);
+for(const x of [-.136,0,.136])block(x,y,.408,.017,.32,.024,ink);
+for(const side of [-1,1]){
+const x=side*.568;
+tree(x,top,.21,.437);
+for(const dx of [-.22,.22])block(x+dx,top,-.242,.029,.264,.029,oak);
+part(cube,x,top+.279,-.257,.631,.047,.719,ice,0,side*.103);
+}
+}
+if(l===5){
+// Open solar ring, roof garden and pool.
+slab(0,top,-.142,1.51,.066,1.262,ice);
+slab(.314,top+.066,.079,.622,.093,.621,0x17dcec);
+flowers(-.357,top+.067,.343,.49);
+tree(-.374,top+.066,-.175,.589);
+for(const x of [-.56,.56])for(const z of [-.45,.171])block(x,top+.065,z,.027,.444,.029,ink);
+const ring=new THREE.TorusGeometry(.708,.108,8,40).rotateX(Math.PI/2);
+part(ring,0,top+.508,-.14,1,.489,.84,ice);
+part(ring,0,top+.541,-.14,1,.251,.84,0x264986);
+part(ring,0,top+.476,-.14,1,.231,.84,cyan);
+}
 }
 function drawTower(){
 const floors=[0,3,4,6,8,10][l],step=.48,base=.1,top=base+step*floors;
@@ -4495,7 +4623,9 @@ tree(.644,2.342,-.28,.69);
 }
 }
 }
-if(id==='tower')drawTower();else drawHouse();
+if(id==='future_home')drawSmartHome();
+else if(id==='tower')drawTower();
+else drawHouse();
 const geo=new THREE.BufferGeometry();
 for(const [name,data] of Object.entries({position:positions,normal:normals,color:colors}))
 geo.setAttribute(name,new THREE.Float32BufferAttribute(data,3));
@@ -4832,29 +4962,14 @@ box(.205,.025,.023,0xeed9a9,y,x,z+.11);
 }
 }
 
-if(['future_home','eco_tower','mega_tower'].includes(id)){
+if(['eco_tower','mega_tower'].includes(id)){
 const floors=upgradeLevel+2,white=0xf2f8ff,glass=pick([0x278dae,0x226f9e,0x327fa2]);
 box(1,.1,1,0x90a9bc,.05);
 box(.84,.22,.76,glass,.21);
 box(.92,.045,.86,white,.335);
 box(.22,.18,.05,0x143350,.19,0,.4);
 box(.32,.035,.18,0x8dfbff,.29,0,.42);
-if(id==='future_home'){
-// Staggered oval balconies around a glazed core.
-function oval(r,h,y,x,color){
-const m=add(new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,24),mat(color)),x,y,0);
-m.scale.z=.81;
-}
-for(let i=0;i<floors;i++){
-const y=.36+i*.28,x=i%2?.045:-.045;
-oval(.355,.25,y+.125,x,glass);
-oval(.423,.045,y+.257,x,white);
-}
-const roof=.36+floors*.28;
-oval(.29,.055,roof+.025,0,0x65c56b);
-oval(.16,.13,roof+.11,0,0x90eaff);
-oval(.19,.025,roof+.185,0,white);
-}else if(id==='eco_tower'){
+if(id==='eco_tower'){
 for(let i=0;i<floors;i++){
 const y=.36+i*.37,x=i%2?.075:-.075,w=.62-i*.025;
 box(w,.32,.63,0x256e69,y+.16,x);
