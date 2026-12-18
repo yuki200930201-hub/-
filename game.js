@@ -2110,15 +2110,39 @@ const FACTORY_WORDS=[
 ];
 const WORDS_PER_TIER=380;
 const factoryDecks=new Map();
-const readingDeck=READING_PACK.create(globalThis.AI_READING_BANK,HIGH_TECH_QUIZ);
+const READING_LEVELS=globalThis.READING_LEVELS??[{label:'3級',reward:1,key:'reading'}];
+const readingDecks=new Map(READING_LEVELS.map((level,index)=>[
+  level.key,index===0?READING_PACK.create(globalThis.AI_READING_BANK,HIGH_TECH_QUIZ):READING_PACK.create(globalThis.GRADED_READING_BANK?.[index-1],[])
+]));
+let readingTier=0;
+function renderReadingTiers(k,isReading){
+  const root=document.getElementById('readingTiers');
+  root.replaceChildren();root.hidden=!isReading;
+  if(!isReading)return;
+  READING_LEVELS.forEach((level,index)=>{
+    const button=document.createElement('button');
+    button.type='button';button.dataset.readingTier=String(index);
+    button.textContent=level.label;
+    button.disabled=readingDecks.get(level.key).all.length<4;
+    button.setAttribute('aria-pressed',String(index===readingTier));
+    const amount=document.createElement('small');amount.textContent='＋'+level.reward+'個';
+    button.append(amount);
+    button.addEventListener('click',()=>{
+      if(index===readingTier||button.disabled||state.activeMaterial!==k||activeProductionFacility()!==HIGH_TECH_FACTORY.id)return;
+      readingTier=index;nextQuiz();
+      root.children[index]?.focus({preventScroll:true});
+    });
+    root.append(button);
+  });
+}
 const REVIEW_GAP=3;
 // Stable English prompts survive changes in answer order and page reloads.
 function restoreReviews(saved){
 const queues={};
-for(const key of ['1','2','3','4','5','reading']){
+for(const key of ['1','2','3','4','5',...readingDecks.keys()]){
 const rows=saved?.[key];
 if(!Array.isArray(rows))continue;
-const bank=key==='reading'?readingDeck.all:FACTORY_WORDS.slice((key-1)*WORDS_PER_TIER,key*WORDS_PER_TIER);
+const bank=readingDecks.get(key)?.all??FACTORY_WORDS.slice((key-1)*WORDS_PER_TIER,key*WORDS_PER_TIER);
 const valid=new Set(bank.map(q=>q[0]));
 const queue=[];
 for(const row of rows){
@@ -2175,8 +2199,8 @@ else if(level<2)state.mastery[number]=[2,now];
 else if(promotionReady(level,since,now))state.mastery[number]=[level+1,now];
 }
 function recordQuizAnswer(key,prompt,correct){
-if(key!=='reading')updateMastery(wordNumbers.get(prompt),correct);
-if(!correct&&key!=='reading'){
+if(!readingDecks.has(key))updateMastery(wordNumbers.get(prompt),correct);
+if(!correct&&!readingDecks.has(key)){
 const list=state.wordMistakes;
 const index=list.findIndex(([word])=>word===prompt);
 const count=index<0?0:list.splice(index,1)[0][1];
@@ -2834,7 +2858,7 @@ const icon=document.createElement('span');icon.className='emoji';icon.textConten
 const name=document.createElement('strong');name.textContent=m.name;
 const count=document.createElement('small');count.textContent='所持 '+resourceLabel(k);
 const detail=document.createElement('small');
-detail.textContent=!unlocked?'🔒 街 Lv.'+materialUnlockLevel(k)+' で解放':recipe?(canPay(recipe.cost)?recipe.amount+' 個作る':'材料不足'):facility===HIGH_TECH_FACTORY.id?'長文穴埋めの正解で +1':'難易度 ★'+FACTORY_MIN[k]+'〜5';
+detail.textContent=!unlocked?'🔒 街 Lv.'+materialUnlockLevel(k)+' で解放':recipe?(canPay(recipe.cost)?recipe.amount+' 個作る':'材料不足'):facility===HIGH_TECH_FACTORY.id?'長文穴埋めの正解で +1〜5':'難易度 ★'+FACTORY_MIN[k]+'〜5';
 btn.append(icon,name,count);
 if(recipe&&unlocked){
 const ingredients=document.createElement('span');ingredients.className='production-ingredients';
@@ -5514,19 +5538,23 @@ function nextQuiz(){
 const facility=activeProductionFacility(),k=state.activeMaterial;
 if(!quizBasedFactory(facility)||PRODUCTION_CATALOG[k]?.facility!==facility||!resourceUnlocked(k)||!starterGuideAllowsMaterial(k))return;
 const long=facility===HIGH_TECH_FACTORY.id;
-const pending=state.reviews[long?'reading':factoryTier]||[];
+const level=long?READING_LEVELS[readingTier]:null;
+const pending=state.reviews[level?.key??factoryTier]||[];
 const due=pending.find(entry=>entry.left===0);
 state.answered=false;
 if(long){
-state.current=readingDeck.next(state.current,pending);
+const readingRow=readingDecks.get(level.key).next(state.current?.readingRow,pending);
+if(!readingRow)return;
+state.current=Object.assign([...readingRow],{readingRow,readingKey:level.key,material:k});
 }else{
 state.current=nextFactoryWord(factoryTier,pending,due);
 state.current.material=k;
 }
 renderFactoryTiers(k);
-document.getElementById('quizHint').textContent=long?'生産：'+MATERIALS[k].name+' ｜ 長文穴埋めの正解で建材 +1':'正解で'+MATERIALS[k].name+' ＋'+factoryYield(k,state.current.tier)+'個、コイン ＋1枚';
+renderReadingTiers(k,long);
+document.getElementById('quizHint').textContent=long?'生産：'+MATERIALS[k].name+' ｜ 正解で建材 ＋'+level.reward+'個':'正解で'+MATERIALS[k].name+' ＋'+factoryYield(k,state.current.tier)+'個、コイン ＋1枚';
 document.getElementById('factoryQuizContent').classList.toggle('reading-quiz',long);
-document.getElementById('quizHeading').textContent=long?'📖 英語の長文穴埋め':'英単語 No.'+state.current.number+' ｜ 難易度 '+state.current.tier+'/5';
+document.getElementById('quizHeading').textContent=long?'📖 英語の長文穴埋め ｜ '+level.label+'目安':'英単語 No.'+state.current.number+' ｜ 難易度 '+state.current.tier+'/5';
 document.getElementById('quizPrompt').textContent=due?(long?'復習｜もう一度、空欄に入る語句を選ぼう。':'復習｜この英語の意味はどれ？'):long?'英文を読んで、空欄に入る語句を選ぼう。':'この英語の意味はどれ？';
 const passage=document.getElementById('quizPassage');passage.hidden=!long;passage.replaceChildren();
 const word=document.getElementById('question');word.hidden=long;word.textContent=long?'':state.current[0];
@@ -5552,18 +5580,20 @@ const k=state.activeMaterial,facility=activeProductionFacility();
 if(state.answered||!state.current||!quizBasedFactory(facility)||PRODUCTION_CATALOG[k]?.facility!==facility||!resourceUnlocked(k)||!starterGuideAllowsMaterial(k)||!state.current[2].includes(opt))return;
 const long=facility===HIGH_TECH_FACTORY.id,tier=state.current.tier;
 if(!long&&(state.current.material!==k||!Number.isInteger(tier)||tier<FACTORY_MIN[k]||tier>5||tier!==factoryTier))return;
-const amount=long?1:factoryYield(k,tier);
+const level=long?READING_LEVELS[readingTier]:null;
+if(long&&(state.current.readingKey!==level.key||state.current.material!==k))return;
+const amount=long?level.reward:factoryYield(k,tier);
 state.answered=true;const ok=opt===state.current[1];
 if(long){
   const blank=document.querySelector('#quizPassage .cloze-blank');
   if(blank){blank.textContent=state.current[1];blank.classList.add('filled');}
 }
-recordQuizAnswer(long?'reading':tier,state.current[0],ok);
+recordQuizAnswer(long?level.key:tier,state.current[0],ok);
 document.querySelectorAll('#answers .answer').forEach(b=>{b.disabled=true;if(b.textContent===state.current[1])b.classList.add('correct');});
 if(ok){
 state.solved++;changeResource(k,amount);if(!long)changeResource('coin',1);
-document.getElementById('feedback').textContent=long?'🎉 正解！ '+MATERIALS[k].name+' を1個作ったよ。':'🎉 正解！ '+state.current[0]+' = '+state.current[1]+'　'+MATERIALS[k].name+' +'+amount+'、コイン +1をゲット！';
-}else{btn.classList.add('wrong');document.getElementById('feedback').textContent='おしい！ 正解は「'+state.current[1]+'」だよ。'+(long?'長文を':'同じ難易度で')+'3問解いたあとに復習しよう！';}
+document.getElementById('feedback').textContent=long?'🎉 正解！ '+MATERIALS[k].name+' を'+amount+'個作ったよ。':'🎉 正解！ '+state.current[0]+' = '+state.current[1]+'　'+MATERIALS[k].name+' +'+amount+'、コイン +1をゲット！';
+}else{btn.classList.add('wrong');document.getElementById('feedback').textContent='おしい！ 正解は「'+state.current[1]+'」だよ。'+(long?'同じ級で':'同じ難易度で')+'3問解いたあとに復習しよう！';}
 if(!long){
 const level=wordLevel(state.current.number);
 document.getElementById('feedback').textContent+='　定着Lv.'+level+'（'+level*20+'%）';
