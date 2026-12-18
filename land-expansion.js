@@ -40,6 +40,7 @@ function create(cols,rows){
   for(const path of Object.values(paths))path.sort((a,b)=>centerDistance(a)-centerDistance(b));
   return {
     plots,byCell,
+    plotAt(index){return byId.get(byCell.get(index));},
     baseIds,
     clean(saved,newTown=true){
       const known=list=>Array.isArray(list)?[...new Set(list.filter(id=>byId.has(id)))]:[];

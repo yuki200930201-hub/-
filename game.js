@@ -2589,6 +2589,7 @@ const landButton=document.getElementById('openLandExpansion');
 const landConfirm=document.getElementById('confirmLandExpansion');
 const landStatus=document.getElementById('landStatus');
 let openLandIds=new Set(),landMask=[];
+let landTarget=null;
 function rebuildLandMask(){
 openLandIds=new Set([...landMap.baseIds(state.land),...state.land.bought,...state.land.existing]);
 landMask=new Uint8Array(TOTAL);
@@ -2630,14 +2631,15 @@ ctx.strokeRect(target.c*step+1.5,target.r*step+1.5,step-4,step-4);
 }
 }
 function landQuote(){
-const dir=landDirection.value;
-const choices=landCandidates(dir);
-const cost=landMap.nextCost(state.land,choices[0]);
+const plot=landTarget??landCandidates(landDirection.value)[0];
+const eligible=Boolean(plot)&&(!landTarget||Object.keys(LAND_EXPANSION.DIRECTIONS).some(dir=>
+landMap.available(dir,openLandIds,state.land.mode).includes(plot)));
+const cost=landMap.nextCost(state.land,plot);
 const enough=cost!==null&&Object.keys(TRADE_EXCHANGE.land).every(id=>state.exchange.land[id]>=cost);
-return {plot:choices[0],cost,enough,locked:state.level<TRADE_EXCHANGE.landLevel,canSave:saveWritable};
+return {plot,cost,eligible,enough,locked:state.level<TRADE_EXCHANGE.landLevel,canSave:saveWritable};
 }
 function renderLandDialog(){
-const {plot,cost,enough,locked,canSave}=landQuote();
+const {plot,cost,eligible,enough,locked,canSave}=landQuote();
 for(const option of landDirection.options){
 const count=landCandidates(option.value).length;
 option.textContent=LAND_EXPANSION.DIRECTIONS[option.value]+'側（候補 '+count+' 区画）';
@@ -2647,9 +2649,10 @@ renderLandPrices(plot);
 document.getElementById('landCost').textContent=plot?'白枠の区画：各'+cost+'個（所持 / 必要）\n'+owned:'この方向は解放済みです。';
 const size=state.land.starterSize;
 document.getElementById('landDetails').textContent=(state.land.mode==='starter'?`初期エリアは${size}×${size}マス。`:'以前から使えたエリアは維持するよ。')+' 解放した追加区画：'+state.land.bought.length+'。';
-landStatus.textContent=!canSave?'セーブを読み込めないため、拡張できないよ。':locked?'街Lv.'+TRADE_EXCHANGE.landLevel+'で解放するよ。':!plot?'この方向に解放できる区画はないよ。':!enough?'拡張アイテムが足りないよ。貿易センターで交換できるよ。':state.land.mode==='starter'?'選んだ方向で、今使える土地に隣り合う区画を1つ開くよ。':'選んだ方向の外周で、中央に近い未解放区画を1つ開くよ。';
-landConfirm.disabled=!canSave||locked||!plot||!enough;
-landConfirm.textContent=plot?LAND_EXPANSION.DIRECTIONS[landDirection.value]+'側の8×8マスを解放する':'区画を解放する';
+const help=landTarget?'地図でタップした区画を解放するよ。':state.land.mode==='starter'?'選んだ方向で、今使える土地に隣り合う区画を1つ開くよ。':'選んだ方向の外周で、中央に近い未解放区画を1つ開くよ。';
+landStatus.textContent=!canSave?'セーブを読み込めないため、拡張できないよ。':locked?'街Lv.'+TRADE_EXCHANGE.landLevel+'で解放するよ。':!plot?'この方向に解放できる区画はないよ。':!eligible?'今使える土地に隣り合う区画から解放してね。':!enough?'拡張アイテムが足りないよ。貿易センターで交換できるよ。':help;
+landConfirm.disabled=!canSave||locked||!eligible||!enough;
+landConfirm.textContent=landTarget?'この8×8マスを解放する':plot?LAND_EXPANSION.DIRECTIONS[landDirection.value]+'側の8×8マスを解放する':'区画を解放する';
 }
 function refreshLandOverlay(){
 if(!scene||!landOverlay||!landBoundary)return;
@@ -2694,6 +2697,16 @@ const x=origin.x+half,z=origin.z+half;
 const offset=camera.position.clone().sub(controls.target).setLength(15);
 controls.target.set(x,0,z);camera.position.copy(controls.target).add(offset);controls.update();
 }
+function openLandDialog(plot=null){
+if(landDialog.open||restrictedStarterStep!==null)return;
+if(state.selected)cancelSelectedTool();
+setMenuOpen(false);
+landTarget=plot;
+const fromMap=Boolean(plot);
+landDirection.hidden=fromMap;
+document.getElementById('landDirectionLabel').hidden=fromMap;
+landDialog.showModal();renderLandDialog();refreshLandOverlay();
+}
 function bindLandExpansion(){
 if(!landDialog)return;
 const legend=document.getElementById('landLegend');
@@ -2702,18 +2715,15 @@ const label=document.createElement('span'),dot=document.createElement('span');
 dot.style.color=color;dot.textContent='■ ';
 label.append(dot,i?i+'個':'解放済');legend.append(label);
 });
-landButton.addEventListener('click',()=>{
-if(state.selected)cancelSelectedTool();
-setMenuOpen(false);
-landDialog.showModal();renderLandDialog();refreshLandOverlay();
-});
+landButton.addEventListener('click',()=>openLandDialog());
 landDialog.addEventListener('close',refreshLandOverlay);
 landDirection.addEventListener('change',renderLandDialog);
 document.getElementById('landForm').addEventListener('submit',event=>{
 event.preventDefault();
 if(!landDialog.open)return;
-const {plot,cost,enough,locked,canSave}=landQuote();
-if(!plot||!enough||locked||!canSave){renderLandDialog();return;}
+const {plot,cost,eligible,enough,locked,canSave}=landQuote();
+if(!eligible||!enough||locked||!canSave){renderLandDialog();return;}
+const area=landTarget?'選んだ場所':LAND_EXPANSION.DIRECTIONS[landDirection.value]+'側';
 const previousWallet={...state.exchange.land};
 for(const k of Object.keys(TRADE_EXCHANGE.land))state.exchange.land[k]-=cost;
 state.land.bought.push(plot.id);
@@ -2723,7 +2733,7 @@ landStatus.textContent='保存できなかったので、区画もアイテム�
 }
 rebuildLandMask();refreshLandOverlay();refreshLandscape();
 landDialog.close();if(scene)focusLandPlot(plot);update();
-toast('🗺️ '+LAND_EXPANSION.DIRECTIONS[landDirection.value]+'側に8×8マスの区画を解放したよ！');
+toast('🗺️ '+area+'に8×8マスの区画を解放したよ！');
 });
 }
 
@@ -5127,6 +5137,7 @@ if(target==='building-site'&&item&&RESIDENTIAL_LEVELS[item.id]&&residentialLevel
 if(target==='factory'&&item?.id==='factory')startFactoryQuiz(anchor);
 return;
 }
+if(!landCellOpen(index)){openLandDialog(landMap.plotAt(index));return;}
 if(item?.id==='town_office'){openTownTax(anchor);return;}
 if(item?.id==='trade_center'){
 openTradeCenter(anchor);
