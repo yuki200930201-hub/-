@@ -2164,11 +2164,14 @@ const pending=new Set(Object.values(reviews).flat().map(item=>item.prompt));
 for(const [word] of mistakes)result[wordNumbers.get(word)]??=[pending.has(word)?1:2,now];
 return result;
 }
+function promotionReady(level,since,now){
+return level>=2&&level<5&&now-since>=STUDY_WAIT_DAYS[level]*86400000;
+}
 function updateMastery(number,correct,now=Date.now()){
 const [level,since]=state.mastery[number]??[0,now];
 if(!correct)state.mastery[number]=[Math.max(1,level-1),now];
 else if(level<2)state.mastery[number]=[2,now];
-else if(level<5&&now-since>=STUDY_WAIT_DAYS[level]*86400000)state.mastery[number]=[level+1,now];
+else if(promotionReady(level,since,now))state.mastery[number]=[level+1,now];
 }
 function recordQuizAnswer(key,prompt,correct){
 if(key!=='reading')updateMastery(wordNumbers.get(prompt),correct);
@@ -2185,34 +2188,52 @@ for(const entry of queue)entry.left=Math.max(0,entry.left-1);
 if(!correct)queue.push({prompt,left:REVIEW_GAP});
 }
 function nextFactoryWord(tier,pending=[],due=null){
-if(due){
-const index=FACTORY_WORDS.findIndex(pair=>pair[0]===due.prompt);
-const deck=factoryDecks.get(tier);
-if(deck)deck.last=index;
-return factoryWordQuestion(tier,index);
-}
-const blocked=new Set(pending.map(entry=>entry.prompt));
-const start=(tier-1)*WORDS_PER_TIER;
+const now=Date.now(),start=(tier-1)*WORDS_PER_TIER;
 let deck=factoryDecks.get(tier);
 if(!deck){
-deck={remaining:[],last:null};
+deck={seen:new Map(),last:null,turn:0};
 factoryDecks.set(tier,deck);
 }
-deck.remaining=deck.remaining.filter(i=>!blocked.has(FACTORY_WORDS[i][0]));
-if(!deck.remaining.length){
-deck.remaining=Array.from({length:WORDS_PER_TIER},(_,i)=>start+i).filter(i=>!blocked.has(FACTORY_WORDS[i][0]));
-for(let i=deck.remaining.length-1;i>0;i--){
-const j=Math.floor(Math.random()*(i+1));
-[deck.remaining[i],deck.remaining[j]]=[deck.remaining[j],deck.remaining[i]];
-}
-const end=deck.remaining.length-1;
-if(deck.remaining[end]===deck.last){
-[deck.remaining[0],deck.remaining[end]]=[deck.remaining[end],deck.remaining[0]];
-}
-}
-const index=deck.remaining.pop();
+function draw(index){
+deck.seen.set(index,now);
 deck.last=index;
 return factoryWordQuestion(tier,index);
+}
+// A scheduled mistake always takes precedence and does not consume a regular turn.
+if(due)return draw(wordNumbers.get(due.prompt)-1);
+const blocked=new Set(pending.map(entry=>wordNumbers.get(entry.prompt)-1));
+const priority=deck.turn!==2;
+deck.turn=(deck.turn+1)%3;
+function candidates(){
+const all=[],ready=[],weak=[];
+for(let i=start;i<start+WORDS_PER_TIER;i++){
+if(blocked.has(i))continue;
+const [level,since]=state.mastery[i+1]??[0,0];
+const last=deck.seen.get(i);
+const eligible=promotionReady(level,since,now);
+// A new review window can open mid-round, even for an already seen word.
+if(last!==undefined&&(!priority||!eligible||promotionReady(level,since,last)||i===deck.last))continue;
+all.push(i);
+if(eligible)ready.push(i);
+else if(level===1||level===2)weak.push(i);
+}
+if(all.length>1){
+const previous=all.indexOf(deck.last);
+if(previous!==-1)all.splice(previous,1);
+}
+if(!priority)return all;
+const pool=ready.length?ready:weak;
+const preferred=pool.filter(i=>i!==deck.last);
+if(!preferred.length)return all;
+const lowest=Math.min(...preferred.map(i=>wordLevel(i+1)));
+return preferred.filter(i=>wordLevel(i+1)===lowest);
+}
+let pool=candidates();
+if(!pool.length){
+deck.seen.clear();
+pool=candidates();
+}
+return draw(pool[Math.floor(Math.random()*pool.length)]);
 }
 function factoryWordQuestion(tier,index){
 const start=(tier-1)*WORDS_PER_TIER;
