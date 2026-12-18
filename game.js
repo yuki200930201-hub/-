@@ -5344,12 +5344,12 @@ const missing=required.filter(({capacityKey,coverageType})=>{
 const supply=calculateDemandSupply(capacityKey,coverageType,{anchor,demand:next.serviceDemand});
 return !supply.servedAnchors.has(anchor);
 });
-return {
-required,missing,
-levelReady:state.level>=next.playerLevel,
-roadReady:target!==1||hasAdjacentRoad(anchor,b),
-resourcesReady:!!cost&&canPay(cost)
-};
+const levelReady=state.level>=next.playerLevel;
+const roadReady=target!==1||hasAdjacentRoad(anchor,b);
+const resourcesReady=!!cost&&canPay(cost);
+const advisory=b.id==='house'&&target>1;
+const canUpgrade=levelReady&&roadReady&&resourcesReady&&(advisory||missing.length===0);
+return {required,missing,resourcesReady,roadReady,advisory,canUpgrade};
 }
 function showResidentialDetails(anchor){
 const item=state.grid[anchor];
@@ -5365,15 +5365,15 @@ document.getElementById('cancelAction').focus();
 return;
 }
 const cost=residentialUpgradeCost(item,b,target,true);
-const {required,missing,levelReady,resourcesReady,roadReady}=checkResidentialUpgrade(anchor,target,next,cost,b);
-const canUpgrade=levelReady&&resourcesReady&&roadReady&&missing.length===0;
+const {required,missing,resourcesReady,roadReady,advisory,canUpgrade}=checkResidentialUpgrade(anchor,target,next,cost,b);
 const details=[
 '人口 ＋'+(next.pop-current.pop)+'人 ／ 需要 ＋'+(next.serviceDemand-current.serviceDemand),
 '必要な街レベル Lv.'+next.playerLevel+'（現在 Lv.'+state.level+'）',
 cost?'必要な建材 '+Object.entries(cost).map(([k,n])=>MATERIALS[k].name+' '+resourceLabel(k)+'/'+n).join(' ／ ')+(resourcesReady?'':'（資源不足・未解放）'):'必要な建材は街Lv.'+next.playerLevel+'で決まるよ',
 ...(roadReady?[]:['敷地の外周に道路が必要']),
-'必要なインフラ '+(required.map(service=>service.label).join('・')||'なし'),
-'昇級後に不足するインフラ '+(missing.map(service=>service.label).join('・')||'なし')
+...(advisory?[]:['必要なインフラ '+(required.map(service=>service.label).join('・')||'なし')]),
+'昇級後に不足するインフラ '+(missing.map(service=>service.label).join('・')||'なし'),
+...(advisory&&missing.length?['インフラが不足していてもアップグレードできます。']:[])
 ].join('\n');
 showActionConfirm(title,stats+'　｜　次のレベル Lv.'+target,details,level===0?'建設する':'アップグレード',
 canUpgrade?()=>upgradeResidential(anchor,item,target):null,b.emoji);
@@ -5385,8 +5385,7 @@ const b=BUILDINGS.find(building=>building.id===item.id);
 const next=target===1?{...b,playerLevel:requiredConstructionLevel(b)}:RESIDENTIAL_LEVELS[item.id][target-1];
 if(!next)return;
 const cost=residentialUpgradeCost(item,b,target);
-const {missing,levelReady,resourcesReady,roadReady}=checkResidentialUpgrade(anchor,target,next,cost,b);
-if(!levelReady||!resourcesReady||!roadReady||missing.length){
+if(!checkResidentialUpgrade(anchor,target,next,cost,b).canUpgrade){
 showResidentialDetails(anchor);
 return;
 }
