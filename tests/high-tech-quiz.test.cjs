@@ -9,14 +9,20 @@ assert.deepEqual(Object.keys(items),['insulated_glass','green_panel','reinforced
 assert.equal(new Set(Object.values(items).map(x=>x.housing)).size,3);
 assert.ok(quiz.length>=10);
 assert.equal(new Set(quiz.map(q=>q[3])).size,quiz.length);
+assert.equal(quiz.length,12);
+assert.equal(new Set(quiz.map(q=>q[0])).size,quiz.length);
+assert.equal(quiz[0][0],'Why does Mia open the windows in the morning?','saved reading review ID');
 for(const [q,correct,options,passage] of quiz){
-  assert.ok(q.endsWith('?'));
+  assert.ok(q.endsWith('?')); // Stable legacy review identifier, not shown.
+  assert.equal(passage.split('___').length,2);
+  assert.ok(!passage.toLowerCase().includes(correct.toLowerCase()),'the complete answer is not already printed');
+  assert.ok(options.every(choice=>/^[A-Za-z][A-Za-z ]+$/.test(choice)));
   assert.equal(options.length,3);
   assert.equal(new Set(options).size,3);
   assert.equal(options.filter(answer=>answer===correct).length,1);
   assert.ok(passage.split(/\s+/).length>=55);
 }
-console.log('High-tech factory: Lv.30, three housing materials and twelve original readings with one answer each.');
+console.log('High-tech factory: Lv.30, three housing materials and twelve original passages with one blank and three English options each.');
 
 const production=fs.readFileSync(path.join(__dirname,'../production-data.js'),'utf8');
 const {recipe,catalog}=vm.runInNewContext(production+'\n'+data+'\n({recipe:highTechExchangeRecipe,catalog:PRODUCTION_ITEMS})');

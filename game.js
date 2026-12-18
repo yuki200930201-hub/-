@@ -2823,7 +2823,7 @@ const icon=document.createElement('span');icon.className='emoji';icon.textConten
 const name=document.createElement('strong');name.textContent=m.name;
 const count=document.createElement('small');count.textContent='所持 '+resourceLabel(k);
 const detail=document.createElement('small');
-detail.textContent=!unlocked?'🔒 街 Lv.'+materialUnlockLevel(k)+' で解放':recipe?(canPay(recipe.cost)?recipe.amount+' 個作る':'材料不足'):facility===HIGH_TECH_FACTORY.id?'長文読解の正解で +1':'難易度 ★'+FACTORY_MIN[k]+'〜5';
+detail.textContent=!unlocked?'🔒 街 Lv.'+materialUnlockLevel(k)+' で解放':recipe?(canPay(recipe.cost)?recipe.amount+' 個作る':'材料不足'):facility===HIGH_TECH_FACTORY.id?'長文穴埋めの正解で +1':'難易度 ★'+FACTORY_MIN[k]+'〜5';
 btn.append(icon,name,count);
 if(recipe&&unlocked){
 const ingredients=document.createElement('span');ingredients.className='production-ingredients';
@@ -2918,7 +2918,7 @@ const b=BUILDINGS.find(building=>building.id===id),level=requiredConstructionLev
 if(state.level<level){toast(b.name+'は街 Lv.'+level+' で利用できるよ');return;}
 state.selected=null;updateToolStatus();setMenuOpen(false);state.activeFactory=anchor;state.activeMaterial=null;state.current=null;
 document.getElementById('factoryQuizTitle').textContent=b.emoji+' '+b.name;
-document.getElementById('productionSubtitle').textContent=id===HIGH_TECH_FACTORY.id?'英語の長文を読んで建材を作る':id==='factory'?'素材を選択して英語クイズに挑戦':'必要なものをそろえて商品を作る';
+document.getElementById('productionSubtitle').textContent=id===HIGH_TECH_FACTORY.id?'英語の長文穴埋めに正解して建材を作る':id==='factory'?'素材を選択して英語クイズに挑戦':'必要なものをそろえて商品を作る';
 document.getElementById('productionStatus').textContent=quizBasedFactory(id)?'生産する素材を選んでね。':'必要数は「所持／必要」の順。材料が足りないときはボタンを押せないよ。';
 document.getElementById('factoryQuizContent').hidden=true;renderProductionChoices();setFactoryQuizOpen(true);
 document.querySelector('.factory-quiz-card').scrollTop=0;
@@ -5339,16 +5339,23 @@ state.current=nextFactoryWord(factoryTier,pending,due);
 state.current.material=k;
 }
 renderFactoryTiers(k);
-document.getElementById('quizHint').textContent=long?'生産：'+MATERIALS[k].name+' ｜ 長文読解の正解で建材 +1':'正解で'+MATERIALS[k].name+' ＋'+factoryYield(k,state.current.tier)+'個、コイン ＋1枚';
+document.getElementById('quizHint').textContent=long?'生産：'+MATERIALS[k].name+' ｜ 長文穴埋めの正解で建材 +1':'正解で'+MATERIALS[k].name+' ＋'+factoryYield(k,state.current.tier)+'個、コイン ＋1枚';
 document.getElementById('factoryQuizContent').classList.toggle('reading-quiz',long);
-document.getElementById('quizHeading').textContent=long?'📖 英語の長文読解':'英単語 No.'+state.current.number+' ｜ 難易度 '+state.current.tier+'/5';
-document.getElementById('quizPrompt').textContent=due?(long?'復習｜もう一度、英文を読んで答えよう。':'復習｜この英語の意味はどれ？'):long?'英文を読んで、質問に答えよう。':'この英語の意味はどれ？';
-const passage=document.getElementById('quizPassage');passage.hidden=!long;passage.textContent=state.current[3]||'';
-document.getElementById('question').textContent=state.current[0];
-document.getElementById('feedback').textContent=long?'本文の内容に合う答えを選んでね。':'正しい意味を選んでね！';
+document.getElementById('quizHeading').textContent=long?'📖 英語の長文穴埋め':'英単語 No.'+state.current.number+' ｜ 難易度 '+state.current.tier+'/5';
+document.getElementById('quizPrompt').textContent=due?(long?'復習｜もう一度、空欄に入る語句を選ぼう。':'復習｜この英語の意味はどれ？'):long?'英文を読んで、空欄に入る語句を選ぼう。':'この英語の意味はどれ？';
+const passage=document.getElementById('quizPassage');passage.hidden=!long;passage.replaceChildren();
+const word=document.getElementById('question');word.hidden=long;word.textContent=long?'':state.current[0];
+const speak=document.getElementById('speak');speak.setAttribute('aria-label',long?'本文を聞く':'発音を聞く');
+if(long){
+  const [before,after]=state.current[3].split('___');
+  const blank=document.createElement('span');blank.className='cloze-blank';blank.textContent='___';
+  passage.append(before,blank,after);
+}
+document.getElementById('feedback').textContent=long?'空欄の前後をヒントにしてね。':'正しい意味を選んでね！';
 document.getElementById('next').disabled=true;
 const root=document.getElementById('answers');root.replaceChildren();
 const options=[...state.current[2]];
+if(long)root.lang='en';else root.removeAttribute('lang');
 root.dataset.count=String(options.length);
 const question=state.current;
 for(let i=options.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[options[i],options[j]]=[options[j],options[i]];}
@@ -5362,6 +5369,10 @@ const long=facility===HIGH_TECH_FACTORY.id,tier=state.current.tier;
 if(!long&&(state.current.material!==k||!Number.isInteger(tier)||tier<FACTORY_MIN[k]||tier>5||tier!==factoryTier))return;
 const amount=long?1:factoryYield(k,tier);
 state.answered=true;const ok=opt===state.current[1];
+if(long){
+  const blank=document.querySelector('#quizPassage .cloze-blank');
+  if(blank){blank.textContent=state.current[1];blank.classList.add('filled');}
+}
 recordQuizAnswer(long?'reading':tier,state.current[0],ok);
 document.querySelectorAll('#answers .answer').forEach(b=>{b.disabled=true;if(b.textContent===state.current[1])b.classList.add('correct');});
 if(ok){
@@ -5374,7 +5385,7 @@ document.getElementById('feedback').textContent+='　定着Lv.'+level+'（'+leve
 }
 document.getElementById('next').disabled=false;update();save(false);renderProductionChoices();
 }
-document.getElementById('speak').addEventListener('click',()=>{if(!state.current)return;if(!('speechSynthesis'in window)){toast('このブラウザでは発音機能を使えません');return}speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(state.current[3]||state.current[0]);u.lang='en-US';u.rate=.85;speechSynthesis.speak(u)});
+document.getElementById('speak').addEventListener('click',()=>{if(!state.current)return;if(!('speechSynthesis'in window)){toast('このブラウザでは発音機能を使えません');return}speechSynthesis.cancel();const reading=state.current[3];const spoken=reading?reading.replace('___',state.answered?state.current[1]:'blank'):state.current[0];const u=new SpeechSynthesisUtterance(spoken);u.lang='en-US';u.rate=.85;speechSynthesis.speak(u)});
 document.getElementById('next').addEventListener('click',nextQuiz);document.getElementById('save').addEventListener('click',()=>save(true));
 document.getElementById('menuToggle').addEventListener('click',()=>setMenuOpen(!document.getElementById('gameMenu').classList.contains('open')));
 function bindStudy(){

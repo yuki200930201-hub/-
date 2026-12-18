@@ -434,7 +434,9 @@ button.secondary{background:#e9eff4;color:#536273}
 .reading-quiz #quizHeading{scroll-margin-top:76px}
 .reading-quiz .quizword{text-align:left}
 .reading-quiz #quizPassage{padding:11px;margin:8px 0;background:#fff9;border-radius:8px;font-size:16px;line-height:1.65}
-.reading-quiz .word{font-size:16px;line-height:1.45}
+.reading-quiz .word-row{justify-content:flex-end}
+.cloze-blank{display:inline;padding:0 .45em;border-bottom:2px solid #17666c;border-radius:.22em;background:#ddf3f4;color:#12444e;font-weight:700;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.cloze-blank.filled{border-color:#237149;background:#d9f4e4;color:#175136}
 .reading-quiz .answer{text-align:left;line-height:1.45}
 
 #factoryQuizContent{scroll-margin-top:84px}
