@@ -5341,15 +5341,16 @@ if(index===anchor||(item&&item.id==='occupied'&&item.anchor===anchor))state.grid
 function checkResidentialUpgrade(anchor,target,next,cost,b){
 const required=UPGRADE_SERVICES.filter(service=>service.level<=target);
 const missing=required.filter(({capacityKey,coverageType})=>{
-const supply=calculateDemandSupply(capacityKey,coverageType,{anchor,demand:next.serviceDemand});
+// 家は現在の需要で判定し、他の住宅は従来どおり昇級後の需要を使う。
+const projection=b.id==='house'?undefined:{anchor,demand:next.serviceDemand};
+const supply=calculateDemandSupply(capacityKey,coverageType,projection);
 return !supply.servedAnchors.has(anchor);
 });
 const levelReady=state.level>=next.playerLevel;
 const roadReady=target!==1||hasAdjacentRoad(anchor,b);
 const resourcesReady=!!cost&&canPay(cost);
-const advisory=b.id==='house'&&target>1;
-const canUpgrade=levelReady&&roadReady&&resourcesReady&&(advisory||missing.length===0);
-return {required,missing,resourcesReady,roadReady,advisory,canUpgrade};
+const canUpgrade=levelReady&&roadReady&&resourcesReady&&missing.length===0;
+return {required,missing,resourcesReady,roadReady,canUpgrade};
 }
 function showResidentialDetails(anchor){
 const item=state.grid[anchor];
@@ -5365,15 +5366,14 @@ document.getElementById('cancelAction').focus();
 return;
 }
 const cost=residentialUpgradeCost(item,b,target,true);
-const {required,missing,resourcesReady,roadReady,advisory,canUpgrade}=checkResidentialUpgrade(anchor,target,next,cost,b);
+const {required,missing,resourcesReady,roadReady,canUpgrade}=checkResidentialUpgrade(anchor,target,next,cost,b);
 const details=[
 '人口 ＋'+(next.pop-current.pop)+'人 ／ 需要 ＋'+(next.serviceDemand-current.serviceDemand),
 '必要な街レベル Lv.'+next.playerLevel+'（現在 Lv.'+state.level+'）',
 cost?'必要な建材 '+Object.entries(cost).map(([k,n])=>MATERIALS[k].name+' '+resourceLabel(k)+'/'+n).join(' ／ ')+(resourcesReady?'':'（資源不足・未解放）'):'必要な建材は街Lv.'+next.playerLevel+'で決まるよ',
 ...(roadReady?[]:['敷地の外周に道路が必要']),
-...(advisory?[]:['必要なインフラ '+(required.map(service=>service.label).join('・')||'なし')]),
-'昇級後に不足するインフラ '+(missing.map(service=>service.label).join('・')||'なし'),
-...(advisory&&missing.length?['インフラが不足していてもアップグレードできます。']:[])
+'必要なインフラ '+(required.map(service=>service.label).join('・')||'なし'),
+(b.id==='house'?'現在の需要を満たしていないインフラ ':'昇級後に不足するインフラ ')+(missing.map(service=>service.label).join('・')||'なし')
 ].join('\n');
 showActionConfirm(title,stats+'　｜　次のレベル Lv.'+target,details,level===0?'建設する':'アップグレード',
 canUpgrade?()=>upgradeResidential(anchor,item,target):null,b.emoji);
