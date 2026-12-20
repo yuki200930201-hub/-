@@ -2922,7 +2922,7 @@ let cameraPanActive=false;
 const PLACEMENT_DRAG_THRESHOLD=10;
 let previewGesture=null;
 let pendingAction=null;
-let placementPreview=null,placementGhost=null,placementFootprint=null,placementOutline=null,placementIndex=null,placementBuildingId=null,placementSeed=null;
+let placementPreview=null,placementGhost=null,placementFootprint=null,placementOutline=null,placementCoverage=null,placementIndex=null,placementBuildingId=null,placementSeed=null;
 let roadPreviewGroup=null,roadPreviewGeometry=null,roadPreviewMaterial=null,roadPreviewCells=new Set(),roadPreviewLastIndex=null;
 let policeCoverageVisible=true,policeCoverageGroup=null,policeCoverageRanks=Array(TOTAL).fill(0);
 let healthCoverageVisible=true,healthCoverageGroup=null,healthCoverageRanks=Array(TOTAL).fill(0);
@@ -3382,6 +3382,7 @@ cancelPreviewGesture(false);
 disposeRoadPreviewObjects();
 if(placementPreview&&scene){
 scene.remove(placementPreview);
+placementCoverage?.dispose();
 placementPreview.traverse(obj=>{
 if(obj.geometry)obj.geometry.dispose();
 if(obj.material){
@@ -3390,10 +3391,11 @@ materials.forEach(material=>material.dispose());
 }
 });
 }
-placementPreview=null;placementGhost=null;placementFootprint=null;placementOutline=null;placementIndex=null;placementBuildingId=null;placementSeed=null;
+placementPreview=null;placementGhost=null;placementFootprint=null;placementOutline=null;placementCoverage=null;placementIndex=null;placementBuildingId=null;placementSeed=null;
 syncCameraGestureMode();
 const hint=document.getElementById('placementGestureHint');
 if(hint)hint.hidden=true;
+document.getElementById('placementRange').hidden=true;
 const panel=document.getElementById('placementControls');
 if(panel){panel.classList.remove('open');panel.setAttribute('aria-hidden','true');}
 const shortages=document.getElementById('placementShortages');
@@ -3402,6 +3404,28 @@ const status=document.getElementById('toolStatus');
 if(status)status.classList.remove('placement-active');
 const confirm=document.getElementById('confirmPlacement');
 if(confirm)confirm.disabled=true;
+}
+function makePlacementCoverage(b){
+const diameter=2*Math.ceil(b.coverage)+1;
+const geometry=new THREE.PlaneGeometry(CELL_SIZE*.96,CELL_SIZE*.96).rotateX(-Math.PI/2);
+const overlay=new THREE.InstancedMesh(geometry,coverageMaterials()[b.coverageRank].clone(),diameter**2);
+overlay.frustumCulled=false;
+overlay.renderOrder=3;
+overlay.name='placement-coverage';
+return overlay;
+}
+function updatePlacementCoverage(index,b){
+if(!placementCoverage)return;
+const row=Math.floor(index/MAP_COLS),col=index%MAP_COLS;
+const center=placementPreview.position,matrix=new THREE.Matrix4();
+placementCoverage.count=0;
+forEachCoverageCell(index,b,(r,c)=>{
+// Keep the placement validity color visible on the building's own footprint.
+if(r>=row&&r<row+b.rows&&c>=col&&c<col+b.cols)return;
+const tile=tiles[r*MAP_COLS+c];
+placementCoverage.setMatrixAt(placementCoverage.count++,matrix.makeTranslation(tile.x-center.x,.004,tile.z-center.z));
+});
+placementCoverage.instanceMatrix.needsUpdate=true;
 }
 function updatePlacementPreview(index){
 if(!placementPreview||!placementBuildingId)return;
@@ -3414,6 +3438,7 @@ const worldX=tile.x+(b.cols-1)*CELL_SPACING/2;
 const worldZ=tile.z+(b.rows-1)*CELL_SPACING/2;
 placementPreview.position.set(worldX,.08,worldZ);
 placementPreview.visible=true;
+updatePlacementCoverage(index,b);
 const result=checkBuildingPlacement(index,b);
 const tint=new THREE.Color(result.valid?0x39c96a:0xff453a);
 if(placementFootprint){
@@ -3474,6 +3499,10 @@ new THREE.LineBasicMaterial({color:0xff453a,transparent:true,opacity:.95})
 );
 placementOutline.position.y=.015;
 placementPreview.add(placementFootprint,placementOutline,placementGhost);
+if(b.coverage){
+placementCoverage=makePlacementCoverage(b);
+placementPreview.add(placementCoverage);
+}
 scene.add(placementPreview);
 syncCameraGestureMode();
 const hint=document.getElementById('placementGestureHint');
@@ -3481,6 +3510,12 @@ if(hint)hint.hidden=false;
 const panel=document.getElementById('placementControls');
 panel.classList.add('open');panel.setAttribute('aria-hidden','false');
 document.getElementById('placementTitle').textContent=b.emoji+' '+b.name+'を配置';
+const capacityKey=Object.values(INFRA_CATEGORY_CAPACITY).find(key=>b[key]);
+const range=document.getElementById('placementRange');
+if(capacityKey){
+range.textContent=(b.coverage?'効果範囲：半径'+b.coverage+'マス':'供給範囲：マップ全域')+' ／ 供給能力：'+b[capacityKey];
+range.hidden=false;
+}
 document.getElementById('cancelPlacement').setAttribute('aria-label','建築選択をキャンセル');
 document.getElementById('confirmPlacement').setAttribute('aria-label','この場所に建築する');
 document.getElementById('confirmPlacement').disabled=true;
@@ -5037,54 +5072,26 @@ if(horizontal)dash(true);
 if(vertical)dash(false);
 return g;
 }
-function calculatePoliceCoverage(){
+function forEachCoverageCell(anchor,b,visit){
+const centerRow=Math.floor(anchor/MAP_COLS)+(b.rows-1)/2;
+const centerCol=anchor%MAP_COLS+(b.cols-1)/2;
+const radius=b.coverage;
+for(let row=Math.max(0,Math.ceil(centerRow-radius));row<=Math.min(MAP_ROWS-1,Math.floor(centerRow+radius));row++){
+for(let col=Math.max(0,Math.ceil(centerCol-radius));col<=Math.min(MAP_COLS-1,Math.floor(centerCol+radius));col++){
+if(Math.hypot(row-centerRow,col-centerCol)<=radius)visit(row,col);
+}
+}
+}
+function calculateCoverage(type){
 const ranks=Array(TOTAL).fill(0);
 state.grid.forEach((item,anchor)=>{
 if(!item||item.id==='occupied')return;
-const police=BUILDINGS.find(b=>b.id===item.id&&b.coverage&&b.coverageType==='police');
-if(!police)return;
-const row=Math.floor(anchor/MAP_COLS),col=anchor%MAP_COLS;
-const centerRow=row+(police.rows-1)/2,centerCol=col+(police.cols-1)/2;
-const reach=Math.ceil(police.coverage);
-for(let r=Math.max(0,Math.floor(centerRow-reach));r<=Math.min(MAP_ROWS-1,Math.ceil(centerRow+reach));r++){
-for(let c=Math.max(0,Math.floor(centerCol-reach));c<=Math.min(MAP_COLS-1,Math.ceil(centerCol+reach));c++){
-if(Math.hypot(r-centerRow,c-centerCol)<=police.coverage){const index=r*MAP_COLS+c;ranks[index]=Math.max(ranks[index],police.coverageRank);}
-}
-}
-});
-return ranks;
-}
-function calculateFireCoverage(){
-const ranks=Array(TOTAL).fill(0);
-state.grid.forEach((item,anchor)=>{
-if(!item||item.id==='occupied')return;
-const facility=BUILDINGS.find(b=>b.id===item.id&&b.coverage&&b.coverageType==='fire');
+const facility=BUILDINGS.find(b=>b.id===item.id&&b.coverage&&b.coverageType===type);
 if(!facility)return;
-const row=Math.floor(anchor/MAP_COLS),col=anchor%MAP_COLS;
-const centerRow=row+(facility.rows-1)/2,centerCol=col+(facility.cols-1)/2;
-const reach=Math.ceil(facility.coverage);
-for(let r=Math.max(0,Math.floor(centerRow-reach));r<=Math.min(MAP_ROWS-1,Math.ceil(centerRow+reach));r++){
-for(let c=Math.max(0,Math.floor(centerCol-reach));c<=Math.min(MAP_COLS-1,Math.ceil(centerCol+reach));c++){
-if(Math.hypot(r-centerRow,c-centerCol)<=facility.coverage){const index=r*MAP_COLS+c;ranks[index]=Math.max(ranks[index],facility.coverageRank);}
-}
-}
+forEachCoverageCell(anchor,facility,(row,col)=>{
+const index=row*MAP_COLS+col;
+ranks[index]=Math.max(ranks[index],facility.coverageRank);
 });
-return ranks;
-}
-function calculateHealthCoverage(){
-const ranks=Array(TOTAL).fill(0);
-state.grid.forEach((item,anchor)=>{
-if(!item||item.id==='occupied')return;
-const facility=BUILDINGS.find(b=>b.id===item.id&&b.coverage&&b.coverageType==='health');
-if(!facility)return;
-const row=Math.floor(anchor/MAP_COLS),col=anchor%MAP_COLS;
-const centerRow=row+(facility.rows-1)/2,centerCol=col+(facility.cols-1)/2;
-const reach=Math.ceil(facility.coverage);
-for(let r=Math.max(0,Math.floor(centerRow-reach));r<=Math.min(MAP_ROWS-1,Math.ceil(centerRow+reach));r++){
-for(let c=Math.max(0,Math.floor(centerCol-reach));c<=Math.min(MAP_COLS-1,Math.ceil(centerCol+reach));c++){
-if(Math.hypot(r-centerRow,c-centerCol)<=facility.coverage){const index=r*MAP_COLS+c;ranks[index]=Math.max(ranks[index],facility.coverageRank);}
-}
-}
 });
 return ranks;
 }
@@ -5310,7 +5317,7 @@ return infrastructureCoverageMaterials;
 function refreshPoliceCoverage(){
 if(!scene||!tiles.length)return;
 if(policeCoverageGroup){scene.remove(policeCoverageGroup);policeCoverageGroup=null;}
-policeCoverageRanks=calculatePoliceCoverage();
+policeCoverageRanks=calculateCoverage('police');
 const menu=document.getElementById('gameMenu');
 const categoryActive=!!menu&&menu.classList.contains('open')&&renderMenu.activeCategory==='警察';
 if(!policeCoverageVisible||!categoryActive)return;
@@ -5327,7 +5334,7 @@ scene.add(policeCoverageGroup);
 function refreshFireCoverage(){
 if(!scene||!tiles.length)return;
 if(fireCoverageGroup){scene.remove(fireCoverageGroup);fireCoverageGroup=null;}
-fireCoverageRanks=calculateFireCoverage();
+fireCoverageRanks=calculateCoverage('fire');
 const menu=document.getElementById('gameMenu');
 const categoryActive=!!menu&&menu.classList.contains('open')&&renderMenu.activeCategory==='消防';
 if(!fireCoverageVisible||!categoryActive)return;
@@ -5340,7 +5347,7 @@ scene.add(fireCoverageGroup);
 function refreshHealthCoverage(){
 if(!scene||!tiles.length)return;
 if(healthCoverageGroup){scene.remove(healthCoverageGroup);healthCoverageGroup=null;}
-healthCoverageRanks=calculateHealthCoverage();
+healthCoverageRanks=calculateCoverage('health');
 const menu=document.getElementById('gameMenu');
 const categoryActive=!!menu&&menu.classList.contains('open')&&renderMenu.activeCategory==='医療';
 if(!healthCoverageVisible||!categoryActive)return;
