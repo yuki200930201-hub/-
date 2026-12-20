@@ -3953,7 +3953,7 @@ if(state.level<requiredConstructionLevel(b)||!starterGuideAllowsTool(b.id))retur
 state.selected=state.selected===b.id?null:b.id;
 state.moveSource=null;updateMoveHighlight();
 if(state.selected&&b.id!=='road')startBuildingPlacement(b);else clearPlacementPreview();
-document.getElementById('guide').textContent=state.selected?(b.id==='road'?'道路ツール：マスを長押ししてプレビューを出そう。複数マスならそのままドラッグし、✓で設置してね。':'マスをタップするか、建物のプレビューをドラッグして場所を選んでね。最後に✓で建築。'):'使うツールを選んでね。';
+document.getElementById('guide').textContent=state.selected?(b.id==='road'?'道路ツール：ドラッグやピンチで視点操作。道路はマスを長押ししてプレビューし、✓で設置してね。':'マスをタップするか、建物のプレビューをドラッグして場所を選んでね。最後に✓で建築。'):'使うツールを選んでね。';
 renderMenu.activeCategory=null;
 renderMenu();updateToolStatus();setMenuOpen(false);
 });
@@ -5772,13 +5772,20 @@ if(index>=0&&index!==placementIndex)updatePlacementPreview(index);
 }
 let roadLongPressTimer=null;
 let roadLongPressTriggered=false;
-const cameraPanToggle=document.getElementById('cameraPanToggle');
-cameraPanToggle.addEventListener('click',()=>{
-cameraPanActive=!cameraPanActive;
+function endRoadGesture(){
+if(!mapPointerDown?.road)return;
 mapPointerDown=null;
 clearTimeout(roadLongPressTimer);
 roadLongPressTimer=null;
+const hadControl=roadLongPressTriggered;
 roadLongPressTriggered=false;
+if(hadControl)syncCameraGestureMode();
+}
+const cameraPanToggle=document.getElementById('cameraPanToggle');
+cameraPanToggle.addEventListener('click',()=>{
+cameraPanActive=!cameraPanActive;
+endRoadGesture();
+mapPointerDown=null;
 cancelPreviewGesture();
 syncCameraGestureMode();
 cameraPanToggle.setAttribute('aria-pressed',String(cameraPanActive));
@@ -5792,25 +5799,34 @@ return;
 if((e.button===0||e.button===undefined)&&!previewGesture)beginPreviewGesture(e);
 return;
 }
+// Let OrbitControls see the initial pointer normally. Only a stationary hold claims the gesture.
+if(e.pointerType==='touch'&&(e.isPrimary===false||(mapPointerDown?.road&&mapPointerDown.id!==e.pointerId))){
+endRoadGesture();
+return;
+}
 if(cameraPanActive)return;
-if(e.button!==undefined&&e.button!==0)return;
+if(e.button!==undefined&&e.button!==0){endRoadGesture();return;}
 if(e.isPrimary===false)return;
-mapPointerDown={x:e.clientX,y:e.clientY,id:e.pointerId};
-if(state.selected==='road'){
-if(controls)controls.enabled=false;
-roadLongPressTriggered=false;
-if(roadLongPressTimer)clearTimeout(roadLongPressTimer);
+endRoadGesture();
+mapPointerDown={x:e.clientX,y:e.clientY,id:e.pointerId,road:state.selected==='road'};
+if(mapPointerDown.road){
 roadLongPressTimer=setTimeout(()=>{
-if(!mapPointerDown||mapPointerDown.id!==e.pointerId||state.selected!=='road')return;
+roadLongPressTimer=null;
+if(!mapPointerDown?.road||mapPointerDown.id!==e.pointerId||state.selected!=='road')return;
 const index=getMapIndexAt(mapPointerDown.x,mapPointerDown.y);
 if(index>=0){
+stopCameraMomentum();
 roadLongPressTriggered=true;
+controls.enabled=false;
 if(Number.isInteger(roadPreviewLastIndex))extendRoadPlacementPreview(roadPreviewLastIndex,index);
 else beginRoadPlacementPreview(index);
 }
 },380);
 }
 },true);
+// Cancel drawing before OrbitControls handles a pinch; keep any already previewed segments.
+canvas.addEventListener('touchstart',e=>{if(e.touches.length>1)endRoadGesture();},{capture:true,passive:true});
+canvas.addEventListener('wheel',()=>{if(!roadLongPressTriggered)endRoadGesture();},{capture:true,passive:true});
 document.addEventListener('pointermove',e=>{
 const gesture=previewGesture;
 if(gesture?.id===e.pointerId){
@@ -5822,11 +5838,10 @@ if(gesture.grabbed&&gesture.moved)dragPreviewTo(e,gesture);
 return;
 }
 if(!mapPointerDown||mapPointerDown.id!==e.pointerId)return;
-if(state.selected==='road'){
+if(mapPointerDown.road){
+if(state.selected!=='road'){endRoadGesture();return;}
 if(!roadLongPressTriggered){
-if(Math.hypot(e.clientX-mapPointerDown.x,e.clientY-mapPointerDown.y)>12&&roadLongPressTimer){
-clearTimeout(roadLongPressTimer);roadLongPressTimer=null;
-}
+if(Math.hypot(e.clientX-mapPointerDown.x,e.clientY-mapPointerDown.y)>PLACEMENT_DRAG_THRESHOLD)endRoadGesture();
 return;
 }
 const index=getMapIndexAt(e.clientX,e.clientY);
@@ -5847,17 +5862,15 @@ return;
 }
 if(!mapPointerDown||mapPointerDown.id!==e.pointerId)return;
 const start=mapPointerDown;
-mapPointerDown=null;
-if(roadLongPressTimer){clearTimeout(roadLongPressTimer);roadLongPressTimer=null;}
-if(state.selected==='road'){
-if(roadLongPressTriggered){
+if(start.road){
+if(roadLongPressTriggered&&state.selected==='road'){
 const index=getMapIndexAt(e.clientX,e.clientY);
 if(index>=0&&index!==roadPreviewLastIndex)extendRoadPlacementPreview(roadPreviewLastIndex,index);
 }
-roadLongPressTriggered=false;
-if(controls)controls.enabled=true;
+endRoadGesture();
 return;
 }
+mapPointerDown=null;
 if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>30)return;
 handleMapTap(e.clientX,e.clientY);
 },true);
@@ -5870,14 +5883,12 @@ handleMapTap(e.clientX,e.clientY);
 },true);
 document.addEventListener('pointercancel',e=>{
 if(previewGesture?.id===e.pointerId)cancelPreviewGesture();
-if(mapPointerDown&&mapPointerDown.id===e.pointerId){
+if(mapPointerDown?.id===e.pointerId){
+endRoadGesture();
 mapPointerDown=null;
-if(roadLongPressTimer){clearTimeout(roadLongPressTimer);roadLongPressTimer=null;}
-roadLongPressTriggered=false;
-if(controls)controls.enabled=true;
 }
 },true);
-window.addEventListener('blur',()=>cancelPreviewGesture());
+window.addEventListener('blur',()=>{endRoadGesture();mapPointerDown=null;cancelPreviewGesture();});
 window.addEventListener('resize',()=>{const ww=el.clientWidth,hh=el.clientHeight;camera.aspect=ww/hh;camera.updateProjectionMatrix();renderer.setSize(ww,hh)});
 sync();(function animate(){requestAnimationFrame(animate);
 const seconds=performance.now()*.001;
