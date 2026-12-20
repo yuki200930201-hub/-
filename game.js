@@ -2377,8 +2377,10 @@ function acquisitionSource(k){
   return {facility:item.facility,label:item.name,mode:quizBasedFactory(item.facility)?'quiz':'craft',product:k,level,unit:'個'};
 }
 function acquisitionCount(k){
-  return Object.hasOwn(TRADE_EXCHANGE.land,k)?state.exchange.land[k]??0:
-    k==='park_coin'?state.exchange.park:resourceCount(k);
+  const landItem=Object.hasOwn(TRADE_EXCHANGE.land,k);
+  if(!landItem&&k!=='park_coin')return resourceCount(k);
+  if(developerResourcesEnabled()&&state.level>=exchangeLevel(landItem?'land':'park'))return Infinity;
+  return landItem?state.exchange.land[k]??0:state.exchange.park;
 }
 function renderAcquisitionShortages(root,cost){
   if(!root)return false;
@@ -2593,9 +2595,9 @@ function renderExchangeQuote(){
 const type=exchangeType.value,k=exchangeItem.value;
 const height=exchangeLevel(type),locked=state.level<height;
 const quote=exchangePrice(type,k);
-const wallet=type==='land'?Object.entries(TRADE_EXCHANGE.land).map(([id,name])=>name+' '+state.exchange.land[id]+'個').join(' ／ '):
+const wallet=type==='land'?Object.entries(TRADE_EXCHANGE.land).map(([id,name])=>name+' '+resourceAmount(acquisitionCount(id))+'個').join(' ／ '):
 type==='housing'?Object.entries(TRADE_EXCHANGE.housing).map(([id,name])=>name+' '+resourceLabel(id)+'個').join(' ／ '):
-'所持：'+TRADE_EXCHANGE.parkName+' '+state.exchange.park+'枚';
+'所持：'+TRADE_EXCHANGE.parkName+' '+resourceAmount(acquisitionCount('park_coin'))+'枚';
 exchangeStock.textContent=wallet;
 const reward=type==='land'?TRADE_EXCHANGE.land[k]+' ×1':type==='housing'?TRADE_EXCHANGE.housing[k]+' ×1':TRADE_EXCHANGE.parkName+' ×'+quote?.amount+'枚';
 const labels=quote?Object.entries(quote.cost).map(([id,n])=>MATERIALS[id].name+' ×'+n+'（所持 '+resourceLabel(id)+'）').join('、'):'';
@@ -2775,7 +2777,7 @@ const plot=landTarget??landCandidates(landDirection.value)[0];
 const eligible=Boolean(plot)&&(!landTarget||Object.keys(LAND_EXPANSION.DIRECTIONS).some(dir=>
 landMap.available(dir,openLandIds,state.land.mode).includes(plot)));
 const cost=landMap.nextCost(state.land,plot);
-const enough=cost!==null&&Object.keys(TRADE_EXCHANGE.land).every(id=>state.exchange.land[id]>=cost);
+const enough=cost!==null&&Object.keys(TRADE_EXCHANGE.land).every(id=>acquisitionCount(id)>=cost);
 return {plot,cost,eligible,enough,locked:state.level<TRADE_EXCHANGE.landLevel,canSave:saveWritable};
 }
 function renderLandDialog(){
@@ -2784,7 +2786,7 @@ for(const option of landDirection.options){
 const count=landCandidates(option.value).length;
 option.textContent=LAND_EXPANSION.DIRECTIONS[option.value]+'側（候補 '+count+' 区画）';
 }
-const owned=Object.entries(TRADE_EXCHANGE.land).map(([id,label])=>label+' '+state.exchange.land[id]+' / '+cost).join(' ／ ');
+const owned=Object.entries(TRADE_EXCHANGE.land).map(([id,label])=>label+' '+resourceAmount(acquisitionCount(id))+' / '+cost).join(' ／ ');
 renderLandPrices(plot);
 document.getElementById('landCost').textContent=plot?'白枠の区画：各'+cost+'個（所持 / 必要）\n'+owned:'この方向は解放済みです。';
 const size=state.land.starterSize;
@@ -2867,7 +2869,9 @@ const {plot,cost,eligible,enough,locked,canSave}=landQuote();
 if(!eligible||!enough||locked||!canSave){renderLandDialog();return;}
 const area=landTarget?'選んだ場所':LAND_EXPANSION.DIRECTIONS[landDirection.value]+'側';
 const previousWallet={...state.exchange.land};
+if(!developerResourcesEnabled()){
 for(const k of Object.keys(TRADE_EXCHANGE.land))state.exchange.land[k]-=cost;
+}
 state.land.bought.push(plot.id);
 if(!save(false)){
 state.land.bought.pop();state.exchange.land=previousWallet;renderLandDialog();
@@ -2896,6 +2900,19 @@ const label=document.createElement('span');label.textContent=m.emoji+' '+m.name;
 const amount=document.createElement('strong');amount.textContent=resourceLabel(k)+' 個';row.append(label,amount);section.appendChild(row);
 }
 root.appendChild(section);
+}
+if(developerResourcesEnabled()){
+const section=document.createElement('section');section.className='material-inventory-group';
+const heading=document.createElement('h3');heading.textContent='土地拡張・公園用アイテム';section.append(heading);
+const special=[...Object.entries(TRADE_EXCHANGE.land),['park_coin',TRADE_EXCHANGE.parkName]];
+for(const [id,name] of special){
+if(acquisitionCount(id)!==Infinity)continue;
+const row=document.createElement('div');row.className='material-inventory-row';
+const label=document.createElement('span');label.textContent=name;
+const amount=document.createElement('strong');amount.textContent=resourceAmount(acquisitionCount(id))+(id==='park_coin'?' 枚':' 個');
+row.append(label,amount);section.append(row);
+}
+if(section.childElementCount>1)root.append(section);
 }
 }
 function openMaterialInventory(){materialsDialog.showModal();updateMaterialInventory();}

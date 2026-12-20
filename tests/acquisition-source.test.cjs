@@ -15,9 +15,11 @@ const materialUnlockLevel=k=>HIGH_TECH_ITEMS[k]? RESIDENTIAL_LEVELS[HIGH_TECH_IT
 const exchangeLevel=type=>type==='land'?15:type==='housing'?30:8;
 const quizBasedFactory=facility=>facility==='factory'||facility===HIGH_TECH_FACTORY.id;
 const state={exchange:{land:{survey_map:2},park:5},materials:{iron:4}};
+let developer=false;
+const developerResourcesEnabled=()=>developer;
 const resourceCount=k=>state.materials[k]||0;
 `;
-const {source,count,items}=vm.runInNewContext(blocks+helpers+route+'\n({source:acquisitionSource,count:acquisitionCount,items:PRODUCTION_ITEMS})');
+const {source,count,items,state,setDev}=vm.runInNewContext(blocks+helpers+route+'\n({source:acquisitionSource,count:acquisitionCount,items:PRODUCTION_ITEMS,state,setDev:enabled=>{developer=enabled}})');
 test('all regular goods route to their producing facility',()=>{
  for(const [id,item] of Object.entries(items)){
    assert.equal(source(id).facility,item.facility);
@@ -40,4 +42,23 @@ test('trade rewards route to the right section and show real unlock levels and s
  assert.equal(count('land_deed'),0);
  assert.equal(count('park_coin'),5);
  assert.equal(count('iron'),4);
+});
+
+test('land items and medals are virtual only for the developer after unlock',()=>{
+ setDev(true);
+ try {
+   state.level=7;
+   assert.equal(count('park_coin'),5);
+   state.level=8;
+   assert.equal(count('park_coin'),Infinity);
+   assert.equal(count('survey_map'),2);
+   state.level=80;
+   assert.equal(count('land_deed'),Infinity);
+   assert.equal(count('survey_map'),Infinity);
+   assert.equal(state.exchange.land.survey_map,2);
+   assert.equal(state.exchange.park,5);
+ } finally {setDev(false)}
+ assert.equal(count('land_deed'),0);
+ assert.equal(count('survey_map'),2);
+ assert.equal(count('park_coin'),5);
 });
