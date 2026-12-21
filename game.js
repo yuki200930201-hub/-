@@ -3455,7 +3455,7 @@ placementFootprint.material.opacity=result.valid?.24:.3;
 }
 if(placementOutline)placementOutline.material.color.copy(tint);
 if(placementGhost){
-if(b.powerCapacity||b.healthCapacity)faceEntranceToRoad(placementGhost,index,b);
+if(b.powerCapacity||b.healthCapacity||b.policeCapacity)faceEntranceToRoad(placementGhost,index,b);
 placementGhost.traverse(obj=>{
 if(!obj.material)return;
 const materials=Array.isArray(obj.material)?obj.material:[obj.material];
@@ -3488,7 +3488,7 @@ placementBuildingId=b.id;
 placementSeed=Math.floor(Math.random()*2147483646)+1;
 placementPreview=new THREE.Group();
 placementGhost=makeBuilding(b.id,placementSeed,RESIDENTIAL_LEVELS[b.id]?0:1);
-placementGhost.scale.set(1.3,(b.powerCapacity||b.healthCapacity)?1:1.3,1.3);
+placementGhost.scale.set(1.3,(b.powerCapacity||b.healthCapacity||b.policeCapacity)?1:1.3,1.3);
 placementGhost.traverse(obj=>{
 if(!obj.material)return;
 const materials=Array.isArray(obj.material)?obj.material:[obj.material];
@@ -4239,7 +4239,7 @@ mesh.instanceColor.needsUpdate=true;
 }
 }
 // One vertex-coloured mesh per home. Keep materials independent for service and move tints.
-const roadFacingBuildings=new Map(BUILDINGS.filter(b=>b.powerCapacity||b.healthCapacity||b.id==='house'||b.id==='tower'||b.id==='future_home').map(b=>[b.id,b]));
+const roadFacingBuildings=new Map(BUILDINGS.filter(b=>b.powerCapacity||b.healthCapacity||b.policeCapacity||b.id==='house'||b.id==='tower'||b.id==='future_home').map(b=>[b.id,b]));
 const houseShapes=new Map();
 function makeHomeModel(id,level,seed){
 const random=seededRandom(seed),variant=Math.floor(random()*3);
@@ -4890,7 +4890,7 @@ else drawHouse();
 return finish();
 }
 // Medical lots use +Z for the entrance. Keep moving parts separate from the cached facade.
-const medicalShapes=new Map();
+const facilityShapes=new Map();
 function makeMedical(spec,seed){
 const group=new THREE.Group(),site=new THREE.Group();
 const unit=spec.cols*CELL_SPACING*.48;
@@ -4902,18 +4902,7 @@ const white=0xfff7e9,teal=0x009b94,deep=0x125460,glass=0x377e9d,wood=0xb46832;
 const steel=0x77848e,dark=0x243344,red=0xdc202a,stone=0xd6cab9;
 const floors=university?8:4,step=university?.253:.349,roof=.09+step*floors;
 const padX=.334,padZ=-.319,padY=roof+.104;
-function model(parent,key,draw){
-if(!medicalShapes.has(key)){
-const parts=modelParts(0);
-draw(parts);
-medicalShapes.set(key,parts.finish());
-}
-const m=new THREE.Mesh(medicalShapes.get(key),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.73}));
-m.castShadow=m.receiveShadow=true;
-parent.add(m);
-return m;
-}
-model(site,spec.id,({block,part,cube,bush,tree,flowers})=>{
+facilityPart(site,spec.id,({block,part,cube,bush,tree,flowers})=>{
 function cross(y,z,s){
 block(0,y-s/6,z,s,s/3,.026,teal);
 block(0,y-s/2,z+.002,s/3,s,.026,teal);
@@ -5001,7 +4990,7 @@ for(const x of [-.43,.43])for(const z of [-.423,.423])block(padX+x,padY,padZ+z,.
 }
 });
 if(clinic){
-const cherry=model(site,'sakura',({block,bush})=>{
+const cherry=facilityPart(site,'sakura',({block,bush})=>{
 block(0,0,0,.055,.594,.055,wood);
 bush(0,.472,0,.306,0xff91b0);
 bush(-.088,.39,.054,.196,0xffc5cf);
@@ -5013,7 +5002,7 @@ return group;
 }
 const van=new THREE.Group();
 site.add(van);van.position.set(.506,.109,.644);van.rotation.y=-.156;
-model(van,'ambulance',({block,part,cube})=>{
+facilityPart(van,'ambulance',({block,part,cube})=>{
 block(0,.037,0,.212,.147,.404,white);
 block(0,.178,-.043,.212,.067,.318,white);
 block(0,.106,.001,.217,.026,.407,red);
@@ -5024,14 +5013,31 @@ for(const z of [-.121,.127])part(new THREE.CylinderGeometry(.044,.044,.023,10).r
 block(side*.069,.077,.208,.044,.025,.014,0xffdf87);
 }
 });
-const light=model(van,'beacon',({block})=>block(0,.245,.072,.146,.034,.051,red));
+const light=facilityPart(van,'beacon',({block})=>block(0,.245,.072,.146,.034,.051,red));
 light.material.emissive.setHex(0xff1207);
 const blink=t=>{light.material.emissiveIntensity=.1+1.6*Math.pow(.5+.5*Math.cos((t+phase)*9),4)};
 group.tickFacility=blink;
 if(!university)return group;
+addHelicopter(group,site,phase,padX,padY,padZ,false);
+return group;
+}
+function facilityPart(parent,key,draw){
+if(!facilityShapes.has(key)){
+const parts=modelParts(0);
+draw(parts);
+facilityShapes.set(key,parts.finish());
+}
+const m=new THREE.Mesh(facilityShapes.get(key),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.73}));
+m.castShadow=m.receiveShadow=true;
+parent.add(m);
+return m;
+}
+function addHelicopter(group,site,phase,padX,padY,padZ,police){
+const animateLights=group.tickFacility;
+const white=0xfff7e9,dark=0x172230,steel=0x77848e,red=police?0x172e62:0xdc202a;
 const craft=new THREE.Group();
 site.add(craft);
-model(craft,'rescue',({block,part,cube})=>{
+facilityPart(craft,police?'policeHeli':'rescue',({block,part,cube})=>{
 part(new THREE.SphereGeometry(.5,14,9),0,.143,.018,.245,.204,.419,white);
 part(new THREE.SphereGeometry(.5,12,7),0,.162,.122,.232,.149,.235,dark);
 block(0,.148,.226,.013,.075,.022,white);
@@ -5045,14 +5051,14 @@ block(side*.118,.121,.013,.012,.035,.156,red);
 }
 block(0,.269,0,.023,.05,.023,dark);
 });
-const rotor=model(craft,'mainRotor',({block})=>{
+const rotor=facilityPart(craft,'mainRotor',({block})=>{
 block(0,0,0,.798,.01,.024,dark);block(0,0,0,.024,.01,.798,dark);
 });
 rotor.position.y=.311;
-const tail=model(craft,'tailRotor',({block})=>block(0,-.076,0,.015,.152,.016,dark));
+const tail=facilityPart(craft,'tailRotor',({block})=>block(0,-.076,0,.015,.152,.016,dark));
 tail.position.set(.026,.236,-.446);
 group.tickFacility=t=>{
-blink(t);
+animateLights(t);
 // A 24-second cycle with a smooth climb, hover and touchdown.
 const u=(t+phase)%24;
 const p=Math.max(0,Math.min(1,(u-6)/3,(19-u)/3));
@@ -5064,9 +5070,159 @@ rotor.rotation.y=-(t+phase)*15;
 tail.rotation.x=(t+phase)*31;
 };
 group.tickFacility(-phase);
-return group;
+
 }
 
+function makePolice(spec,seed){
+const group=new THREE.Group(),site=new THREE.Group();
+const unit=spec.cols*CELL_SPACING*.48;
+site.scale.set(unit/1.3,unit,unit/1.3);
+group.add(site);
+const small=spec.id==='koban',hq=spec.id==='police_hq';
+const phase=seededRandom(seed)()*24;
+const navy=0x202e55,white=0xfff3dd,glass=0x265484,gold=0xffb717,metal=0x636f80,black=0x151a23;
+const floors=hq?8:3,step=hq?.274:.445,roof=.096+floors*step;
+const padX=-.133,padZ=-.276,padY=roof+.13;
+function lamp(parent,x,y,z,w,h,d){
+const light=facilityPart(parent,'signal',({block})=>block(0,0,0,1,1,1,0xb81013));
+light.position.set(x,y,z);
+light.scale.set(w,h,d);
+light.material.emissive.setHex(0xff1104);
+return light.material;
+}
+facilityPart(site,spec.id,({block,part,cube,tree,flowers,bush})=>{
+function badge(y,z,r){
+for(let j=0;j<6;j++)part(cube,0,y,z,r*.32,r*2,.025,gold,0,j*Math.PI/6);
+part(new THREE.SphereGeometry(r*.49,10,6),0,y,z+.018,1,1,.66,0xffcd30);
+}
+function lobby(z,w,h){
+block(0,.11,z,w,h,.037,navy);
+for(let k=-1.5;k<2;k++)block(k*w*.239,.122,z+.022,w*.217,h-.046,.02,0x58819b);
+block(0,.11+h*.65,z+.043,w,.019,.015,metal);
+}
+block(0,0,0,2,.092,2,0xc7b8a3);
+block(0,.092,.623,.388,.015,.714,white);
+block(0,.108,.65,.065,.007,.649,gold);
+block(0,.109,.936,.181,.008,.051,gold);
+for(const sign of [-1,1]){
+block(sign*.903,.094,-.189,.115,.098,1.319,0x689638);
+if(sign<0||hq)tree(sign*(small?.755:.796),.094,.585,small?.789:hq?.755:.806);
+if(sign<0&&!hq)flowers(-.585,.095,.809,.388);
+else bush(sign*.796,.093,.817,.212);
+}
+if(small){
+block(0,.093,-.138,1.293,.837,1.201,white);
+const gable=new THREE.CylinderGeometry(1,1,1,3,1,false).rotateX(Math.PI/2).rotateZ(Math.PI);
+part(gable,0,1.051,-.138,1.293/Math.sqrt(3),.242,1.2,white);
+for(const side of [-1,1]){
+const angle=-side*.512;
+part(cube,side*.364,1.105,-.136,.862,.074,1.392,navy,0,angle);
+for(let k=-4;k<=4;k++)part(cube,side*.364,1.15,-.136+k*.151,.846,.025,.027,metal,0,angle);
+block(side*.649,.328,-.15,.026,.372,.696,glass);
+}
+block(0,1.318,-.136,.096,.075,1.413,navy);
+lobby(.467,.963,.599);
+block(0,.719,.519,1.106,.038,.159,navy);
+badge(1.01,.493,.13);
+// Bicycle with its wheels parallel to the side wall.
+const wheel=new THREE.TorusGeometry(.099,.014,5,14).rotateY(Math.PI/2);
+for(const z of [.21,.544])part(wheel,.774,.206,z,1,1,1,black);
+part(cube,.774,.263,.377,.024,.027,.348,white,.281);
+block(.774,.202,.532,.022,.245,.023,metal);
+block(.774,.436,.532,.152,.021,.021,black);
+block(.774,.279,.26,.024,.127,.024,metal);
+block(.774,.393,.26,.057,.021,.106,black);
+block(.774,.319,.594,.127,.088,.115,metal);
+return;
+}
+// Office wings, glazed atrium and radio equipment.
+block(0,.096,-.278,1.654,roof-.096,1.053,white);
+for(let f=0;f<floors;f++){
+const y=.096+f*step;
+block(0,y+step*.272,.253,1.527,step*.478,.02,glass);
+block(0,y+step*.272,-.813,1.516,step*.478,.023,glass);
+for(const k of [-1,1]){
+block(k*.83,y+step*.272,-.267,.019,step*.478,.858,glass);
+for(const n of [1,2,3,4])block(.16*n*k,y+step*.27,.266,.015,step*.479,.016,navy);
+}
+if(!hq&&f>0)block(0,y-.035,-.27,1.684,.104,1.104,navy);
+}
+if(hq){
+block(0,.105,.298,.696,roof-.05,.135,navy);
+block(0,.118,.369,.506,roof-.081,.023,glass);
+for(let j=-2;j<=2;j++)block(.105*j,.127,.391,.013,roof-.102,.014,navy);
+for(let j=2;j<=floors;j++)block(0,.09+j*step,.394,.514,.017,.016,navy);
+}
+for(const k of [-1,1]){
+block(k*.298,.097,.306,.065,roof-.06,.196,white);
+block(k*.289,.097,.534,.069,.393,.079,white);
+if(k===1||hq){
+block(k*.513,.094,.627,.349,.011,.679,metal);
+for(const x of [-.161,.161])block(k*.513+x,.106,.627,.014,.007,.658,white);
+block(k*.513,.106,.906,.331,.007,.014,white);
+}
+}
+lobby(.408,.514,.365);
+block(0,.49,.463,.822,.109,.349,hq?navy:white);
+badge(.56,.653,.093);
+block(0,roof,-.278,1.699,.052,1.085,white);
+block(0,roof+.053,-.278,1.608,.011,.995,metal);
+const mastX=hq?.617:.046;
+block(mastX,roof+.064,-.516,.043,.754,.043,metal);
+for(let j=0;j<3;j++)block(mastX,roof+.314+j*.158,-.516,.208-j*.036,.022,.027,metal);
+if(hq){
+for(const y of [.363,.582])part(new THREE.SphereGeometry(.086,12,7),mastX,roof+y,-.451,1,1,.38,white);
+block(padX,padY-.065,padZ,.969,.065,.959,0x477d68);
+part(new THREE.RingGeometry(.327,.346,32).rotateX(-Math.PI/2),padX,padY+.004,padZ,1,1,1,white);
+for(const a of [-.107,.107])block(padX+a,padY,padZ,.044,.007,.333,white);
+block(padX,padY,padZ,.224,.007,.039,white);
+}else{
+block(-.412,roof+.066,-.338,.485,.219,.429,white);
+for(const x of [.376,.61]){
+block(x,roof+.066,-.34,.19,.153,.192,white);
+part(new THREE.CylinderGeometry(.064,.064,.024,12).rotateX(Math.PI/2),x,roof+.145,-.232,1,1,1,metal);
+}
+for(const x of [-.426,-.3]){
+part(new THREE.ConeGeometry(.052,.157,8),x,.176,.654,1,1,1,0xee4312);
+block(x,.094,.654,.108,.021,.108,black);
+}
+}
+});
+if(small){
+const beacon=lamp(site,0,.791,.496,.102,.107,.076);
+group.tickFacility=t=>{beacon.emissiveIntensity=.89+.23*Math.sin(2*(t+phase))};
+group.tickFacility(0);
+return group;
+}
+const lights=[];
+for(const side of hq?[-1,1]:[1]){
+const car=new THREE.Group();
+car.position.set(side*.515,.11,.622);site.add(car);
+facilityPart(car,'patrolCar',({part,block,cube})=>{
+block(0,.038,0,.221,.065,.445,black);
+block(0,.103,0,.219,.048,.436,white);
+block(0,.15,-.024,.197,.068,.188,glass);
+block(0,.218,-.024,.203,.019,.192,white);
+for(const k of [-1,1]){
+part(cube,0,.181,-.024+k*.115,.196,.083,.024,navy,-k*.573);
+block(k*.102,.144,-.028,.01,.078,.014,black);
+for(const z of [-.131,.131])part(new THREE.CylinderGeometry(.045,.045,.022,10).rotateZ(Math.PI/2),k*.111,.046,z,1,1,1,black);
+block(k*.075,.088,.224,.049,.026,.012,0xffe291);
+}
+block(0,.067,.225,.034,.034,.011,gold);
+});
+lights.push(lamp(car,0,.238,-.021,.163,.036,.05));
+}
+const beacon=hq?lamp(site,.617,roof+.818,-.516,.04,.063,.04):lamp(site,-.46,roof+.287,-.338,.084,.09,.084);
+group.tickFacility=t=>{
+const time=t+phase;
+beacon.emissiveIntensity=.14+1.43*Math.pow(.5+.5*Math.cos(time*3.6),6);
+lights.forEach((light,i)=>{light.emissiveIntensity=.1+1.68*Math.pow(.5+.5*Math.cos(time*8+i*Math.PI),4)});
+};
+if(hq)addHelicopter(group,site,phase,padX,padY,padZ,true);
+group.tickFacility(-phase);
+return group;
+}
 function makeBuilding(id,seed,upgradeLevel=1){
 const g=new THREE.Group(),rand=seededRandom(seed),pick=a=>a[Math.floor(rand()*a.length)],range=(a,b)=>a+rand()*(b-a);
 const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.78});
@@ -5100,6 +5256,7 @@ add(crown,x,.12+trunkH+.22*s,z);
 }
 for(let i=0;i<3;i++){const flower=add(new THREE.Mesh(new THREE.SphereGeometry(.055,7,6),mat(pick([0xffe08a,0xffa6c8,0xffffff]))),range(-.62,.62),.17,range(-.62,.62));flower.scale.set(1,.55,1)}
 }
+if(roadFacingBuildings.get(id)?.policeCapacity)return makePolice(roadFacingBuildings.get(id),seed);
 if(roadFacingBuildings.get(id)?.healthCapacity)return makeMedical(roadFacingBuildings.get(id),seed);
 if(roadFacingBuildings.get(id)?.powerCapacity)return makePlant(roadFacingBuildings.get(id),seed);
 if(roadFacingBuildings.has(id)){
@@ -5140,15 +5297,6 @@ box(.96,.65,.94,store.wall,.405);box(1.03,.12,1.01,store.trim,.79);
 box(.25,.36,.05,store.trim,.26,-.17,.49);box(.29,.21,.04,0x8bc8de,.49,.21,.49);
 box(.88,.09,.23,store.trim,.69,0,.46);box(.84,.05,.07,0xf5eee0,.65,0,.57);
 for(const x of [-.31,.31])box(.18,.1,.28,store.trim,.14,x,-.34);
-}
-if(id==='police_hq'){
-const w=1.62,d=1.62,h=1.02;box(w,h,d,0xe7edf4,.08+h/2);box(w+.08,.12,d+.08,0x315b83,.08+h+.06);box(w*.72,.38,.05,0x79c8e8,.08+h*.58,0,d/2+.03);box(w*.24,.48,.06,0x315b83,.08+.24,0,d/2+.04);box(w*.86,.08,d*.82,0xffffff,.08+h+.15);box(.36,.18,.08,0xf3d56a,.08+h+.26,0,d/2+.05);
-}
-if(id==='police_station'){
-const w=1.02,d=1.02,h=.78;box(w,h,d,0xe5edf2,.08+h/2);box(w+.07,.11,d+.07,0x315b83,.08+h+.05);box(w*.68,.25,.045,0x7fc8e5,.08+h*.58,0,d/2+.025);box(w*.2,.36,.05,0x315b83,.08+.18,0,d/2+.04);box(w*.76,.07,d*.7,0xffffff,.08+h+.14);
-}
-if(id==='koban'){
-const w=.46,d=.46,h=.62;box(w,h,d,0xf1f4f6,.08+h/2);box(w+.04,.09,d+.04,0x315b83,.08+h+.045);box(w*.72,.18,.035,0x74c7e6,.08+h*.55,0,d/2+.02);box(w*.2,.28,.04,0x315b83,.08+.14,0,d/2+.03);box(w*.84,.05,d*.8,0xffffff,.08+h+.12);
 }
 if(id==='water_tower'){
 const baseMat=mat(0x6d8798),tankMat=mat(0x55b8df),roofMat=mat(0x2e83ad);
@@ -5386,7 +5534,7 @@ box(.21,.028,.29,white,.29+i*.46);
 }
 }
 g.rotation.y=Math.floor(rand()*4)*Math.PI/2;
-const spec=BUILDINGS.find(b=>b.id===id),base={park:[1.58,1.58],cafe:[1.56,1.45],factory:[1.1,1.1],high_tech_factory:[1.55,1.48],police_hq:[1.7,1.7],police_station:[1.1,1.1],koban:[.52,.52],water_tower:[.96,.96],water_tank:[1.48,1.48],pumping_station:[1.84,1.63],garbage_site:[1.28,1.28],incinerator:[1.64,1.5],recycling_plant:[1.84,1.8],small_sewer_pipe:[1.52,1.48],sewer_pipe:[2.18,2.08],large_sewage_plant:[2.78,2.76],small_fire_station:[1.52,1.48],fire_station:[2.14,2.04],central_fire_station:[2.78,2.72],town_office:[1.48,1.42],city_hall:[1.55,1.48],mayor_residence:[1.58,1.52],storage_center:[2.02,1.48],bank:[1.55,1.42],trade_center:[1.55,1.48]}[id]||(store?[1.03,1.16]:[1,1]);
+const spec=BUILDINGS.find(b=>b.id===id),base={park:[1.58,1.58],cafe:[1.56,1.45],factory:[1.1,1.1],high_tech_factory:[1.55,1.48],water_tower:[.96,.96],water_tank:[1.48,1.48],pumping_station:[1.84,1.63],garbage_site:[1.28,1.28],incinerator:[1.64,1.5],recycling_plant:[1.84,1.8],small_sewer_pipe:[1.52,1.48],sewer_pipe:[2.18,2.08],large_sewage_plant:[2.78,2.76],small_fire_station:[1.52,1.48],fire_station:[2.14,2.04],central_fire_station:[2.78,2.72],town_office:[1.48,1.42],city_hall:[1.55,1.48],mayor_residence:[1.58,1.52],storage_center:[2.02,1.48],bank:[1.55,1.42],trade_center:[1.55,1.48]}[id]||(store?[1.03,1.16]:[1,1]);
 g.scale.set(spec.cols*CELL_SPACING*.9/base[0],1,spec.rows*CELL_SPACING*.9/base[1]);
 return g;
 }
