@@ -151,6 +151,7 @@ el('emailVerifyNote').hidden=!verify;
 if(session?.writing){for(const id of ['cloudSaveNow','cloudLoadRemote','cloudKeepLocal','googleSignOut'])el(id).disabled=true;}
 }
 function showDialog(){if(!dialog().open)dialog().showModal();}
+function openAccount(){render();showDialog();}
 function stopTimer(){if(timer!==null){env.clearTimeout(timer);timer=null;}}
 function cacheKey(uid){return CACHE+uid;}
 function readCache(uid){
@@ -378,7 +379,7 @@ if(!env.confirm('未同期の街はこの端末に残るよ。ログアウトし
 busy=true;stopTimer();status('ログアウト中…');
 try{await api.logout();}catch(e){busy=false;status(describeError(e));}
 }
-el('openAccount').addEventListener('click',()=>{render();showDialog();});
+el('openAccount').addEventListener('click',openAccount);
 el('googleSignIn').addEventListener('click',login);
 el('emailAuthForm').addEventListener('submit',submitEmail);
 el('emailModeSwitch').addEventListener('click',setEmailMode);
@@ -396,7 +397,7 @@ el('googleSignOut').addEventListener('click',logout);
 env.addEventListener('online',()=>{if(session?.dirty&&!session.conflict)void flush();void prepareFriendCode();});
 env.addEventListener('pagehide',()=>{if(session?.dirty)persist(session);});
 render();
-return {start,capture,friendSession:()=>session?verifiedFriends():null,active:()=>!!session,developerResourcesEnabled,login,logout,begin,flush,readRemote,keepLocal,authChanged,inspect:()=>({user,session,known,remote,busy,message})};
+return {start,capture,openAccount,friendSession:()=>session?verifiedFriends():null,active:()=>!!session,developerResourcesEnabled,login,logout,begin,flush,readRemote,keepLocal,authChanged,inspect:()=>({user,session,known,remote,busy,message})};
 }
 window.createTownCloud=createTownCloud;
 })();

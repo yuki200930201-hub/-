@@ -188,7 +188,13 @@
     <label for="townNameInput">街の名前</label>
     <input id="townNameInput" type="text" placeholder="English Town 3D" aria-describedby="townNameHelp" autocomplete="off" dir="auto" autofocus>
     <p id="townNameHelp" class="sub">入力した名前を「〇〇の街」と表示します。空欄で保存すると「English Town 3D」に戻ります。</p>
-    <div class="actions"><button id="cancelTownName" class="action secondary" type="button">キャンセル</button><button class="action" type="submit">保存</button></div>
+    <p id="starterFinishAccountHelp" class="sub" hidden>アカウントに保存すると、別の端末でも同じ街で遊べます。初めて保存するときは、ログイン後に「今のゲストの街を引き継ぐ」を選んでね。</p>
+    <p id="townNameStatus" class="sub" role="status" hidden></p>
+    <div class="actions">
+      <button id="cancelTownName" class="action secondary" type="button">キャンセル</button>
+      <button id="saveTownName" class="action" type="submit">保存</button>
+      <button id="starterFinishAccount" class="action" type="submit" hidden>保存してアカウントへ</button>
+    </div>
   </form>
 </dialog>
 <dialog id="friendsDialog" class="hud-dialog friends-dialog" aria-labelledby="friendsTitle">
@@ -439,7 +445,7 @@
 <div id="starterGuideCue" aria-hidden="true" hidden><span id="starterGuideCueLabel"></span></div>
 <script src="production-data.js?v=production-20261214"></script>
 <script src="friends.js?v=automatic-friend-code"></script>
-<script src="cloud-save.js?v=automatic-friend-code"></script>
+<script src="cloud-save.js?v=starter-finish-account"></script>
 <script src="trade-exchange.js?v=housing-electronics-20261217"></script>
 <script src="land-expansion.js?v=tap-land-expansion"></script>
 <script src="high-tech-data.js?v=reading-cloze-adaptive-1"></script>
@@ -447,6 +453,6 @@
 <script src="reading-bank.js?v=reading-bank-1"></script>
 <script src="reading-levels.js?v=reading-grades-5"></script>
 <script src="town-tax.js?v=town-tax-20261217"></script>
-<script src="game.js?v=police-20261221"></script>
+<script src="game.js?v=starter-finish-account"></script>
 </body>
 </html>

@@ -3576,6 +3576,7 @@ const starterGuideShade=document.getElementById('starterGuideShade');
 const starterGuideCue=document.getElementById('starterGuideCue');
 const starterGuideCueLabel=document.getElementById('starterGuideCueLabel');
 let starterGuideOpen=false;
+let starterFinishPending=false;
 let restrictedStarterStep=null;
 let focusedStarterControl=null;
 let starterGuideMapCache=null;
@@ -3628,6 +3629,7 @@ return;
 const {step,coinsNeeded}=state.starterGuide===COMPLETED_STARTER_GUIDE?{step:starterGuideSteps.length}:starterGuideProgress();
 const done=step===starterGuideSteps.length;
 if(done){
+if(state.starterGuide!==COMPLETED_STARTER_GUIDE)starterFinishPending=true;
 state.starterGuide=COMPLETED_STARTER_GUIDE;
 state.starterGuideRestrictions=false;
 }
@@ -3648,6 +3650,11 @@ document.getElementById('closeStarterGuide').textContent=done?'閉じる':'あ�
 }
 const description=document.getElementById('starterGuideText');
 if(description.textContent!==text)description.textContent=text;
+}
+function showStarterFinish(){
+if(!starterFinishPending||!starterGuideOpen||document.querySelector('dialog[open],#actionConfirm.open,#factoryQuizPanel.open,.side-menu.open'))return;
+starterFinishPending=false;
+openTownNameDialog(true);
 }
 function focusStarterControl(control){
 if(focusedStarterControl===control)return;
@@ -3905,6 +3912,7 @@ if(raw!==null)applyTownSave(JSON.parse(raw));
 function refreshSwitchedTown(){
 factoryDecks.clear();
 clearPlacementPreview();closeActionConfirm();setFactoryQuizOpen(false);
+starterFinishPending=false;
 starterGuideOpen=state.starterGuide==='active';
 state.selected=null;state.moveSource=null;state.infraGuideFocus=[];
 for(const dialog of document.querySelectorAll('.hud-dialog[open]')){if(dialog.id!=='accountDialog')dialog.close();}
@@ -6253,7 +6261,7 @@ updateEdgePan(Math.min((now-previousFrame)*.001,.05));
 previousFrame=now;
 meshes.forEach(m=>{
 if(m?.tickFacility)m.tickFacility(seconds);
-if(m&&m.scale.x<(m.userData.targetScale||1)-.005){const target=m.userData.targetScale||1;m.scale.x+=(target-m.scale.x)*.14;m.scale.y+=(1-m.scale.y)*.14;m.scale.z+=(target-m.scale.z)*.14}});ocean.material.uniforms.time.value=performance.now()*.001;controls.update();renderer.render(scene,camera);updateStarterGuideCue()})();
+if(m&&m.scale.x<(m.userData.targetScale||1)-.005){const target=m.userData.targetScale||1;m.scale.x+=(target-m.scale.x)*.14;m.scale.y+=(1-m.scale.y)*.14;m.scale.z+=(target-m.scale.z)*.14}});ocean.material.uniforms.time.value=performance.now()*.001;controls.update();renderer.render(scene,camera);updateStarterGuideCue();showStarterFinish()})();
 }
 // 玄関はローカルの +Z。Y軸の正回転順に、敷地の各辺に接する道路を数える。
 function roadContacts(i,b){
@@ -6673,22 +6681,48 @@ document.getElementById('menuToggle').focus({preventScroll:true});
 });
 const townNameDialog=document.getElementById('townNameDialog');
 const townNameInput=document.getElementById('townNameInput');
-document.getElementById('openTownName').addEventListener('click',()=>{
+const townNameStatus=document.getElementById('townNameStatus');
+const starterFinishAccount=document.getElementById('starterFinishAccount');
+function openTownNameDialog(starterFinish=false){
+if(townNameDialog.open)return;
+const suggestAccount=starterFinish&&!!townCloud&&!townCloud.active();
+document.getElementById('townNameTitle').textContent=starterFinish?'チュートリアル完了！街の名前を決めよう':'街の名前を変更';
+document.getElementById('townNameHelp').textContent=starterFinish?'入力した名前を「〇〇の街」と表示します。':'入力した名前を「〇〇の街」と表示します。空欄で保存すると「English Town 3D」に戻ります。';
+document.getElementById('starterFinishAccountHelp').hidden=!suggestAccount;
+starterFinishAccount.hidden=!suggestAccount;
+document.getElementById('cancelTownName').textContent=starterFinish?'あとで':'キャンセル';
+document.getElementById('saveTownName').textContent=starterFinish?'名前を保存':'保存';
+townNameStatus.hidden=true;
+townNameInput.required=starterFinish;
+townNameInput.setCustomValidity('');
 townNameInput.value=state.townName;
 townNameDialog.showModal();
 townNameInput.select();
-});
+}
+document.getElementById('openTownName').addEventListener('click',()=>openTownNameDialog());
+townNameInput.addEventListener('input',()=>townNameInput.setCustomValidity(''));
 document.getElementById('cancelTownName').addEventListener('click',()=>townNameDialog.close());
 document.getElementById('townNameForm').addEventListener('submit',e=>{
 e.preventDefault();
-townNameDialog.close();
 const name=townNameInput.value.trim();
+if(townNameInput.required&&!name){
+townNameInput.setCustomValidity('街の名前を入力してね。');
+townNameInput.reportValidity();
+return;
+}
+if(name!==state.townName){
 const previousName=state.townName;
-if(name===previousName)return;
-if(!saveWritable){save(true);return;}
 state.townName=name;
-if(save(false))updateTownNameDisplay();
-else state.townName=previousName;
+if(!save(false)){
+state.townName=previousName;
+townNameStatus.textContent='名前を保存できなかったよ。もう一度試してね。';
+townNameStatus.hidden=false;
+return;
+}
+updateTownNameDisplay();
+}
+townNameDialog.close();
+if(e.submitter===starterFinishAccount&&!starterFinishAccount.hidden)townCloud.openAccount();
 });
 document.getElementById('openLevelProgress').addEventListener('click',openLevelProgress);
 document.getElementById('openMaterials').addEventListener('click',openMaterialInventory);
