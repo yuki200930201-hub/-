@@ -4286,7 +4286,7 @@ mesh.instanceColor.needsUpdate=true;
 // One vertex-coloured mesh per home. Keep materials independent for service and move tints.
 const civicIds=new Set(BUILDING_CATEGORIES.find(category=>category.name==='行政').ids);
 function isRoadFacingFacility(b){return Boolean(PRODUCTION_FACILITIES.has(b.id)||civicIds.has(b.id)||b.powerCapacity||b.healthCapacity||b.policeCapacity||b.fireCapacity||b.waterCapacity||b.sewageCapacity||b.garbageCapacity)}
-const roadFacingBuildings=new Map(BUILDINGS.filter(b=>isRoadFacingFacility(b)||b.id==='house'||b.id==='tower'||b.id==='future_home'||b.id==='eco_tower').map(b=>[b.id,b]));
+const roadFacingBuildings=new Map(BUILDINGS.filter(b=>isRoadFacingFacility(b)||b.id==='house'||b.id==='tower'||b.id==='future_home'||b.id==='eco_tower'||b.id==='mega_tower').map(b=>[b.id,b]));
 const houseShapes=new Map();
 function makeHomeModel(id,level,seed){
 const random=seededRandom(seed),variant=Math.floor(random()*3);
@@ -6790,6 +6790,162 @@ group.tickFacility(0);
 return group;
 }
 
+// Local +Z is the entrance. Batch static geometry and lit rooms by level.
+function makeMegaTower(level,seed){
+const group=new THREE.Group(),site=new THREE.Group(),unit=3*CELL_SPACING*.48;
+site.scale.set(unit/1.3,unit,unit/1.3);
+group.add(site);
+const key='mega-'+level,phase=seededRandom(seed)()*15;
+const white=0xf3f5ff,gold=0xf6af32,cyan=0x56dfff,navy=0x142b59,glass=0x235593,steel=0x879fbd;
+const pitch=.243,base=.14,top=n=>base+n*pitch;
+const heights=[[0],[4],[7,8],[11,11],[13,15],[17,17]][level];
+const wings=heights.map((n,i)=>({n,k:heights.length===1?0:i?1:-1}));
+function floorPlan(k,i){
+const inset=level===5?Math.max(0,i-13)*.041:0;
+return {x:k*(level===2?.463:.548),w:k===0?1.315:level===2?.656:.553-inset,d:.931-inset};
+}
+function rooms(draw){
+for(const {k,n} of wings)for(let i=0;i<n;i++){
+const {x,w,d}=floorPlan(k,i),count=k?5:10;
+for(let j=0;j<count;j++)draw(x+w*((j+.5)/count-.5),top(i)+.053,d/2-.159,w/count,i,j,k);
+}
+}
+const deck=top(16);
+facilityPart(site,key,({block,part,cube,tree,flowers})=>{
+function bar(x1,y1,x2,y2,z,w,c){
+part(cube,(x1+x2)/2,(y1+y2)/2,z,w,Math.hypot(x2-x1,y2-y1)+.016,.046,c,0,-Math.atan2(x2-x1,y2-y1));
+}
+block(0,0,0,2,.091,2,steel);
+block(0,.091,0,1.966,.042,1.965,0x73a445);
+block(0,.132,.625,.617,.017,.736,0xe4dbc9);
+block(0,base,-.091,.761,.395,1.038,glass);
+block(0,.535,-.091,.789,.042,1.055,white);
+block(0,.149,.472,.481,.344,.143,gold);
+block(0,.159,.549,.399,.319,.022,0xffda7b);
+block(0,.156,.566,.016,.329,.018,navy);
+for(const k of [-1,1])block(k*.131,.155,.564,.014,.322,.018,navy);
+block(0,.472,.512,.718,.052,.397,gold);
+block(0,.524,.512,.731,.027,.401,cyan);
+for(const k of [-1,1]){
+block(k*.282,.145,.636,.038,.347,.038,gold);
+tree(k*.593,.133,.631,.471,0xff99bc);
+tree(k*.861,.133,.412,.447);
+flowers(k*.629,.137,.875,.544);
+block(k*.36,.133,.893,.033,.121,.033,gold);
+}
+for(const {k,n} of wings){
+const roof=top(n);
+for(let i=0;i<n;i++){
+const {x,w,d}=floorPlan(k,i);
+block(x,top(i),-.161,w,pitch,d,glass);
+block(x,top(i),-.161,w+.037,.036,d+.044,navy);
+block(x,top(i)+.031,-.161,w+.042,.009,d+.046,steel);
+for(const side of [-1,1]){
+for(let j=-2;j<=2;j++)block(x+side*w/2,top(i),-.161+j*d*.19,.013,pitch,.014,navy);
+if((i+side+k+7)%4===0)block(x+side*w*.503,top(i)+.059,-.161,.012,.137,d*.16,0xffce72);
+}
+}
+const {x,w,d}=floorPlan(k,n-1);
+block(x,roof,-.161,w+.051,.053,d+.049,white);
+if(!k){
+block(0,roof+.052,-.223,.467,.152,.452,steel);
+block(0,roof+.204,-.223,.497,.022,.484,navy);
+for(const sign of [-1,1]){
+block(sign*.601,base,.349,.094,roof,.086,white);
+flowers(sign*.485,roof+.051,.113,.212);
+}
+}else if(level<=3){
+const fx=x+k*.207;
+block(fx,base,.342,.084,roof+.083,.069,white);
+block(fx,base,.384,.016,roof+.107,.018,cyan);
+block(x-k*.197,roof,.202,.029,.196,.036,gold);
+block(x,roof+.199,-.056,w,.038,.852,white);
+block(x,roof+.185,-.056,w-.053,.015,.812,gold);
+tree(x-k*.095,roof+.051,-.12,.244);
+}else{
+const mid=level===5?.328:.392;
+const high=roof-.387;
+for(const [a,b,c,e] of [[.755,base,mid,1.43],[mid,1.43,mid,high],[mid,high,.774,roof+.196]]){
+bar(k*a,b,k*c,e,.359,.084,white);
+bar(k*a,b,k*c,e,.388,.018,cyan);
+}
+if(level===4&&k<0){
+tree(x,roof+.054,-.549,.241);
+block(x,roof+.054,-.161,w-.046,.029,.829,cyan);
+}else{
+block(x,roof+.054,-.181,w*.789,.144,.566,glass);
+bar(k*.367,roof+.094,k*.764,roof+.426,.155,.061,white);
+bar(k*.737,roof,k*.737,roof+.39,.155,.032,gold);
+}
+}
+}
+rooms((x,y,z,w)=>block(x-w/2,y-.012,z,.012,.208,.017,navy));
+if(level===2){
+block(0,.572,-.116,.226,top(7)-.573,.317,0x198ca9);
+for(const k of [-1,1])block(k*.111,.572,.078,.026,top(7)-.573,.053,cyan);
+}
+for(const floor of level===3?[8]:level===4?[7,11]:[]){
+const y=top(floor);
+block(0,y,-.083,.585,.201,.322,0x65c4df);
+for(const h of [0,.19])block(0,y+h,-.083,.623,.027,.364,navy);
+for(let j=0;j<4;j++)part(cube,(j-1.5)*.143,y+.102,.106,.018,.219,.024,steel,0,j%2?.632:-.632);
+}
+if(level===5){
+const drum=new THREE.CylinderGeometry(.5,.5,1,40);
+part(drum,0,deck,-.076,1.431,.375,1.066,glass);
+for(const h of [-.205,.205]){
+part(drum,0,deck+h,-.076,1.478,.047,1.112,gold);
+part(drum,0,deck+h*1.18,-.076,1.447,.032,1.103,white);
+}
+for(let j=0;j<28;j++){
+const a=j*Math.PI/14;
+block(.712*Math.cos(a),deck-.194,-.076+.531*Math.sin(a),.021,.389,.021,navy);
+}
+part(new THREE.TorusGeometry(.289,.021,6,32),0,deck-.271,-.076,1,1,1,gold,Math.PI/2);
+part(new THREE.ConeGeometry(.24,.706,8),0,deck+.603,-.076,1,1,1,cyan);
+for(const k of [-1,1])bar(k*.177,deck+.256,0,deck+.931,.035,.021,gold);
+block(0,deck+.917,-.076,.021,.212,.021,gold);
+}
+});
+const lamps=[0,1].map(index=>{
+const m=facilityPart(site,key+'-lights-'+index,({block})=>{
+if(level===5){
+for(let j=index;j<14;j+=2){
+const a=(j+.5)*Math.PI/14;
+block(.716*Math.cos(a),deck-.09,-.076+.537*Math.sin(a),.038,.16,.031,0xffd68c);
+}
+}
+rooms((x,y,z,w,i,j,k)=>{
+if((i*i*7+i*3+j*5+i*j+k*3+17)%17<5&&(i+j)%2===index)block(x,y,z+.007,w-.022,.152,.013,0xffcd71);
+});
+});
+m.material.emissive.setHex(0xffa237);
+return m;
+});
+let lift,beacon;
+if(level===2){
+lift=facilityPart(site,'mega-lift',({block})=>{
+block(0,0,0,.171,.192,.151,gold);
+block(0,.039,.077,.148,.118,.014,cyan);
+});
+lift.position.z=.12;
+}
+if(level===5){
+beacon=facilityPart(site,'mega-beacon',({part,ball})=>part(ball,0,0,0,.046,.046,.046,0xff3423));
+beacon.position.set(0,deck+1.136,-.076);
+beacon.material.emissive.setHex(0xff1209);
+}
+group.tickFacility=time=>{
+const t=time+phase;
+lamps[0].material.emissiveIntensity=.55+.47*Math.sin(t*.86);
+lamps[1].material.emissiveIntensity=.54+.46*Math.cos(t*.73);
+if(lift)lift.position.y=.59+.519*(1-Math.cos(t*.87));
+if(beacon)beacon.material.emissiveIntensity=.16+2*Math.pow(.5+.5*Math.sin(t*4),8);
+};
+group.tickFacility(0);
+return group;
+}
+
 function makeBuilding(id,seed,upgradeLevel=1){
 if(PRODUCTION_FACILITIES.has(id))return makeIndustry(roadFacingBuildings.get(id),seed);
 if(civicIds.has(id))return makeCivic(roadFacingBuildings.get(id),seed);
@@ -6832,6 +6988,7 @@ if(roadFacingBuildings.get(id)?.fireCapacity)return makeFireStation(roadFacingBu
 if(roadFacingBuildings.get(id)?.policeCapacity)return makePolice(roadFacingBuildings.get(id),seed);
 if(roadFacingBuildings.get(id)?.healthCapacity)return makeMedical(roadFacingBuildings.get(id),seed);
 if(roadFacingBuildings.get(id)?.powerCapacity)return makePlant(roadFacingBuildings.get(id),seed);
+if(id==='mega_tower')return makeMegaTower(upgradeLevel,seed);
 if(id==='eco_tower')return makeEcoTower(upgradeLevel,seed);
 if(roadFacingBuildings.has(id)){
 g.add(makeHomeModel(id,upgradeLevel,seed));
@@ -6848,27 +7005,6 @@ box(w*.64,.2,.07,pick([0xffffff,0xfff7dc,0x263b50]),.08+h+.28,0,d/2+.09);
 const windowColor=pick([0x85cbed,0x94d9cf,0xfff0a8]);
 for(const x of [-w*.32,w*.32])box(w*.2,h*.28,.04,windowColor,.08+h*.53,x,d/2+.025);
 box(.24,.34,.055,trim,.08+.18,0,d/2+.05);
-}
-if(id==='mega_tower'){
-const floors=upgradeLevel+2,white=0xf2f8ff,glass=pick([0x278dae,0x226f9e,0x327fa2]);
-box(1,.1,1,0x90a9bc,.05);
-box(.84,.22,.76,glass,.21);
-box(.92,.045,.86,white,.335);
-box(.22,.18,.05,0x143350,.19,0,.4);
-box(.32,.035,.18,0x8dfbff,.29,0,.42);
-
-for(const side of [-1,1]){
-const x=side*.254,n=floors+(side===1?1:0),h=n*.46;
-box(.35,h,.57,0x233b66,.36+h/2,x);
-for(let i=1;i<=n;i++)box(.38,.04,.6,0x86cbff,.34+i*.46,x);
-for(const z of [-.296,.296])box(.032,h,.032,white,.36+h/2,x+side*.135,z);
-box(.24,.21,.42,glass,.46+h,x);
-box(.025,.38,.025,0xfee1a1,.74+h,x);
-}
-for(let i=2;i<=floors;i+=3){
-box(.2,.145,.26,0x81eaff,.21+i*.46);
-box(.21,.028,.29,white,.29+i*.46);
-}
 }
 g.rotation.y=Math.floor(rand()*4)*Math.PI/2;
 const spec=BUILDINGS.find(b=>b.id===id),base={park:[1.58,1.58],cafe:[1.56,1.45]}[id]||[1,1];
