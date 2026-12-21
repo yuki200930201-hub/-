@@ -60,6 +60,11 @@ small_fire_station:4,fire_station:7,central_fire_station:12,
 clinic:5,hospital:8,university_hospital:13,
 wind_plant:2,coal_plant:3,large_wind_plant:5,solar_plant:6,oil_plant:8,nuclear_plant:12,fusion_plant:15
 };
+// カテゴリ全体の解放下限。施設固有のLv.が高い場合はそちらを優先する。
+const INFRA_CATEGORY_UNLOCK_LEVELS={
+waterCapacity:2,powerCapacity:2,fireCapacity:5,sewageCapacity:8,
+policeCapacity:12,garbageCapacity:14,healthCapacity:16
+};
 const INFRA_CATEGORY_CAPACITY={
 '水道':'waterCapacity','発電':'powerCapacity','警察':'policeCapacity','下水':'sewageCapacity',
 '医療':'healthCapacity','消防':'fireCapacity','ゴミ処理':'garbageCapacity'
@@ -3132,9 +3137,12 @@ const level=residentialLevel(item);
 return level===0?{pop:0,serviceDemand:0}:level===1?b:RESIDENTIAL_LEVELS[b.id][level-1];
 }
 function requiredConstructionLevel(b){
-return INFRA_UNLOCK_LEVELS[b.id]??b.unlockLevel??RESIDENTIAL_LEVELS[b.id]?.[0].playerLevel??1;
+const facilityLevel=INFRA_UNLOCK_LEVELS[b.id];
+if(facilityLevel===undefined)return b.unlockLevel??RESIDENTIAL_LEVELS[b.id]?.[0].playerLevel??1;
+const capacityKey=Object.keys(INFRA_CATEGORY_UNLOCK_LEVELS).find(key=>b[key]>0);
+return Math.max(facilityLevel,INFRA_CATEGORY_UNLOCK_LEVELS[capacityKey]??1);
 }
-// 各カテゴリの最初の施設の解放レベルを、施設別設定から自動算出する。
+// 最初に建てられる施設（カテゴリ下限を含む）の解放レベル。
 function infrastructureUnlockLevel(capacityKey){
 return Math.min(...BUILDINGS.filter(b=>b[capacityKey]>0).map(requiredConstructionLevel));
 }
@@ -3990,7 +3998,7 @@ const notice=document.createElement('p');notice.className='sub infra-guide-notic
 const capacityKey=INFRA_CATEGORY_CAPACITY[active.name];
 if(capacityKey&&!infrastructureUnlocked(capacityKey)){
 const notice=document.createElement('p');notice.className='sub infra-unlock-notice';
-notice.textContent='🔒 街 Lv.'+infrastructureUnlockLevel(capacityKey)+' で解放されるよ。解放までは満足度の減点なし。';
+notice.textContent='🔒 街 Lv.'+infrastructureUnlockLevel(capacityKey)+' で解放されるよ。解放までは住宅の昇級条件・満足度の減点には含まれないよ。';
 root.appendChild(notice);
 }
 if(active.name==='ツール'){
@@ -6102,7 +6110,9 @@ if(index===anchor||(item&&item.id==='occupied'&&item.anchor===anchor))state.grid
 }
 }
 function checkResidentialUpgrade(anchor,target,next,cost,b){
-const required=UPGRADE_SERVICES.filter(service=>service.level<=target);
+const applicable=UPGRADE_SERVICES.filter(service=>service.level<=target);
+const required=applicable.filter(service=>infrastructureUnlocked(service.capacityKey));
+const locked=applicable.filter(service=>!infrastructureUnlocked(service.capacityKey));
 const missing=required.filter(({capacityKey,coverageType})=>{
 // 全住宅で、昇級先の必須インフラが現在の需要を満たすか確認する。
 const supply=calculateDemandSupply(capacityKey,coverageType);
@@ -6112,7 +6122,7 @@ const levelReady=state.level>=next.playerLevel;
 const roadReady=target!==1||hasAdjacentRoad(anchor,b);
 const resourcesReady=!!cost&&canPay(cost);
 const canUpgrade=levelReady&&roadReady&&resourcesReady&&missing.length===0;
-return {required,missing,resourcesReady,roadReady,canUpgrade};
+return {required,locked,missing,resourcesReady,roadReady,canUpgrade};
 }
 function showResidentialDetails(anchor){
 const item=state.grid[anchor];
@@ -6128,13 +6138,14 @@ document.getElementById('cancelAction').focus();
 return;
 }
 const cost=residentialUpgradeCost(item,b,target,true);
-const {required,missing,resourcesReady,roadReady,canUpgrade}=checkResidentialUpgrade(anchor,target,next,cost,b);
+const {required,locked,missing,resourcesReady,roadReady,canUpgrade}=checkResidentialUpgrade(anchor,target,next,cost,b);
 const details=[
 '人口 ＋'+(next.pop-current.pop)+'人 ／ 需要 ＋'+(next.serviceDemand-current.serviceDemand),
 '必要な街レベル Lv.'+next.playerLevel+'（現在 Lv.'+state.level+'）',
 cost?'必要な建材 '+Object.entries(cost).map(([k,n])=>MATERIALS[k].name+' '+resourceLabel(k)+'/'+n).join(' ／ ')+(resourcesReady?'':'（資源不足・未解放）'):'必要な建材は街Lv.'+next.playerLevel+'で決まるよ',
 ...(roadReady?[]:['敷地の外周に道路が必要']),
 '必要なインフラ '+(required.map(service=>service.label).join('・')||'なし'),
+...(locked.length?['未解放のため不要：'+locked.map(service=>service.label+'（街Lv.'+infrastructureUnlockLevel(service.capacityKey)+'）').join('・')]:[]),
 '現在の需要を満たしていないインフラ '+(missing.map(service=>service.label).join('・')||'なし')
 ].join('\n');
 showActionConfirm(title,stats+'　｜　次のレベル Lv.'+target,details,level===0?'建設する':'アップグレード',
