@@ -4266,7 +4266,8 @@ mesh.instanceColor.needsUpdate=true;
 }
 }
 // One vertex-coloured mesh per home. Keep materials independent for service and move tints.
-function isRoadFacingFacility(b){return Boolean(b.powerCapacity||b.healthCapacity||b.policeCapacity||b.fireCapacity||b.waterCapacity||b.sewageCapacity||b.garbageCapacity)}
+const civicIds=new Set(BUILDING_CATEGORIES.find(category=>category.name==='行政').ids);
+function isRoadFacingFacility(b){return Boolean(civicIds.has(b.id)||b.powerCapacity||b.healthCapacity||b.policeCapacity||b.fireCapacity||b.waterCapacity||b.sewageCapacity||b.garbageCapacity)}
 const roadFacingBuildings=new Map(BUILDINGS.filter(b=>isRoadFacingFacility(b)||b.id==='house'||b.id==='tower'||b.id==='future_home').map(b=>[b.id,b]));
 const houseShapes=new Map();
 function makeHomeModel(id,level,seed){
@@ -6035,7 +6036,262 @@ group.tickFacility(0);
 return group;
 }
 
+// Administrative buildings. Local +Z faces the street, the courtyard spans [-1,1].
+function makeCivic(spec,seed){
+const group=new THREE.Group(),site=new THREE.Group(),updates=[],phase=seededRandom(seed)()*18;
+group.add(site);
+const unit=CELL_SPACING*.48;
+group.fitCivic=sideways=>{
+site.scale.set(unit*(sideways?spec.rows:spec.cols)/1.3,unit*3,unit*(sideways?spec.cols:spec.rows)/1.3);
+};
+group.fitCivic(false);
+const id=spec.id,town=id==='town_office',city=id==='city_hall',villa=id==='mayor_residence',
+store=id==='storage_center',bank=id==='bank',trade=id==='trade_center';
+const ivory=0xffefd4,white=0xfffdf4,stone=0xdcc6a5,wood=0x804525,ink=0x253344,glass=0x296894,
+gold=0xffb52a,iron=0x82919d,blue=0x295eb7,red=0xc54729,green=0x318868,teal=0x2087a3;
+facilityPart(site,id,({block,part,cube,tree,flowers})=>{
+const round=new THREE.CylinderGeometry(.5,.5,1,24);
+const disk=(x,y,z,d,h,c)=>part(round,x,y,z,d,h,d,c);
+function windows(x,y,z,w,h,n,trim=ivory){
+block(x,y,z,w,h,.025,glass);
+for(let j=0;j<=n;j++)block(x-w/2+j*w/n,y,z+.016,.016,h,.016,trim);
+block(x,y-.022,z,w+.037,.023,.065,trim);
+}
+function entrance(x,y,z,c){
+block(x,y,z,.33,.339,.044,c);
+for(const k of [-1,1]){
+block(x+k*.076,y+.074,z+.024,.123,.23,.016,glass);
+block(x+k*.029,y+.111,z+.039,.011,.07,.017,gold);
+}
+}
+// Tapered roof with a long ridge and tile courses.
+function roof(x,y,z,w,d,h,c,ridge=.61){
+const shape=new THREE.CylinderGeometry(.5,.5,1,4).rotateY(Math.PI/4);
+const p=shape.attributes.position;
+for(let i=0;i<p.count;i++)if(p.getY(i)>0){p.setX(i,p.getX(i)*ridge);p.setZ(i,p.getZ(i)*.035)}
+shape.computeVertexNormals();
+part(shape,x,y+h/2,z,w*Math.SQRT2,h,d*Math.SQRT2,c);
+block(x,y-.025,z,w,.032,d,c);
+block(x,y+h-.014,z,w*ridge+.053,.038,.05,c);
+for(let j=1;j<=4;j++){
+const u=j/5;
+for(const k of [-1,1])block(x,y+h*u-.008,z+k*d*(1-.965*u)/2,w*(1-u+ridge*u),.018,.026,c);
+}
+}
+function gable(x,y,z,w,d,h,c,trim){
+const triangle=new THREE.Shape();
+triangle.moveTo(-w/2,0);triangle.lineTo(w/2,0);triangle.lineTo(0,h);triangle.closePath();
+part(new THREE.ExtrudeGeometry(triangle,{depth:d,bevelEnabled:false}),x,y,z-d,1,1,1,c);
+for(const k of [-1,1])part(cube,x+k*w/4,y+h/2,z-d/2,Math.hypot(w/2,h)+.05,.043,d+.064,trim,0,-k*Math.atan2(h,w/2));
+}
+block(0,0,0,2,.08,2,stone);
+block(0,.08,0,1.97,.024,1.97,0x83ab43);
+block(0,.104,-.32,1.73,.014,1.15,stone);
+block(0,.104,.538,store?1.82:city?1.12:trade?1.64:.593,.017,.883,store?0xa4a29a:0xeadbc4);
+for(const k of [-1,1]){
+tree(k*.862,.104,store?-.73:.153,.562);
+if(!store&&!(trade&&k>0)){
+block(k*.659,.105,.882,.569,.124,.134,0x65972c);
+flowers(k*.665,.105,.716,.437);
+}
+}
+if(!store&&!trade){
+for(let j=0;j<3;j++)block(0,.12,.451-j*.065,.553,.032*(j+1),.069,ivory);
+}
+if(town||villa){
+const trim=town?wood:white,tile=town?0x394e76:red;
+block(0,.116,-.339,1.494,.944,.906,ivory);
+for(const k of [-1,1]){
+for(const y of [.256,.733]){
+windows(k*.497,y,.126,.341,.213,town?3:2,trim);
+block(k*.751,y,-.332,.017,.214,.637,glass);
+for(let j=-2;j<=2;j++)block(k*.763,y,-.332+j*.15,.021,.221,.025,trim);
+}
+for(const x of [.283,.721])block(k*x,.117,.136,.047,.931,.053,trim);
+block(k*.235,.127,.312,.054,.49,.068,trim);
+}
+block(0,.579,-.325,1.528,.052,.956,trim);
+roof(0,1.06,-.34,1.636,1.061,.286,tile);
+block(0,.123,.178,.457,.914,.199,ivory);
+entrance(0,.217,.287,wood);
+if(town){
+roof(0,.57,-.341,1.609,1.045,.117,tile);
+gable(0,.603,.422,.682,.344,.247,wood,tile);
+part(round,0,.695,.447,.174,.026,.174,white,Math.PI/2);
+for(const k of [-1,1])part(cube,k*.021,.716,.467,.014,.069,.011,ink,0,-k*.79);
+block(.691,.105,.411,.019,.334,.029,wood);
+block(.691,.322,.411,.267,.171,.036,wood);
+block(.691,.339,.433,.221,.136,.015,ivory);
+block(.454,.107,.493,.097,.238,.113,0xd3361d);
+block(.454,.313,.493,.137,.062,.136,red);
+block(.454,.313,.565,.082,.019,.012,white);
+}else{
+roof(0,1.086,.051,.655,.638,.291,tile,.26);
+windows(0,.715,.286,.316,.242,3,white);
+block(0,.601,.313,.604,.05,.263,white);
+for(let j=-5;j<=5;j++)block(j*.05,.64,.424,.02,.105,.021,ivory);
+block(0,.74,.424,.566,.018,.031,white);
+flowers(0,.659,.351,.421);
+for(const k of [-1,1]){
+gable(k*.494,1.246,.115,.218,.288,.106,ivory,tile);
+block(k*.494,1.066,.013,.205,.18,.204,ivory);
+windows(k*.494,1.128,.121,.12,.092,2,white);
+block(k*.553,1.108,-.537,.105,.303,.119,ivory);
+block(k*.553,1.404,-.537,.135,.039,.143,wood);
+block(k*.318,.105,.911,.077,.314,.086,stone);
+disk(k*.318,.441,.911,.063,.072,gold);
+}
+for(let j=-6;j<=6;j++)block(j*.044,.116,.907,.014,.234-.002*j*j,.018,ink);
+for(const y of [.144,.275])block(0,y,.907,.589,.017,.024,ink);
+disk(.569,.144,.451,.433,.079,ivory);
+disk(.569,.189,.451,.375,.022,0x42c9ed);
+disk(.569,.268,.451,.058,.169,stone);
+disk(.569,.337,.451,.213,.036,white);
+}
+}else if(city){
+for(const k of [-1,1]){
+block(k*.613,.12,-.342,.431,.701,.837,white);
+for(const y of [.229,.526])windows(k*.618,y,.084,.363,.192,3);
+block(k*.613,.812,-.342,.448,.059,.861,stone);
+}
+block(0,.119,-.288,.961,1.611,.956,white);
+for(let j=0;j<5;j++){
+const y=.554+j*.237;
+windows(0,y,.198,.886,.151,7,iron);
+for(const k of [-1,1])block(k*.482,y,-.297,.016,.151,.834,glass);
+}
+block(0,1.73,-.288,1.004,.063,.998,stone);
+block(-.182,1.793,-.361,.326,.14,.325,iron);
+block(.241,1.79,-.407,.028,.389,.028,ink);
+for(let j=0;j<3;j++)part(round,.24,1.879+j*.101,-.381,.086,.025,.086,white,1.18);
+entrance(0,.216,.209,iron);
+for(const k of [-1,1])block(k*.321,.122,.426,.043,.394,.045,white);
+block(0,.51,.354,.762,.035,.347,0x69b9d4);
+for(let j=-3;j<=3;j++)block(j*.124,.541,.354,.019,.017,.361,white);
+}else if(bank){
+block(0,.117,-.319,1.448,.913,.842,ivory);
+block(0,1.039,-.326,1.522,.041,.956,green);
+for(const k of [-1,1])for(const y of [.242,.668])windows(k*.456,y,.109,.427,.235,3,stone);
+entrance(0,.215,.124,gold);
+block(0,.12,.218,1.421,.095,.291,stone);
+for(const x of [-.59,-.222,.222,.59]){
+disk(x,.601,.292,.116,.79,white);
+for(const y of [.238,.946]){
+disk(x,y,.292,.178,.062,stone);
+disk(x,y+.032,.292,.15,.032,ivory);
+}
+}
+block(0,.982,.225,1.504,.085,.427,ivory);
+gable(0,1.067,.434,1.455,1.232,.339,stone,green);
+block(0,1.403,-.185,.059,.037,1.326,green);
+for(const k of [-1,1])for(let j=1;j<=4;j++)block(k*.144*j,1.428-j*.067,-.185,.033,.023,1.288,green);
+part(round,0,1.195,.455,.224,.033,.224,gold,Math.PI/2);
+for(let j=-1;j<=1;j++)block(0,1.181+j*.037,.483,.11,.024,.017,ivory);
+}else if(store){
+block(0,.119,-.429,1.751,.712,.895,ivory);
+for(const x of [-.437,.437]){
+gable(x,.831,.029,.874,.924,.221,white,blue);
+disk(x,1.074,-.467,.107,.093,iron);
+for(const k of [-1,1])for(let j=1;j<=4;j++)block(x+k*j*.088,1.079-.0445*j,-.434,.019,.016,.964,0x467cce);
+}
+for(const x of [-.558,0,.558]){
+windows(x,.657,.031,.442,.108,3,iron);
+block(x,.12,.038,.451,.432,.043,ink);
+block(x,.554,.086,.477,.053,.141,iron);
+for(let j=-3;j<=3;j++)part(cube,x+j*.058,.139,.068,.03,.043,.016,gold,0,-.48);
+}
+for(const k of [-1,1])for(let j=0;j<(k<0?2:1);j++){
+block(k*.733,.123+j*.192,.429,.186,.188,.193,0xd39a55);
+for(const sign of [-1,1])part(cube,k*.733,.214+j*.192,.534,.229,.018,.017,wood,0,sign*.78);
+}
+}else{
+block(0,.118,-.442,1.482,.672,.77,ivory);
+block(.562,.129,-.046,.316,.439,.022,iron);
+for(let j=0;j<7;j++)block(.562,.17+j*.055,-.029,.317,.016,.017,ink);
+block(-.183,.119,-.352,1.16,1.011,.816,ivory);
+for(let j=0;j<3;j++)block(-.184,.205+j*.315,.062,1.071,.232,.022,teal);
+disk(-.244,.698,.043,.823,1.147,teal);
+for(let j=0;j<=4;j++)disk(-.244,.151+j*.279,.043,.844,.038,white);
+for(let j=0;j<18;j++)block(-.244+.411*Math.cos(j*Math.PI/9),.128,.043+.411*Math.sin(j*Math.PI/9),.016,1.145,.016,ivory);
+disk(-.244,.514,.043,.962,.076,0xf58021);
+entrance(-.244,.124,.45,gold);
+for(let i=0;i<2;i++){
+const x=.332+i*.286;
+block(x,.123,.182,.259,.213,.32,i?blue:red);
+for(let j=-2;j<=2;j++)block(x+j*.049,.128,.346,.014,.199,.018,iron);
+}
+block(.53,.18,.527,.212,.19,.299,white);
+block(.53,.163,.739,.214,.153,.143,white);
+block(.53,.236,.814,.186,.064,.013,glass);
+for(const k of [-1,1])for(const z of [.439,.723])block(.53+k*.099,.12,z,.039,.099,.081,ink);
+}
+});
+if(town||city||trade){
+for(let j=0;j<(town?1:2);j++){
+const x=(city ? .437 : -.767)+j*.254,z=.52;
+const pole=facilityPart(site,'civic-pole',({block})=>block(0,.104,0,.014,.746,.014,iron));
+pole.position.set(x,0,z);
+const flag=facilityPart(site,trade||j?'civic-blue':'civic-sun',({block,part})=>{
+block(.113,0,0,.226,.149,.012,trade||j?blue:white);
+part(new THREE.CylinderGeometry(.043,.043,.021,14),.113,0,0,1,1,1,trade||j?white:0xd52336,Math.PI/2);
+});
+flag.position.set(x,.76,z);
+updates.push(t=>{flag.rotation.y=-.125+.311*Math.sin(t*3+j);flag.rotation.z=.069*Math.sin(4*t+j)});
+}
+}else if(villa){
+for(let j=0;j<6;j++){
+const jet=facilityPart(site,'fountain-water',({part})=>part(new THREE.SphereGeometry(.5,8,6),0,.5,0,.024,1,.024,0x64cfff));
+jet.position.set(.569+.054*Math.cos(j*Math.PI/3),.354,.451+.054*Math.sin(j*Math.PI/3));
+updates.push(t=>jet.scale.y=.152+.082*Math.sin(t*3+j));
+}
+}else if(bank){
+const lamps=facilityPart(site,'bank-lamps',({block})=>{
+for(const k of [-1,1])block(k*.312,.509,.168,.073,.113,.075,0xffd884);
+});
+lamps.material.emissive.setHex(0xff960e);
+updates.push(t=>lamps.material.emissiveIntensity=.54+.41*Math.sin(t*2));
+}else if(store){
+for(let i=0;i<3;i++){
+const shutter=facilityPart(site,'warehouse-shutter',({block})=>{
+block(0,-1,0,.427,1,.024,iron);
+for(let j=1;j<=8;j++)block(0,-j*.11,.015,.427,.021,.014,0x596479);
+});
+shutter.position.set((i-1)*.558,.556,.072);
+updates.push(t=>shutter.scale.y=.037+.354*THREE.MathUtils.smoothstep(Math.cos(t*.69+2*i),-.6,.36));
+}
+const lift=facilityPart(site,'warehouse-lift',({block,part})=>{
+block(0,.051,0,.218,.116,.185,gold);
+block(0,.303,0,.214,.022,.199,ink);
+for(const k of [-1,1]){
+block(k*.094,.138,0,.018,.173,.019,ink);
+block(.119,.044,k*.066,.019,.289,.016,ink);
+block(.211,.045,k*.062,.189,.018,.024,ink);
+for(const x of [-.078,.081])part(new THREE.CylinderGeometry(.052,.052,.035,10),x,.052,k*.091,1,1,1,ink,Math.PI/2);
+}
+block(.215,.064,0,.155,.154,.156,0xc7803a);
+block(.215,.064,.079,.024,.155,.012,stone);
+});
+updates.push(t=>lift.position.set(-.103+.369*Math.sin(t*.69),.123,.587));
+}
+if(trade){
+const globe=facilityPart(site,'trade-globe',({part})=>{
+part(new THREE.SphereGeometry(.292,24,16),0,0,0,1,1,1,0x165f99);
+for(let j=0;j<6;j++)part(new THREE.TorusGeometry(.296,.009,5,32).rotateY(j*Math.PI/6),0,0,0,1,1,1,gold);
+for(let j=-2;j<=2;j++)part(new THREE.TorusGeometry(Math.sqrt(.296**2-(j*.112)**2),.009,5,32),0,j*.112,0,1,1,1,gold,Math.PI/2);
+for(const [lon,lat,w,h] of [[0,.48,1.28,.64],[.23,-.14,.61,.88],[1.27,.49,1.39,.76],[1.94,-.48,.56,.43],[3.93,.65,1.12,.68],[4.38,-.21,.56,.97]]){
+part(new THREE.SphereGeometry(.299,8,6,lon,w,Math.PI/2-lat-h/2,h),0,0,0,1,1,1,gold);
+}
+});
+globe.position.set(-.244,1.557,.043);
+updates.push(t=>globe.rotation.y=t*.43);
+}
+group.tickFacility=t=>{for(const update of updates)update(t+phase)};
+group.tickFacility(0);
+return group;
+}
+
 function makeBuilding(id,seed,upgradeLevel=1){
+if(civicIds.has(id))return makeCivic(roadFacingBuildings.get(id),seed);
 const g=new THREE.Group(),rand=seededRandom(seed),pick=a=>a[Math.floor(rand()*a.length)],range=(a,b)=>a+rand()*(b-a);
 const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.78});
 function box(w,h,d,c,y,x=0,z=0){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;g.add(m);return m}
@@ -6114,53 +6370,6 @@ box(.25,.36,.05,store.trim,.26,-.17,.49);box(.29,.21,.04,0x8bc8de,.49,.21,.49);
 box(.88,.09,.23,store.trim,.69,0,.46);box(.84,.05,.07,0xf5eee0,.65,0,.57);
 for(const x of [-.31,.31])box(.18,.1,.28,store.trim,.14,x,-.34);
 }
-if(id==='town_office'){
-// 仮デザイン：瓦屋根と正面玄関のある低層の町役場。
-box(1.48,.12,1.42,0x89969a,.14);box(1.28,.78,1.12,0xe8dfc9,.59,0,-.02);box(1.42,.12,1.26,0x687b83,1.04,0,-.02);
-const roof=add(new THREE.Mesh(new THREE.ConeGeometry(.98,.42,4),mat(0x65727b)),0,1.3,0);roof.rotation.y=Math.PI/4;
-box(.38,.5,.055,0x75583f,.37,0,.56);for(const x of [-.38,.38])box(.22,.28,.04,0x86c9df,.68,x,.56);box(.22,.26,.12,0xe7e4d8,1.18,0,.08);
-}
-if(id==='city_hall'){
-// 仮デザイン：左右に広がる庁舎と中央の時計塔。
-box(1.55,.12,1.48,0x89969a,.14);box(1.42,1.02,1.18,0xd8e0e2,.65,0,-.04);box(1.5,.12,1.26,0x547b91,1.22,0,-.04);
-box(.46,1.42,.5,0xe7eceb,.86,0,-.34);box(.52,.1,.56,0x547b91,1.62,0,-.34);add(new THREE.Mesh(new THREE.ConeGeometry(.34,.3,4),mat(0x657985)),0,1.82,-.34).rotation.y=Math.PI/4;
-box(.32,.26,.045,0x83c9df,.8,0,.57);for(const x of [-.46,.46])box(.2,.32,.04,0x83c9df,.78,x,.57);box(.22,.42,.055,0x75583f,.29,0,.59);
-}
-if(id==='mayor_residence'){
-// 仮デザイン：赤茶色の屋根と小さな庭のある邸宅。
-box(1.58,.1,1.52,0x71966a,.13);box(1.18,.78,1.02,0xf0dfbd,.59,0,-.08);box(1.34,.14,1.18,0x8b5144,1.05,0,-.08);
-const roof=add(new THREE.Mesh(new THREE.ConeGeometry(.96,.52,4),mat(0x9b5546)),0,1.36,-.08);roof.rotation.y=Math.PI/4;
-box(.3,.48,.06,0x76523d,.36,0,.46);for(const x of [-.37,.37])box(.24,.3,.04,0x8dcde0,.68,x,.46);
-box(.58,.08,.28,0xd8d2c3,.18,0,.66);for(const x of [-.62,.62]){add(new THREE.Mesh(new THREE.CylinderGeometry(.045,.07,.34,7),mat(0x805b3c)),x,.3,.48);add(new THREE.Mesh(new THREE.SphereGeometry(.22,9,8),mat(0x39834e)),x,.55,.48);}
-}
-if(id==='storage_center'){
-// 仮デザイン：シャッターと荷物パレットを備えた大型倉庫。
-box(2.02,.14,1.48,0x89979a,.15);box(1.86,1.02,1.28,0xb8c5c7,.66,0,-.04);box(1.94,.14,1.36,0x526d79,1.24,0,-.04);
-for(const x of [-.58,0,.58]){box(.48,.68,.055,0x718b92,.5,x,.62);for(const y of [.28,.4,.52,.64,.76])box(.43,.025,.025,0xd9e2df,y,x,.655);}
-for(const x of [-.58,.58]){box(.34,.24,.3,0xc89b62,.27,x,-.52);box(.36,.06,.32,0x987044,.42,x,-.52);}box(.34,.42,.06,0x6f8190,.34,0,.68);
-}
-if(id==='bank'){
-// 仮デザイン：石造りの正面に柱と三角屋根を配置した銀行。
-box(1.55,.12,1.42,0x89969a,.14);box(1.38,.92,1.16,0xe5e0d2,.62,0,-.02);
-for(const x of [-.48,-.16,.16,.48]){box(.09,.72,.12,0xf6f1e5,.58,x,.59);box(.15,.08,.18,0xd2c9b6,.96,x,.59);}
-const pediment=add(new THREE.Mesh(new THREE.ConeGeometry(.92,.38,3),mat(0xc8bda8)),0,1.25,.48);pediment.rotation.y=Math.PI;
-box(.36,.42,.055,0x6c5947,.34,0,.64);box(.5,.08,.06,0xd4b86b,.91,0,.66);
-}
-
-if(id==='trade_center'){
-// 積み荷と庇のある、低層の貿易センター。
-box(1.55,.10,1.48,0x829099,.13);
-box(1.40,.76,1.06,0xe7deca,.56,0,-.13);
-box(1.50,.12,1.16,0x147d79,1,0,-.13);
-box(1.36,.10,.32,0x276667,.82,0,.48);
-box(.38,.50,.06,0x3d5a62,.43,-.30,.42);
-box(.41,.25,.055,0x91cad8,.60,.29,.42);
-for(const [x,y,z,color] of [[.42,.28,.59,0xb46b3e],[.18,.27,.60,0xd19a50],[.42,.45,.59,0x517e9c]]){
-box(.20,.16,.22,color,y,x,z);
-box(.205,.025,.023,0xeed9a9,y,x,z+.11);
-}
-}
-
 if(['eco_tower','mega_tower'].includes(id)){
 const floors=upgradeLevel+2,white=0xf2f8ff,glass=pick([0x278dae,0x226f9e,0x327fa2]);
 box(1,.1,1,0x90a9bc,.05);
@@ -6195,7 +6404,7 @@ box(.21,.028,.29,white,.29+i*.46);
 }
 }
 g.rotation.y=Math.floor(rand()*4)*Math.PI/2;
-const spec=BUILDINGS.find(b=>b.id===id),base={park:[1.58,1.58],cafe:[1.56,1.45],factory:[1.1,1.1],high_tech_factory:[1.55,1.48],town_office:[1.48,1.42],city_hall:[1.55,1.48],mayor_residence:[1.58,1.52],storage_center:[2.02,1.48],bank:[1.55,1.42],trade_center:[1.55,1.48]}[id]||(store?[1.03,1.16]:[1,1]);
+const spec=BUILDINGS.find(b=>b.id===id),base={park:[1.58,1.58],cafe:[1.56,1.45],factory:[1.1,1.1],high_tech_factory:[1.55,1.48]}[id]||(store?[1.03,1.16]:[1,1]);
 g.scale.set(spec.cols*CELL_SPACING*.9/base[0],1,spec.rows*CELL_SPACING*.9/base[1]);
 return g;
 }
@@ -6599,7 +6808,7 @@ const id=item.id,p=tiles[i];
 const m=id==='road'?makeRoad(i):makeBuilding(id,item.seed||i+1,residentialLevel(item));
 const spec=BUILDINGS.find(b=>b.id===id);const offset=id==='road'?0:(spec.cols-1)*CELL_SPACING/2;
 if(roadFacingBuildings.has(id)&&residentialLevel(item)>0)faceEntranceToRoad(m,i,spec);
-m.position.set(p.x+offset,.08,p.z+offset);
+m.position.set(p.x+offset,.08,p.z+(id==='road'?0:(spec.rows-1)*CELL_SPACING/2));
 const target=id==='road'?1:1.3;
 m.userData.targetScale=target;
 m.userData.cellIndex=i;
@@ -6930,7 +7139,11 @@ function faceEntranceToRoad(group,i,spec){
 const counts=roadContacts(i,spec);
 const longest=Math.max(...counts);
 // 同数なら固定順で決め、再読み込みや増築でも向きを揃える。
-if(longest)group.rotation.y=counts.indexOf(longest)*Math.PI/2;
+if(longest){
+const direction=counts.indexOf(longest);
+group.rotation.y=direction*Math.PI/2;
+group.fitCivic?.(direction%2===1);
+}
 }
 function resolveAnchor(i){
 const item=state.grid[i];
