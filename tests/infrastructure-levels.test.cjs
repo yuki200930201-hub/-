@@ -14,7 +14,7 @@ let enabled=[],road=true,affordable=true;
 const calculateDemandSupply=(key)=>({servedAnchors:new Set(enabled.includes(key)?[44]:[])});
 const hasAdjacentRoad=()=>road,canPay=()=>affordable;`+
 get('const INFRA_UNLOCK_LEVELS=','const FACTORY_MIN=')+
-get('function requiredConstructionLevel(','// 解放案内は施設ID単位')+
+get('const MAX_INFRASTRUCTURE_LEVEL=','// 解放案内は施設ID単位')+
 get('function calculateResidentSatisfaction(','function updateSatisfactionDisplay(')+
 get('function checkResidentialUpgrade(','function showResidentialDetails(')+
 `({state,requiredConstructionLevel,BUILDINGS,infrastructureUnlockLevel,infrastructureUnlocked,

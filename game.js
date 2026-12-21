@@ -3155,10 +3155,27 @@ function residentialStats(item,b){
 const level=residentialLevel(item);
 return level===0?{pop:0,serviceDemand:0}:level===1?b:RESIDENTIAL_LEVELS[b.id][level-1];
 }
+const MAX_INFRASTRUCTURE_LEVEL=5;
+function infrastructureCapacityKey(building){
+return building&&INFRA_UNLOCK_LEVELS[building.id]!==undefined
+  ?Object.keys(INFRA_CATEGORY_UNLOCK_LEVELS).find(key=>building[key]>0):undefined;
+}
+function infrastructureLevel(item){
+const value=item?.infrastructureLevel;
+return Number.isInteger(value)&&value>=1&&value<=MAX_INFRASTRUCTURE_LEVEL?value:1;
+}
+function infrastructureCapacity(building,key,level){
+const base=building[key];
+const increase=Math.round(base*0.15/5)*5;
+return base+(level-1)*increase;
+}
+function infrastructureUpgradeCost(building,target){
+return {coin:Math.max(1,Math.ceil(building.coin*target/4))};
+}
 function requiredConstructionLevel(b){
 const facilityLevel=INFRA_UNLOCK_LEVELS[b.id];
 if(facilityLevel===undefined)return b.unlockLevel??RESIDENTIAL_LEVELS[b.id]?.[0].playerLevel??1;
-const capacityKey=Object.keys(INFRA_CATEGORY_UNLOCK_LEVELS).find(key=>b[key]>0);
+const capacityKey=infrastructureCapacityKey(b);
 return Math.max(facilityLevel,INFRA_CATEGORY_UNLOCK_LEVELS[capacityKey]??1);
 }
 // 最初に建てられる施設（カテゴリ下限を含む）の解放レベル。
@@ -3849,6 +3866,7 @@ if(!BUILDINGS.some(b=>b.id===normalizedId))return null;
 const seed=item&&typeof item==='object'&&Number.isFinite(item.seed)?item.seed:Math.floor(Math.random()*2147483646)+1;
 const cell={id:normalizedId,seed};
 const spec=BUILDINGS.find(b=>b.id===normalizedId);cell.constructionCost=cleanCost(item.constructionCost,legacyCost(spec));
+if(infrastructureCapacityKey(spec)&&infrastructureLevel(item)>1)cell.infrastructureLevel=infrastructureLevel(item);
 if(RESIDENTIAL_LEVELS[normalizedId]){
 cell.residentialLevel=residentialLevel({...item,id:normalizedId});
 if(cell.residentialLevel===0)cell.constructionCost={};
@@ -6906,7 +6924,10 @@ state.grid.forEach((item,anchor)=>{
 if(!item||item.id==='occupied')return;
 const building=BUILDINGS.find(b=>b.id===item.id);if(!building)return;
 const row=Math.floor(anchor/MAP_COLS),col=anchor%MAP_COLS,centerRow=row+(building.rows-1)/2,centerCol=col+(building.cols-1)/2;
-if(building[capacityKey])facilities.push({row:centerRow,col:centerCol,capacity:building[capacityKey],coverage:building.coverage||null,coverageType:building.coverageType||null,remaining:building[capacityKey]});
+if(building[capacityKey]){
+const capacity=infrastructureCapacity(building,capacityKey,infrastructureLevel(item));
+facilities.push({row:centerRow,col:centerCol,capacity,coverage:building.coverage||null,coverageType:building.coverageType||null,remaining:capacity});
+}
 if(building.serviceDemand){
 const demand=residentialStats(item,building).serviceDemand;
 if(demand>0)homes.push({anchor,row:centerRow,col:centerCol,demand});
@@ -7395,6 +7416,10 @@ if(item&&RESIDENTIAL_LEVELS[item.id]){
 showResidentialDetails(anchor);
 return;
 }
+if(item&&INFRA_UNLOCK_LEVELS[item.id]!==undefined){
+showInfrastructureDetails(anchor);
+return;
+}
 }
 place(index);
 }
@@ -7604,6 +7629,49 @@ for(let index=0;index<TOTAL;index++){
 const item=state.grid[index];
 if(index===anchor||(item&&item.id==='occupied'&&item.anchor===anchor))state.grid[index]=null;
 }
+}
+function showInfrastructureDetails(anchor){
+const item=state.grid[anchor];
+const building=BUILDINGS.find(b=>b.id===item?.id);
+const key=infrastructureCapacityKey(building);
+if(!key)return;
+const current=infrastructureLevel(item),title=building.name+' Lv.'+current;
+const capacity=infrastructureCapacity(building,key,current);
+const range=building.coverage?'効果範囲：半径'+building.coverage+'マス（変更なし）':'供給範囲：マップ全域（変更なし）';
+if(current===MAX_INFRASTRUCTURE_LEVEL){
+showActionConfirm(title,'供給能力 '+capacity+' ／ 最高レベル',range,'',null,building.emoji);
+document.getElementById('cancelAction').focus();
+return;
+}
+const target=current+1,cost=infrastructureUpgradeCost(building,target);
+const required=requiredConstructionLevel(building);
+const ready=saveWritable&&state.level>=required&&canPay(cost);
+const details=[
+'供給能力 '+capacity+' → '+infrastructureCapacity(building,key,target),range,
+'費用：コイン '+cost.coin+'（所持 '+resourceLabel('coin')+'）',
+...(!saveWritable?['セーブを読み込めないため強化できないよ。']:state.level<required?['街Lv.'+required+'で強化できるよ。']:[])
+].join('\n');
+showActionConfirm(title,'次のレベル Lv.'+target,details,'アップグレード',
+  ready?()=>upgradeInfrastructure(anchor,item,target):null,building.emoji,cost);
+document.getElementById(ready?'confirmAction':'cancelAction').focus();
+}
+function upgradeInfrastructure(anchor,item,target){
+if(!saveWritable||state.grid[anchor]!==item||target!==infrastructureLevel(item)+1||target>MAX_INFRASTRUCTURE_LEVEL)return false;
+const building=BUILDINGS.find(b=>b.id===item.id);
+if(!infrastructureCapacityKey(building)||state.level<requiredConstructionLevel(building))return false;
+const previousCoin=state.coin,previousLevel=item.infrastructureLevel;
+if(!pay(infrastructureUpgradeCost(building,target)))return false;
+item.infrastructureLevel=target;
+if(!save(false)){
+state.coin=previousCoin;
+if(previousLevel===undefined)delete item.infrastructureLevel;else item.infrastructureLevel=previousLevel;
+update();
+toast('保存できなかったので、施設レベルとコインは変更していないよ。');
+return false;
+}
+sync();update();
+toast(building.name+'がLv.'+target+'になったよ！');
+return true;
 }
 function checkResidentialUpgrade(anchor,target,next,cost,b){
 const applicable=UPGRADE_SERVICES.filter(service=>service.level<=target);
