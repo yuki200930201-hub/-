@@ -5826,16 +5826,17 @@ controls=new THREE.OrbitControls(camera,renderer.domElement);controls.enableDamp
 controls.minPolarAngle=THREE.MathUtils.degToRad(90-80);
 controls.maxPolarAngle=THREE.MathUtils.degToRad(90-30);
 controls.screenSpacePanning=false;
-controls.addEventListener('change',()=>{
+function moveCameraTarget(nextX,nextZ){
 const target=controls.target;
-const x=THREE.MathUtils.clamp(target.x,-MAP_EDGE_X,MAP_EDGE_X);
-const z=THREE.MathUtils.clamp(target.z,-MAP_EDGE_Z,MAP_EDGE_Z);
+const x=THREE.MathUtils.clamp(nextX,-MAP_EDGE_X,MAP_EDGE_X);
+const z=THREE.MathUtils.clamp(nextZ,-MAP_EDGE_Z,MAP_EDGE_Z);
 // Keep the camera offset from its target when the view reaches a map edge.
 camera.position.x+=x-target.x;
 camera.position.z+=z-target.z;
 target.x=x;
 target.z=z;
-});
+}
+controls.addEventListener('change',()=>moveCameraTarget(controls.target.x,controls.target.z));
 scene.add(new THREE.HemisphereLight(0xffffff,0x8bbd82,1.05));const sun=new THREE.DirectionalLight(0xfff2d6,.9);sun.position.set(8,16,10);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
 const ocean=makeCoastalWater();scene.add(ocean);
 const coastMargin=COAST_SAND_WIDTH+1.5;
@@ -5853,6 +5854,31 @@ const canvas=renderer.domElement;
 canvas.style.touchAction='none';
 canvas.style.webkitTouchCallout='none';
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
+const edgePanMargin=24;
+let edgeMouse=null;
+function trackEdgeMouse(e){
+edgeMouse=e.pointerType==='mouse'&&!e.buttons?{x:e.clientX,y:e.clientY}:null;
+}
+function edgePanStrength(position,size){
+const margin=Math.min(edgePanMargin,size/2);
+return (Math.max(0,position-size+margin)-Math.max(0,margin-position))/margin;
+}
+function updateEdgePan(seconds){
+if(!edgeMouse||!controls.enabled||document.hidden)return;
+const {x,y}=edgeMouse;
+if(x<0||x>=innerWidth||y<0||y>=innerHeight)return;
+const horizontal=edgePanStrength(x,innerWidth),vertical=edgePanStrength(y,innerHeight);
+if(!horizontal&&!vertical)return;
+if(document.elementFromPoint(x,y)!==canvas||document.querySelector('.side-menu.open,dialog[open],#factoryQuizPanel.open,#actionConfirm.open'))return;
+const [rightX,,rightZ]=camera.matrixWorld.elements;
+const target=controls.target;
+const speed=THREE.MathUtils.clamp(camera.position.distanceTo(target)*.55,4,45);
+const step=seconds*speed/Math.max(1,Math.hypot(horizontal,vertical));
+moveCameraTarget(target.x+(horizontal*rightX-vertical*rightZ)*step,target.z+(horizontal*rightZ+vertical*rightX)*step);
+}
+document.addEventListener('pointerdown',()=>{edgeMouse=null;},true);
+document.documentElement.addEventListener('pointerleave',()=>{edgeMouse=null;});
+document.addEventListener('visibilitychange',()=>{edgeMouse=null;});
 // iPadのSafariでも取りこぼさないよう、マップ領域でpointerdownを捕捉し、
 // pointerupはdocumentのcapture段階で受け取る（OrbitControlsのpointer処理より先）。
 let mapPointerDown=null;
@@ -6006,6 +6032,7 @@ else beginRoadPlacementPreview(index);
 canvas.addEventListener('touchstart',e=>{if(e.touches.length>1)endRoadGesture();},{capture:true,passive:true});
 canvas.addEventListener('wheel',()=>{if(!roadLongPressTriggered)endRoadGesture();},{capture:true,passive:true});
 document.addEventListener('pointermove',e=>{
+trackEdgeMouse(e);
 const gesture=previewGesture;
 if(gesture?.id===e.pointerId){
 if(!gesture.moved&&Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>PLACEMENT_DRAG_THRESHOLD){
@@ -6028,6 +6055,7 @@ return;
 }
 },true);
 document.addEventListener('pointerup',e=>{
+trackEdgeMouse(e);
 if(previewGesture&&previewGesture.id===e.pointerId){
 const gesture=previewGesture;
 const distance=Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y);
@@ -6060,16 +6088,21 @@ if(lastMapTap&&Date.now()-lastMapTap.time<800&&Math.hypot(e.clientX-lastMapTap.x
 handleMapTap(e.clientX,e.clientY);
 },true);
 document.addEventListener('pointercancel',e=>{
+edgeMouse=null;
 if(previewGesture?.id===e.pointerId)cancelPreviewGesture();
 if(mapPointerDown?.id===e.pointerId){
 endRoadGesture();
 mapPointerDown=null;
 }
 },true);
-window.addEventListener('blur',()=>{endRoadGesture();mapPointerDown=null;cancelPreviewGesture();});
+window.addEventListener('blur',()=>{edgeMouse=null;endRoadGesture();mapPointerDown=null;cancelPreviewGesture();});
 window.addEventListener('resize',()=>{const ww=el.clientWidth,hh=el.clientHeight;camera.aspect=ww/hh;camera.updateProjectionMatrix();renderer.setSize(ww,hh)});
-sync();(function animate(){requestAnimationFrame(animate);
-const seconds=performance.now()*.001;
+sync();
+let previousFrame=performance.now();
+(function animate(){requestAnimationFrame(animate);
+const now=performance.now(),seconds=now*.001;
+updateEdgePan(Math.min((now-previousFrame)*.001,.05));
+previousFrame=now;
 meshes.forEach(m=>{
 if(m?.tickFacility)m.tickFacility(seconds);
 if(m&&m.scale.x<(m.userData.targetScale||1)-.005){const target=m.userData.targetScale||1;m.scale.x+=(target-m.scale.x)*.14;m.scale.y+=(1-m.scale.y)*.14;m.scale.z+=(target-m.scale.z)*.14}});ocean.material.uniforms.time.value=performance.now()*.001;controls.update();renderer.render(scene,camera);updateStarterGuideCue()})();
