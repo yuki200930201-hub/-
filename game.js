@@ -3474,7 +3474,7 @@ placementFootprint.material.opacity=result.valid?.24:.3;
 }
 if(placementOutline)placementOutline.material.color.copy(tint);
 if(placementGhost){
-if(b.powerCapacity||b.healthCapacity||b.policeCapacity||b.fireCapacity||b.waterCapacity)faceEntranceToRoad(placementGhost,index,b);
+if(b.powerCapacity||b.healthCapacity||b.policeCapacity||b.fireCapacity||b.waterCapacity||b.sewageCapacity)faceEntranceToRoad(placementGhost,index,b);
 placementGhost.traverse(obj=>{
 if(!obj.material)return;
 const materials=Array.isArray(obj.material)?obj.material:[obj.material];
@@ -3507,7 +3507,7 @@ placementBuildingId=b.id;
 placementSeed=Math.floor(Math.random()*2147483646)+1;
 placementPreview=new THREE.Group();
 placementGhost=makeBuilding(b.id,placementSeed,RESIDENTIAL_LEVELS[b.id]?0:1);
-placementGhost.scale.set(1.3,(b.powerCapacity||b.healthCapacity||b.policeCapacity||b.fireCapacity||b.waterCapacity)?1:1.3,1.3);
+placementGhost.scale.set(1.3,(b.powerCapacity||b.healthCapacity||b.policeCapacity||b.fireCapacity||b.waterCapacity||b.sewageCapacity)?1:1.3,1.3);
 placementGhost.traverse(obj=>{
 if(!obj.material)return;
 const materials=Array.isArray(obj.material)?obj.material:[obj.material];
@@ -4266,7 +4266,7 @@ mesh.instanceColor.needsUpdate=true;
 }
 }
 // One vertex-coloured mesh per home. Keep materials independent for service and move tints.
-const roadFacingBuildings=new Map(BUILDINGS.filter(b=>b.powerCapacity||b.healthCapacity||b.policeCapacity||b.fireCapacity||b.waterCapacity||b.id==='house'||b.id==='tower'||b.id==='future_home').map(b=>[b.id,b]));
+const roadFacingBuildings=new Map(BUILDINGS.filter(b=>b.powerCapacity||b.healthCapacity||b.policeCapacity||b.fireCapacity||b.waterCapacity||b.sewageCapacity||b.id==='house'||b.id==='tower'||b.id==='future_home').map(b=>[b.id,b]));
 const houseShapes=new Map();
 function makeHomeModel(id,level,seed){
 const random=seededRandom(seed),variant=Math.floor(random()*3);
@@ -5618,6 +5618,190 @@ group.tickFacility(0);
 return group;
 }
 
+// Sewer lots use the same front (+Z) and footprint as the other utility models.
+function makeSewer(spec,seed){
+const group=new THREE.Group(),site=new THREE.Group(),updates=[];
+const unit=spec.cols*CELL_SPACING*.48,phase=seededRandom(seed)()*6.28;
+site.scale.set(unit/1.3,unit,unit/1.3);
+group.add(site);
+const small=spec.id==='small_sewer_pipe',large=spec.id==='large_sewage_plant';
+const green=0x255f36,roof=0x526037,steel=0x889198,stone=0xcaba9f,dark=0x273436;
+const gold=0xffb523,orange=0xfa580a;
+const pipes=small?[-.109]:[-.354,.354],radius=small?.247:.159;
+const mouth=small?.645:.496;
+facilityPart(site,spec.id,({block,part,cube,ball,flowers,tree})=>{
+const drum=new THREE.CylinderGeometry(.5,.5,1,24);
+function rail(x,y,z,width){
+for(const h of [.061,.133])block(x,y+h,z,width,.014,.014,gold);
+const n=Math.ceil(width/.208);
+for(let k=0;k<=n;k++)block(x-width/2+k*width/n,y,z,.014,.144,.014,gold);
+}
+block(0,0,0,2,.088,2,stone);
+block(0,.088,0,1.946,.012,1.931,0x819846);
+block(0,.1,0,1.631,.013,1.61,0xb5ab94);
+block(0,.1,.863,.33,.013,.263,stone);
+for(const k of [-1,1]){
+tree(k*.806,.103,-.657,small?.68:.538);
+flowers(k*.765,.1,.801,.317);
+block(k*.47,.1,.899,.527,.11,.078,0x5f852e);
+block(k*.177,.11,.923,.065,.213,.079,stone);
+}
+for(let j=-3;j<=3;j++)block(j*.041,.11,.921,.015,.175,.018,dark);
+block(0,.279,.921,.313,.019,.025,steel);
+if(!small){
+const w=large?1.526:1.311,h=large?.684:.936;
+block(0,.111,-.638,w,h,.465,0xe0d4b8);
+block(0,h-.168,-.397,w*.896,.174,.022,dark);
+for(let j=-4;j<=4;j++)block(j*w*.093,h-.168,-.38,.016,.176,.019,stone);
+part(cube,0,h+.131,-.638,w+.083,.048,.576,roof,.19);
+for(let i=-4;i<=4;i++)part(cube,i*w*.11,h+.162,-.638,.015,.016,.575,green,.19);
+if(large){
+block(0,.118,-.382,.2,.292,.04,green);
+block(0,.922,-.686,1.137,.144,.235,dark);
+block(0,1.061,-.686,1.213,.039,.299,roof);
+part(drum,.674,.989,-.741,.097,.38,.097,steel);
+part(new THREE.ConeGeometry(.084,.081,12),.674,1.21,-.741,1,1,1,steel);
+}else{
+part(drum,.541,1.092,-.675,.084,.089,.084,dark);
+}
+}
+if(large){
+const profile=[[.376,.113],[.376,.422],[.343,.422],[.343,.128]];
+const basin=new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),36);
+for(const sign of [-1,1]){
+const x=.407*sign;
+part(basin,x,0,.046,1,1,1,stone);
+part(drum,x,.406,.046,.089,.166,.089,steel);
+part(drum,.733*sign,.219,.373,.086,.484,.086,green,Math.PI/2);
+part(drum,.733*sign,.267,.486,.022,.095,.022,steel);
+part(drum,.733*sign,.148,.599,.092,.166,.092,green);
+block(0.358*sign,.115,.593,.032,.21,.346,stone);
+}
+for(const z of [.433,.753]){
+block(0,.114,z,1.325,.191,.034,stone);
+rail(0,.305,z,1.306);
+}
+for(const x of [-.646,.646])block(x,.113,.591,.034,.189,.313,stone);
+return;
+}
+if(small){
+block(0,.113,-.455,1.27,.192,.644,stone);
+block(.593,.111,.32,.261,.496,.241,steel);
+block(.593,.361,.448,.187,.143,.02,dark);
+for(const k of [-1,1])block(.59+k*.044,.413,.463,.041,.043,.018,k<0?gold:green);
+rail(0,.305,-.743,1.239);
+}else{
+block(0,.718,-.139,1.61,.052,.216,steel);
+for(const z of [-.238,-.038])rail(0,.769,z,1.57);
+for(const x of [-.665,0,.665])block(x,.111,-.139,.046,.608,.125,stone);
+for(let j=0;j<7;j++)block(.733,.114,.018+j*.084,.151,.611-j*.088,.085,stone);
+}
+const width=small?.806:.632;
+for(const x of pipes){
+if(small){
+part(drum,x,.369,-.578,radius*2,.287,radius*2,green);
+part(new THREE.TorusGeometry(.287,radius,10,14,Math.PI/2).rotateY(Math.PI/2),x,.358,-.291,1,1,1,green);
+}
+const start=small?-.292:-.409;
+part(drum,x,mouth,(start+.116)/2,2*radius,.116-start,2*radius,green,Math.PI/2);
+for(const z of [start+.022,.116])part(drum,x,mouth,z,radius*2.23,.049,radius*2.23,steel,Math.PI/2);
+for(let j=0;j<8;j++){const a=j*Math.PI/4;part(ball,x+Math.sin(a)*radius,mouth+Math.cos(a)*radius,.147,.026,.026,.024,0xc7c7c5)}
+part(drum,x,mouth,.145,radius*1.84,.018,radius*1.84,dark,Math.PI/2);
+part(drum,x,mouth+radius+.043,small?-.19:.038,.042,.12,.042,green);
+for(const k of [-1,1])block(x+k*width/2,.112,.393,.044,.171,.695,stone);
+block(x,.114,.739,width+.045,.168,.041,stone);
+for(let j=-4;j<=4;j++)part(cube,x+j*width*.098,.257,.582,.026,.034,.256,steel,.398);
+for(const z of [.474,.689])block(x,z<.5?.293:.204,z,width,.032,.036,dark);
+}
+});
+// All water effects are visual only. Each instance owns its animated vertex data.
+function water(geo,x,y,z,flow=false){
+const pos=geo.attributes.position,base=pos.array.slice();
+const colors=new THREE.BufferAttribute(new Float32Array(pos.count*3),3);
+geo.setAttribute('color',colors.setUsage(THREE.DynamicDrawUsage));
+const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({vertexColors:true}));
+site.add(m);m.position.set(x,y,z);
+if(!flow)pos.setUsage(THREE.DynamicDrawUsage);
+updates.push(t=>{
+for(let i=0;i<pos.count;i++){
+const a=base[3*i],b=base[3*i+2];
+const ripple=Math.sin(38*b-6*t+9*a)+.55*Math.sin(24*a+t*3);
+if(!flow)pos.setY(i,base[3*i+1]+ripple*.006);
+const shine=.057*ripple+.23*Math.max(0,ripple-1);
+if(large)colors.setXYZ(i,.104+shine,.392+shine,.311+shine);
+else colors.setXYZ(i,.41+shine,.462+shine,.305+shine);
+}
+if(!flow)pos.needsUpdate=true;
+colors.needsUpdate=true;
+});
+}
+function wheel(x,y,z,scale){
+const valve=facilityPart(site,'sewer-wheel',({block,part})=>{
+part(new THREE.TorusGeometry(.091,.014,6,18).rotateX(Math.PI/2),0,0,0,1,1,1,orange);
+for(const a of [0,Math.PI/3,2*Math.PI/3])part(new THREE.BoxGeometry(.174,.013,.012).rotateY(a),0,0,0,1,1,1,orange);
+});
+valve.position.set(x,y,z);valve.scale.setScalar(scale);
+updates.push(t=>valve.rotation.y=1.42*Math.sin(t*.76+x*4));
+}
+if(large){
+for(const sign of [-1,1]){
+const x=.407*sign;
+water(new THREE.RingGeometry(0,.347,30,6).rotateX(-Math.PI/2),x,.377,.046);
+wheel(sign*.733,.319,.486,.609);
+const arm=facilityPart(site,'settling-arm',({block})=>{
+block(0,0,0,.653,.019,.032,steel);
+block(.165,.016,0,.337,.017,.079,stone);
+for(const z of [-.034,.034]){
+block(.164,.095,z,.318,.011,.011,gold);
+for(const a of [.033,.169,.319])block(a,.024,z,.012,.076,.011,gold);
+}
+});
+arm.position.set(x,.441,.046);
+updates.push(t=>arm.rotation.y=t*.274*sign);
+}
+water(new THREE.PlaneGeometry(1.26,.291,25,6).rotateX(-Math.PI/2),0,.265,.593);
+// One dynamic mesh for the whole aeration bed.
+const foam=facilityPart(site,'aeration',({part,ball})=>{
+for(let j=0;j<32;j++)part(ball,0,0,0,1,1,1,0xf6fffb);
+});
+foam.geometry=foam.geometry.clone();
+const pos=foam.geometry.attributes.position,base=pos.array.slice(),stride=pos.count/32;
+pos.setUsage(THREE.DynamicDrawUsage);
+const rand=seededRandom(seed+27);
+const bubbles=Array.from({length:32},()=>[rand()*1.16-.58,.49+rand()*.2,rand(),1+rand()]);
+updates.push(t=>{
+bubbles.forEach(([x,z,start,speed],j)=>{
+const u=(t*speed+start)%1,size=.038*Math.sin(Math.PI*u);
+for(let i=j*stride;i<(j+1)*stride;i++)pos.setXYZ(i,x+base[i*3]*size,.25+.082*u+base[i*3+1]*size,z+base[i*3+2]*size);
+});
+pos.needsUpdate=true;
+});
+}else{
+for(const x of pipes){
+wheel(x,mouth+radius+.11,small?-.19:.038,small?1.24:.86);
+water(new THREE.PlaneGeometry(small?.785:.611,.662,14,15).rotateX(-Math.PI/2),x,.212,.391);
+const path=new THREE.QuadraticBezierCurve3(new THREE.Vector3(0,mouth-radius*.39,.119),new THREE.Vector3(0,mouth-radius*.39,.326),new THREE.Vector3(0,.173,.373));
+const jet=new THREE.TubeGeometry(path,14,radius*.439,10,false);
+jet.scale(1.47,1,1);
+water(jet,x,0,0,true);
+const foam=facilityPart(site,'outlet-foam',({part,ball})=>{
+for(let i=-4;i<=4;i++)part(ball,i*.037,0,.023*Math.sin(i*4),.057,.039,.054,0xdde6c9);
+});
+foam.position.set(x,.221,.459);
+foam.scale.x=small?1.27:.875;
+updates.push(t=>foam.position.y=.229+.014*Math.sin(t*11+x));
+}
+if(!small){
+const beacon=facilityPart(site,'sewer-beacon',({block})=>block(.541,1.13,-.675,.063,.081,.063,orange));
+beacon.material.emissive.setHex(0xff6200);
+updates.push(t=>beacon.material.emissiveIntensity=.71+.67*Math.sin(4*t));
+}
+}
+group.tickFacility=t=>{for(const update of updates)update(t+phase)};
+group.tickFacility(0);
+return group;
+}
+
 function makeBuilding(id,seed,upgradeLevel=1){
 const g=new THREE.Group(),rand=seededRandom(seed),pick=a=>a[Math.floor(rand()*a.length)],range=(a,b)=>a+rand()*(b-a);
 const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.78});
@@ -5651,6 +5835,7 @@ add(crown,x,.12+trunkH+.22*s,z);
 }
 for(let i=0;i<3;i++){const flower=add(new THREE.Mesh(new THREE.SphereGeometry(.055,7,6),mat(pick([0xffe08a,0xffa6c8,0xffffff]))),range(-.62,.62),.17,range(-.62,.62));flower.scale.set(1,.55,1)}
 }
+if(roadFacingBuildings.get(id)?.sewageCapacity)return makeSewer(roadFacingBuildings.get(id),seed);
 if(roadFacingBuildings.get(id)?.waterCapacity)return makeWaterworks(roadFacingBuildings.get(id),seed);
 if(roadFacingBuildings.get(id)?.fireCapacity)return makeFireStation(roadFacingBuildings.get(id),seed);
 if(roadFacingBuildings.get(id)?.policeCapacity)return makePolice(roadFacingBuildings.get(id),seed);
@@ -5731,52 +5916,6 @@ box(.2,.06,.2,0x286d4b,.8,x,-.65);
 box(.42,.08,.05,0x2a8d55,1.1,0,.3);box(.08,.34,.05,0x2a8d55,1.1,0,.3);
 }
 
-if(id==='small_sewer_pipe'){
-// 仮デザイン：小型ポンプ小屋と点検槽を組み合わせた簡易下水施設。
-box(1.52,.12,1.48,0x7b8889,.14);
-box(.82,.7,.78,0xc8d1cf,.49,-.28,-.28);
-box(.9,.1,.86,0x547d83,.89,-.28,-.28);
-box(.34,.25,.045,0x65b9c9,.48,-.28,.125);
-add(new THREE.Mesh(new THREE.CylinderGeometry(.34,.38,.42,14),mat(0x9eaaa7)), .42,.42,.35);
-add(new THREE.Mesh(new THREE.CylinderGeometry(.29,.29,.035,14),mat(0x537e82)), .42,.65,.35);
-const hatch=add(new THREE.Mesh(new THREE.TorusGeometry(.31,.025,6,18),mat(0x587b7e)),.42,.68,.35);
-hatch.rotation.x=Math.PI/2;
-add(new THREE.Mesh(new THREE.CylinderGeometry(.055,.055,.62,8),mat(0x66878a)),.05,.28,.18).rotation.z=Math.PI/2;
-box(.18,.08,.18,0xe0bd69,.97,-.28,-.28);
-}
-if(id==='sewer_pipe'){
-// 仮デザイン：2つの沈殿槽と管理棟を備えた中規模下水処理施設。
-box(2.18,.13,2.08,0x7b8988,.14);
-box(1.02,.72,.78,0xc7d0ce,.48,0,-.66);
-box(1.08,.1,.84,0x4e777d,.89,0,-.66);
-box(.44,.28,.045,0x66b9ca,.52,0,.742);
-for(const x of [-.57,.57]){
-add(new THREE.Mesh(new THREE.CylinderGeometry(.43,.47,.48,16),mat(0x9daaa7)),x,.4,.38);
-add(new THREE.Mesh(new THREE.CylinderGeometry(.36,.36,.035,16),mat(0x5b8989)),x,.66,.38);
-const rim=add(new THREE.Mesh(new THREE.TorusGeometry(.39,.025,6,20),mat(0x617e7d)),x,.69,.38);
-rim.rotation.x=Math.PI/2;
-add(new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,.52,8),mat(0x66878a)),x,.32,-.12).rotation.z=Math.PI/2;
-}
-box(1.8,.06,.08,0x718b89,.28,0,.05);
-}
-if(id==='large_sewage_plant'){
-// 仮デザイン：大型の沈殿槽・処理水槽・管理棟を備えた下水処理場。
-box(2.78,.15,2.76,0x778684,.15);
-box(1.2,.82,.92,0xc7d0ce,.56,0,-.87);
-box(1.28,.12,1.0,0x4e777d,1.03,0,-.87);
-box(.48,.32,.05,0x65b7c8,.62,0,.605);
-for(const x of [-.88,0,.88]){
-add(new THREE.Mesh(new THREE.CylinderGeometry(.43,.48,.5,18),mat(0xa2adaa)),x,.43,.38);
-add(new THREE.Mesh(new THREE.CylinderGeometry(.37,.37,.04,18),mat(0x5b8e8b)),x,.7,.38);
-const rim=add(new THREE.Mesh(new THREE.TorusGeometry(.4,.028,6,22),mat(0x5c7d7b)),x,.73,.38);
-rim.rotation.x=Math.PI/2;
-add(new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,.5,8),mat(0x66878a)),x,.31,-.02).rotation.z=Math.PI/2;
-}
-box(2.34,.07,.1,0x617f7e,.29,0,-.12);
-box(.22,.54,.22,0x75878a,.48,-.96,-.92);
-box(.26,.08,.26,0x536a70,.78,-.96,-.92);
-box(.38,.11,.38,0x4e777d,.96,.77,-.87);
-}
 if(id==='town_office'){
 // 仮デザイン：瓦屋根と正面玄関のある低層の町役場。
 box(1.48,.12,1.42,0x89969a,.14);box(1.28,.78,1.12,0xe8dfc9,.59,0,-.02);box(1.42,.12,1.26,0x687b83,1.04,0,-.02);
@@ -5858,7 +5997,7 @@ box(.21,.028,.29,white,.29+i*.46);
 }
 }
 g.rotation.y=Math.floor(rand()*4)*Math.PI/2;
-const spec=BUILDINGS.find(b=>b.id===id),base={park:[1.58,1.58],cafe:[1.56,1.45],factory:[1.1,1.1],high_tech_factory:[1.55,1.48],garbage_site:[1.28,1.28],incinerator:[1.64,1.5],recycling_plant:[1.84,1.8],small_sewer_pipe:[1.52,1.48],sewer_pipe:[2.18,2.08],large_sewage_plant:[2.78,2.76],town_office:[1.48,1.42],city_hall:[1.55,1.48],mayor_residence:[1.58,1.52],storage_center:[2.02,1.48],bank:[1.55,1.42],trade_center:[1.55,1.48]}[id]||(store?[1.03,1.16]:[1,1]);
+const spec=BUILDINGS.find(b=>b.id===id),base={park:[1.58,1.58],cafe:[1.56,1.45],factory:[1.1,1.1],high_tech_factory:[1.55,1.48],garbage_site:[1.28,1.28],incinerator:[1.64,1.5],recycling_plant:[1.84,1.8],town_office:[1.48,1.42],city_hall:[1.55,1.48],mayor_residence:[1.58,1.52],storage_center:[2.02,1.48],bank:[1.55,1.42],trade_center:[1.55,1.48]}[id]||(store?[1.03,1.16]:[1,1]);
 g.scale.set(spec.cols*CELL_SPACING*.9/base[0],1,spec.rows*CELL_SPACING*.9/base[1]);
 return g;
 }
