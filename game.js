@@ -4268,7 +4268,7 @@ mesh.instanceColor.needsUpdate=true;
 // One vertex-coloured mesh per home. Keep materials independent for service and move tints.
 const civicIds=new Set(BUILDING_CATEGORIES.find(category=>category.name==='行政').ids);
 function isRoadFacingFacility(b){return Boolean(PRODUCTION_FACILITIES.has(b.id)||civicIds.has(b.id)||b.powerCapacity||b.healthCapacity||b.policeCapacity||b.fireCapacity||b.waterCapacity||b.sewageCapacity||b.garbageCapacity)}
-const roadFacingBuildings=new Map(BUILDINGS.filter(b=>isRoadFacingFacility(b)||b.id==='house'||b.id==='tower'||b.id==='future_home').map(b=>[b.id,b]));
+const roadFacingBuildings=new Map(BUILDINGS.filter(b=>isRoadFacingFacility(b)||b.id==='house'||b.id==='tower'||b.id==='future_home'||b.id==='eco_tower').map(b=>[b.id,b]));
 const houseShapes=new Map();
 function makeHomeModel(id,level,seed){
 const random=seededRandom(seed),variant=Math.floor(random()*3);
@@ -6643,6 +6643,135 @@ group.tickFacility(0);
 return group;
 }
 
+// Eco tower: shared geometry per level, front lobby along +Z.
+function makeEcoTower(level,seed){
+const group=new THREE.Group(),site=new THREE.Group(),unit=3*CELL_SPACING*.48;
+group.add(site);
+site.scale.set(unit/1.3,unit,unit/1.3);
+const phase=seededRandom(seed)()*9,steps=[],floors=[0,3,5,7,9,11][level];
+const pitch=.365,top=.154+pitch*floors;
+const ivory=0xfff5dc,wood=0xb7692d,glass=0x197777,frame=0x19444a,leaf=0x68a632,blue=0x244f98;
+facilityPart(site,'eco-stage-'+level,({block,part,cube,tree,flowers,bush})=>{
+const outline=new THREE.Shape();
+outline.moveTo(-.5,-.5);outline.lineTo(.5,-.5);outline.lineTo(.5,.35);
+outline.quadraticCurveTo(.5,.5,.345,.5);outline.lineTo(-.345,.5);
+outline.quadraticCurveTo(-.5,.5,-.5,.35);outline.closePath();
+const slab=new THREE.ExtrudeGeometry(outline,{depth:1,bevelEnabled:false,curveSegments:4}).rotateX(Math.PI/2);
+block(0,0,0,2,.089,2,ivory);
+block(0,.089,0,1.97,.035,1.97,leaf);
+block(0,.124,.69,.476,.02,.604,ivory);
+for(const k of [-1,1]){
+tree(k*.85,.124,.574,.534);
+flowers(k*.587,.126,.836,.497);
+block(k*.252,.125,.558,.048,.334,.048,wood);
+block(k*.091,.144,.456,.159,.308,.029,frame);
+block(k*.091,.17,.479,.132,.249,.018,0xdda14a);
+}
+block(0,.454,.499,.596,.042,.302,wood);
+block(0,.124,-.176,.446,top-.147,.996,level===5?0x16a3a2:glass);
+for(let i=1;i<=floors;i++)block(0,.126+i*pitch,.326,.426,.019,.022,frame);
+for(let j=-1;j<=1;j++)block(j*.104,.505,.331,.015,top-.516,.018,frame);
+for(const k of [-1,1]){
+const count=level===1?floors:floors-(k===1?1:0);
+const x=k*(level===1?.406:.453),w=level===1?.688:.538;
+for(let i=0;i<count;i++){
+const y=.124+i*pitch;
+const garden=(level===3&&k===1&&i===2)||(level===4&&i===(k===1?1:4))||(level===5&&k===1&&i===7);
+const z=level===5?.514+.071*Math.sin(i*1.35+k):.501;
+if(!garden){
+block(x,y,-.153,w,pitch,1.075,glass);
+for(let j=-1;j<=1;j++)block(x+j*w*.332,y,.394,.017,pitch,.019,frame);
+for(let j=-2;j<=2;j++)block(x+k*w*.502,y,-.154+j*.203,.016,pitch,.022,frame);
+block(x+k*.101,y+.098,.392,.075,.164,.012,(i+k)%3===0?0xffce77:0x42968c);
+}else{
+block(x,y,-.508,w,pitch,.359,wood);
+if(level!==5){
+tree(x,y+.029,.333,.396,level===3?0xff92ae:leaf);
+flowers(x,y+.036,.421,.323);
+}
+}
+if(i>0){
+if(i%2===1&&!garden)flowers(x-k*.116,y+.035,z-.075,.212);
+part(slab,x,y+.035,(z-.753)/2,w+.121,.053,z+.753,ivory);
+block(x,y+.12,z-.021,w+.046,.012,.018,frame);
+for(const sign of [-1,1])block(x+sign*w*.448,y+.03,z-.021,.012,.094,.012,frame);
+if(!garden||level!==5)block(x+k*.143,y+.036,z-.049,.211,.068,.083,i%2?leaf:0x338236);
+}
+}
+const roof=.154+count*pitch;
+part(slab,x,roof,-.124,w+.121,.058,1.265,ivory);
+block(x,roof,-.128,w+.049,.036,1.166,leaf);
+if(count<floors&&level!==5)tree(x,roof+.037,-.264,.461);
+for(const offset of [.166,.213])block(k*offset,.497,.398,.029,top-.497,.05,wood);
+}
+block(0,top-.052,-.168,.287,.061,1.118,ivory);
+block(0,top+.009,-.168,.283,.026,1.08,leaf);
+if(level===4){
+block(0,.869,.409,.291,top-.869,.081,0x307938);
+for(let j=0;j<22;j++)bush(.063*Math.sin(2*j),.858+j*.109,.473,.174,j%3?leaf:0x409443);
+}
+if(level===1||level===3){
+const x=level===1?.379:-.292,w=level===1?.56:.868;
+for(const k of [-1,1])block(x+k*w*.39,top,-.166,.032,.217,.039,frame);
+part(cube,x,top+.209,-.166,w,.032,.598,ivory,.286);
+for(let j=-1;j<=1;j++)for(const k of [-1,1])part(cube,x+j*w*.325,top+.232-k*.041,-.166+k*.139,w*.303,.016,.278,blue,.286);
+}
+if(level===2){
+for(const k of [-1,1])for(const j of [-1,1])block(-.442+k*.273,top,-.134+j*.335,.037,.368,.037,wood);
+for(let j=-3;j<=3;j++)block(-.442+j*.099,top+.362,-.134,.055,.038,.827,wood);
+block(-.433,top+.049,-.211,.421,.089,.178,ivory);
+}
+if(level===5){
+const drum=new THREE.CylinderGeometry(.5,.5,1,40);
+part(drum,0,top+.047,-.095,1.453,.086,1.453,ivory);
+part(drum,0,top+.093,-.095,1.343,.033,1.343,leaf);
+for(let j=0;j<8;j++){
+const a=(j+.5)*Math.PI/4;
+block(.673*Math.cos(a),top+.073,-.095+.673*Math.sin(a),.028,.616,.028,wood);
+}
+part(new THREE.RingGeometry(.562,.808,48).rotateX(-Math.PI/2),0,top+.702,-.095,1,1,1,ivory);
+for(const r of [.563,.806])part(new THREE.TorusGeometry(r,.022,6,48),0,top+.692,-.095,1,1,1,ivory,Math.PI/2);
+for(let j=0;j<24;j++)part(new THREE.RingGeometry(.586,.779,3,1,j*Math.PI/12,.242).rotateX(-Math.PI/2),0,top+.71,-.095,1,1,1,blue);
+block(.455,.124+7*pitch+.039,.284,.528,.047,.379,ivory);
+}
+});
+if(level===4){
+for(const k of [-1,1]){
+const rotor=facilityPart(site,'eco-rotor',({part,block})=>{
+block(0,0,0,.023,.635,.023,frame);
+for(let j=0;j<3;j++){
+const path=[];
+for(let i=0;i<=10;i++){
+const a=j*2*Math.PI/3+i*.247,r=.117*Math.sin(i*Math.PI/10);
+path.push(new THREE.Vector3(r*Math.cos(a),.188+i*.044,r*Math.sin(a)));
+}
+part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path),12,.029,5,false),0,0,0,1,1,1,ivory);
+}
+});
+rotor.position.set(k*.447,top-(k>0?pitch:0),-.202);
+steps.push(t=>rotor.rotation.y=t*2.14+k);
+}
+}else{
+const crown=facilityPart(site,'eco-tree',({tree,bush})=>{
+tree(0,0,0,1);
+if(level===5)for(let j=0;j<7;j++)bush(.223*Math.cos(j*.898),.292,.223*Math.sin(j*.898),.379,j%2?leaf:0x488336);
+});
+const size=level===5?1.045:.61;
+crown.scale.setScalar(size);
+crown.position.set(level===1?-.385:level===5?0:.439,top+(level===5?.104:level===1?.036:-pitch+.036),level===5?-.095:level===1?-.118:.211);
+steps.push(t=>crown.rotation.z=.054*Math.sin(t*1.65));
+}
+if(level===5){
+const water=facilityPart(site,'eco-pool',({block})=>block(0,0,0,.484,.016,.34,0x37d7ed));
+water.position.set(.455,.124+7*pitch+.086,.284);
+water.material.emissive.setHex(0x11bde9);
+steps.push(t=>{water.material.emissiveIntensity=.289+.225*Math.sin(t*2);water.scale.y=1+.36*Math.cos(t*2)});
+}
+group.tickFacility=t=>{for(const step of steps)step(t+phase)};
+group.tickFacility(0);
+return group;
+}
+
 function makeBuilding(id,seed,upgradeLevel=1){
 if(PRODUCTION_FACILITIES.has(id))return makeIndustry(roadFacingBuildings.get(id),seed);
 if(civicIds.has(id))return makeCivic(roadFacingBuildings.get(id),seed);
@@ -6685,6 +6814,7 @@ if(roadFacingBuildings.get(id)?.fireCapacity)return makeFireStation(roadFacingBu
 if(roadFacingBuildings.get(id)?.policeCapacity)return makePolice(roadFacingBuildings.get(id),seed);
 if(roadFacingBuildings.get(id)?.healthCapacity)return makeMedical(roadFacingBuildings.get(id),seed);
 if(roadFacingBuildings.get(id)?.powerCapacity)return makePlant(roadFacingBuildings.get(id),seed);
+if(id==='eco_tower')return makeEcoTower(upgradeLevel,seed);
 if(roadFacingBuildings.has(id)){
 g.add(makeHomeModel(id,upgradeLevel,seed));
 return g;
@@ -6701,25 +6831,14 @@ const windowColor=pick([0x85cbed,0x94d9cf,0xfff0a8]);
 for(const x of [-w*.32,w*.32])box(w*.2,h*.28,.04,windowColor,.08+h*.53,x,d/2+.025);
 box(.24,.34,.055,trim,.08+.18,0,d/2+.05);
 }
-if(['eco_tower','mega_tower'].includes(id)){
+if(id==='mega_tower'){
 const floors=upgradeLevel+2,white=0xf2f8ff,glass=pick([0x278dae,0x226f9e,0x327fa2]);
 box(1,.1,1,0x90a9bc,.05);
 box(.84,.22,.76,glass,.21);
 box(.92,.045,.86,white,.335);
 box(.22,.18,.05,0x143350,.19,0,.4);
 box(.32,.035,.18,0x8dfbff,.29,0,.42);
-if(id==='eco_tower'){
-for(let i=0;i<floors;i++){
-const y=.36+i*.37,x=i%2?.075:-.075,w=.62-i*.025;
-box(w,.32,.63,0x256e69,y+.16,x);
-box(w+.19,.055,.84,white,y+.345,x);
-box(w+.16,.034,.81,0x77ba4f,y+.388,x);
-for(const side of [-1,1]){
-const shrub=add(new THREE.Mesh(new THREE.IcosahedronGeometry(.085,0),mat(pick([0x228448,0x45a542,0x95d944]))),x+side*w*.43,y+.435,side*.37);
-shrub.scale.y=1.38;
-}
-}
-}else{
+
 for(const side of [-1,1]){
 const x=side*.254,n=floors+(side===1?1:0),h=n*.46;
 box(.35,h,.57,0x233b66,.36+h/2,x);
@@ -6731,7 +6850,6 @@ box(.025,.38,.025,0xfee1a1,.74+h,x);
 for(let i=2;i<=floors;i+=3){
 box(.2,.145,.26,0x81eaff,.21+i*.46);
 box(.21,.028,.29,white,.29+i*.46);
-}
 }
 }
 g.rotation.y=Math.floor(rand()*4)*Math.PI/2;
