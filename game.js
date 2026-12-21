@@ -5818,19 +5818,22 @@ block(x,y,z,.19,.17,.173,c);
 for(const k of [-1,1])block(x+k*.052,y-.002,z,.013,.176,.18,cream);
 }
 facilityPart(site,spec.id,parts=>{
-const {block,part,cube,tree,flowers,ball}=parts;
+const {block,part,cube,tree,ball}=parts;
 const drum=new THREE.CylinderGeometry(.5,.5,1,16);
 block(0,0,0,2,.084,2,0xd5c7ad);
 block(0,.084,0,1.93,.017,1.93,0x738e43);
 block(0,.09,0,1.654,.019,1.92,0x92918a);
 for(const side of [-1,1]){
-tree(side*.85,.101,-.658,.47);
-flowers(side*.706,.102,.84,.386);
-block(side*.435,.107,.918,.068,.264,.065,cream);
-block(side*.68,.27,.916,.43,.023,.025,forest);
-for(let i=0;i<8;i++)block(side*(.483+i*.055),.1,.916,.015,.176,.016,forest);
-block(side*.912,.255,-.021,.018,.021,1.81,forest);
-for(let j=0;j<12;j++)block(side*.912,.103,-.86+j*.155,.015,.169,.015,forest);
+tree(side*.862,.105,-.062,.614);
+block(side*.69,.103,.854,.436,.178,.137,0x75a62e);
+block(side*.899,.103,-.033,.089,.132,1.738,0x72a132);
+for(const pos of [.445,.916]){
+block(side*pos,.105,.913,.075,.303,.086,cream);
+block(side*pos,.408,.913,.085,.021,.097,0xe8c8a1);
+}
+// Leaves of the open gate extend into the lot.
+for(const y of [.139,.355])block(side*.428,y,.793,.024,.023,.249,forest);
+for(let i=0;i<6;i++)block(side*.428,.14,.675+i*.044,.017,.226,.019,forest);
 }
 for(let j=-4;j<=4;j++)part(new THREE.BoxGeometry(.043,.007,.118).rotateY(-.43),j*.084,.112,.886,1,1,1,gold);
 function bin(x,z,w,c){
@@ -5841,80 +5844,105 @@ for(const k of [-1,1])block(x+k*w*.341,.109,z+.069,.034,.042,.036,dark);
 if(depot){
 block(0,.108,-.805,1.525,.713,.058,0xb2ad94);
 for(const k of [-1,1]){
-block(k*.736,.11,-.499,.052,.691,.63,forest);
+block(k*.736,.11,-.499,.052,.691,.63,cream);
 block(k*.613,.111,.32,.023,.006,.783,cream);
-block(k*.311,.738,-.258,.298,.052,.048,0xffd970);
+block(k*.311,.738,-.189,.298,.052,.048,0xffd970);
 }
-part(cube,0,.842,-.485,1.652,.071,.792,green,.166);
-for(let j=-6;j<=6;j++)part(cube,j*.123,.887,-.486,.025,.019,.789,forest,.166);
-bins.forEach((c,i)=>bin(-.532+i*.311,-.39,.259,c));
-for(let j=0;j<3;j++)part(ball,.418+(j%2)*.152,.201+(j===2?.13:0),-.369,.172,.213,.191,cream);
-for(let j=0;j<7;j++)block(.315+j*.054,.11,-.234,.012,.373,.014,metal);
-for(const y of [.119,.301,.471])block(.475,y,-.234,.347,.014,.017,metal);
+// Curved metal canopy with standing seams and a recessed gable vent.
+const arch=new THREE.Shape();
+arch.moveTo(-.765,0);
+arch.quadraticCurveTo(0,.85,.765,0);
+arch.closePath();
+part(new THREE.ExtrudeGeometry(arch,{depth:.692,bevelEnabled:false}),0,.797,-.839,1,1,1,cream);
+for(let i=0;i<14;i++){
+const x=(i-6.5)*.115,y=1.253-.72*x*x,angle=Math.atan(-1.44*x);
+part(cube,x,y,-.49,.115/Math.cos(angle)+.011,.052,.825,0x52c783,0,angle);
+part(cube,x,y+.029,-.49,.012,.013,.826,0x319468,0,angle);
+}
+block(0,.881,-.135,.366,.168,.026,metal);
+for(let j=0;j<4;j++)block(0,.903+j*.036,-.116,.32,.021,.016,dark);
+bins.forEach((c,i)=>bin(-.532+i*.311,-.324,.259,c));
+for(let j=0;j<3;j++)part(ball,.418+(j%2)*.152,.201+(j===2?.13:0),-.343,.172,.213,.191,cream);
+for(let j=0;j<7;j++)block(.315+j*.054,.11,-.226,.012,.373,.014,metal);
+for(const y of [.119,.301,.471])block(.475,y,-.226,.347,.014,.017,metal);
 return;
 }
 if(burner){
 block(0,.11,-.355,1.594,1.008,.965,cream);
-block(.653,.11,-.349,.276,1.024,.992,orange);
-block(-.149,.832,.136,1.216,.191,.033,glass);
-for(let j=-4;j<=4;j++)block(-.149+j*.131,.833,.158,.019,.19,.016,metal);
+block(0,.11,.044,.318,1.274,.336,orange);
+block(0,1.384,.044,.335,.033,.354,cream);
+for(let j=-1;j<=1;j++)block(j*.097,1.058,.216,.042,.206,.016,glass);
 block(.803,.77,-.362,.021,.195,.771,glass);
-block(-.144,.693,.182,1.19,.059,.19,orange);
-for(const x of [-.429,.14]){
+for(const x of [-.463,.463]){
+block(x,.818,.136,.526,.155,.033,glass);
+for(let j=-1;j<=1;j++)block(x+j*.132,.818,.155,.015,.155,.016,cream);
+block(x,.651,.182,.549,.046,.183,metal);
+block(x,.724,.162,.142,.032,.042,dark);
+block(x,.718,.185,.117,.017,.012,0xffc041);
 block(x,.111,.136,.481,.534,.025,dark);
 for(const sign of [-1,1]){
 block(x+sign*.24,.11,.166,.036,.545,.039,gold);
 for(let j=0;j<5;j++)part(cube,x+sign*.24,.155+j*.097,.188,.039,.046,.011,dark,0,-.34);
-block(x+sign*.23,.111,.469,.017,.006,.578,cream);
+block(x+sign*.23,.111,.408,.017,.006,.451,cream);
 }
 }
-block(.614,.11,.514,.334,.322,.337,cream);
-block(.614,.269,.688,.273,.106,.019,glass);
-block(.614,.432,.514,.395,.039,.398,orange);
+block(.678,.11,.523,.296,.322,.337,cream);
+block(.678,.269,.698,.239,.106,.019,glass);
+block(.678,.432,.523,.331,.039,.398,orange);
 for(const x of [-.493,-.073]){
 block(x,1.119,-.278,.308,.242,.338,metal);
 for(let j=0;j<4;j++)block(x,1.16+j*.042,-.098,.242,.021,.02,dark);
 }
+part(new THREE.TorusGeometry(.128,.043,8,14,Math.PI),.264,1.119,-.093,1,1,1,metal);
 part(new THREE.TorusGeometry(.21,.053,8,18,Math.PI),-.283,1.348,-.281,1,1,1,metal);
 for(let j=0;j<5;j++){
 const r=.187-j*.017;
 part(new THREE.CylinderGeometry(r-.017,r,.226,20),.443,1.231+.225*j,-.54,1,1,1,j%2?cream:0xd8381a);
 }
 part(drum,.443,2.245,-.54,.187,.011,.187,dark);
-part(drum,.443,2.055,-.54,.364,.026,.364,gold);
-for(let j=0;j<9;j++)block(.443+.168*Math.cos(j*.698),2.065,-.54+.168*Math.sin(j*.698),.012,.087,.012,gold);
-part(new THREE.TorusGeometry(.167,.011,5,20).rotateX(Math.PI/2),.443,2.15,-.54,1,1,1,gold);
+part(drum,.443,2.222,-.54,.231,.039,.231,0xc8341f);
 return;
 }
-// Solar sawtooth roof and sorting hall.
-block(0,.109,-.531,1.673,.911,.67,cream);
-block(0,.481,-.185,1.652,.54,.037,green);
-block(-.24,.519,-.157,1.134,.162,.021,glass);
-for(let j=-4;j<=4;j++)block(-.24+j*.124,.52,-.141,.015,.16,.015,forest);
-block(.843,.536,-.529,.017,.204,.557,glass);
-for(let j=0;j<4;j++){
-const x=-.627+j*.418;
-const profile=new THREE.Shape();
-profile.moveTo(-.209,0);profile.lineTo(.209,0);profile.lineTo(.209,.162);profile.closePath();
-part(new THREE.ExtrudeGeometry(profile,{depth:.669,bevelEnabled:false}),x,1.019,-.865,1,1,1,green);
-part(cube,x,1.108,-.53,.462,.035,.712,forest,0,.37);
-for(let k=-1;k<=1;k++)part(cube,x,1.135,-.53+k*.206,.382,.019,.19,0x233e79,0,.37);
+// Stepped green roofs and photovoltaic arrays.
+const turf=0x85b82c;
+function solar(x,y,z,w,d){
+const tilt=.31;
+part(cube,x,y,z,w,.027,d,cream,tilt);
+for(let j=-1;j<=1;j++)for(let i=0;i<6;i++){
+const dz=j*d*.31;
+part(cube,x+(i-2.5)*w*.16,y+.016-dz*Math.sin(tilt),z+.006+dz*Math.cos(tilt),w*.15,.01,d*.284,0x233e79,tilt);
 }
+}
+block(0,.11,-.541,1.652,1.028,.65,cream);
+block(.396,.855,-.21,.835,.153,.036,glass);
+block(.827,.801,-.533,.019,.186,.53,glass);
+for(let j=-3;j<=3;j++)block(.396+.105*j,.854,-.188,.013,.155,.018,green);
+block(0,1.138,-.541,1.624,.049,.619,turf);
+block(.267,1.186,-.59,1.01,.21,.474,cream);
+block(.267,1.396,-.59,.992,.039,.458,turf);
+for(const x of [.028,.503])solar(x,1.49,-.569,.431,.329);
+block(-.41,.11,-.422,.84,1.036,.86,cream);
+block(-.41,.11,.01,.726,1.007,.035,green);
+block(-.41,.435,.031,.679,.127,.018,glass);
+for(let j=-2;j<=2;j++)block(-.41+.116*j,.435,.042,.012,.128,.018,forest);
+block(-.41,1.146,-.422,.824,.041,.835,turf);
+solar(-.412,1.265,-.19,.692,.333);
 // Three arrows around the recycling emblem.
 for(let k=0;k<3;k++){
 const a=k*2*Math.PI/3;
-part(cube,-.099*Math.sin(a),.851+.099*Math.cos(a),-.142,.133,.038,.016,cream,0,a);
-part(new THREE.ConeGeometry(.045,.066,4),.082*Math.cos(a)-.099*Math.sin(a),.851+.082*Math.sin(a)+.099*Math.cos(a),-.141,1,1,.33,cream,0,a-Math.PI/2);
+part(cube,-.41-.115*Math.sin(a),.836+.115*Math.cos(a),.046,.161,.055,.032,cream,0,a);
+part(new THREE.ConeGeometry(.064,.083,4),-.41+.093*Math.cos(a)-.115*Math.sin(a),.836+.093*Math.sin(a)+.115*Math.cos(a),.046,1,1,.43,cream,0,a-Math.PI/2);
 }
-block(.424,.322,-.158,.323,.39,.035,dark);
+block(.396,.246,-.186,.735,.541,.072,dark);
+for(const x of [.18,.588])block(x,.751,-.134,.088,.034,.067,0xffd269);
 for(let i=0;i<3;i++){
 const x=-.688+.219*i;
-for(let j=0;j<2;j++)bale(parts,x,.115+j*.18,-.056,i===2?blue:card);
-bin(.334+i*.191,.58,.165,bins[i]);
+for(let j=0;j<2;j++)bale(parts,x,.115+j*.18,.137,i===2?blue:card);
+bin(.46+i*.147,.352,.125,[blue,gold,0xdc4330][i]);
 }
-part(cube,.426,.421,.202,.248,.057,.849,dark,beltAngle);
+part(cube,.222,.421,.202,.248,.057,.849,dark,beltAngle);
 for(const k of [-1,1]){
-const x=.426+k*.119;
+const x=.222+k*.119;
 part(cube,x,.504,.202,.017,.02,.849,gold,beltAngle);
 for(let j=0;j<4;j++){
 const z=.489-j*.185,h=.281+j*.128;
@@ -5922,11 +5950,11 @@ block(x,.11,z,.021,h-.11,.022,forest);
 block(x,h-.016,z,.013,.099,.014,gold);
 }
 }
-block(.426,.117,.523,.259,.107,.157,green);
+block(.222,.117,.523,.259,.107,.157,green);
 });
 if(depot){
 const truck=new THREE.Group();
-truck.position.set(-.026,.112,.274);truck.rotation.y=-.287;site.add(truck);
+truck.position.set(-.026,.112,.411);truck.rotation.y=-.163;site.add(truck);
 facilityPart(truck,'collection-truck',({block,part,cube})=>{
 block(0,.084,0,.39,.112,.809,dark);
 block(0,.164,.252,.379,.307,.307,cream);
@@ -5949,7 +5977,7 @@ const beacon=facilityPart(truck,'collection-beacon',({part})=>part(new THREE.Cyl
 beacon.material.emissive.setHex(0xff8f00);
 updates.push(t=>beacon.material.emissiveIntensity=.15+1.66*Math.pow(.5+.5*Math.sin(7*t),5));
 }else if(burner){
-for(const [i,x] of [-.429,.14].entries()){
+for(const [i,x] of [-.463,.463].entries()){
 const shutter=facilityPart(site,'burner-door',({block})=>{
 block(0,-1,0,.442,1,.022,metal);
 for(let j=1;j<=9;j++)block(0,-.1*j,.013,.438,.017,.014,0x5b6570);
@@ -5958,14 +5986,14 @@ shutter.position.set(x,.65,.162);
 updates.push(t=>shutter.scale.y=.048+.489*THREE.MathUtils.smoothstep(Math.cos(t*.59+i*2),-.72,.38));
 }
 for(let j=0;j<5;j++){
-const puff=facilityPart(site,'burner-plume',({part,ball})=>part(ball,0,0,0,1,1,1,0xd4d5d2));
+const puff=facilityPart(site,'burner-plume',({part})=>part(new THREE.SphereGeometry(.5,12,8),0,0,0,1,1,1,0xf5f5ff));
 puff.castShadow=puff.receiveShadow=false;
 puff.material.transparent=true;puff.material.depthWrite=false;
 updates.push(t=>{
 const u=(t*.314+j*.2)%1;
 puff.position.set(.443+.254*u*u,2.255+.697*u,-.54+.052*Math.sin(4*u));
 puff.scale.setScalar(.143+.357*u);
-puff.material.opacity=.61*Math.sin(Math.PI*u);
+puff.material.opacity=.82*Math.sin(Math.PI*u);
 });
 }
 }else{
@@ -5974,7 +6002,7 @@ const parcel=facilityPart(site,'sorting-'+i%3,({block})=>block(0,0,0,.106,.064,.
 parcel.rotation.x=beltAngle;
 updates.push(t=>{
 const u=(t*.235+i/7)%1;
-parcel.position.set(.426+(i%3-1)*.036,.227+.475*u,.564-.695*u);
+parcel.position.set(.222+(i%3-1)*.036,.227+.475*u,.564-.695*u);
 parcel.scale.setScalar(Math.min(1,u*19,(1-u)*19));
 });
 }
@@ -5997,8 +6025,8 @@ bale(parts,0,.02,.25,card);
 updates.push(t=>{
 const u=(t%14)/14;
 const travel=THREE.MathUtils.smoothstep(u,.105,.395)-THREE.MathUtils.smoothstep(u,.605,.895);
-lift.position.set(-.405+.178*travel,.111,.232+.273*travel);
-lift.rotation.y=.578;
+lift.position.set(-.442+.168*travel,.111,.415+.105*travel);
+lift.rotation.y=1.012;
 forks.position.y=.019+.119*Math.min(1,Math.abs(Math.sin(u*2*Math.PI))*2.5);
 });
 }
