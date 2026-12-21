@@ -11,7 +11,7 @@ const aliceUnverified={...alice,emailVerified:false};
 const sleep=()=>new Promise(resolve=>setImmediate(resolve));
 
 function browser({unsupported=[],friendError=false}={}){
-  const elements=new Map(),applied=[],writes=[],reads=[],attempts=[],friendSignIns=[];
+  const elements=new Map(),applied=[],writes=[],reads=[],attempts=[],friendSignIns=[],guestAvailability=[];
   const a={currentUser:remembered.get('auth')??null};
   let notify=null,persist=false,handlers={};
   const auth={
@@ -42,20 +42,23 @@ function browser({unsupported=[],friendError=false}={}){
     if(friendError)throw Error('friend service unavailable');
   }});
   vm.runInNewContext(source,{window,TextDecoder,TextEncoder,createTownFriendAPI,mockImport:async url=>url.endsWith('firebase-app.js')?{initializeApp:()=>({})}:url.endsWith('firebase-auth.js')?auth:fire});
-  const c=window.createTownCloud({snapshot:()=>'{"town":"guest"}',apply:raw=>{applied.push(JSON.parse(raw).town);return raw;},guest:()=>applied.push('guest')});
-  return {c,element,handlers,applied,writes,reads,attempts,friendSignIns};
+  const c=window.createTownCloud({snapshot:()=>'{"town":"guest"}',apply:raw=>{applied.push(JSON.parse(raw).town);return raw;},guest:()=>applied.push('guest'),guestAvailability:allowed=>guestAvailability.push(allowed)});
+  return {c,element,handlers,applied,writes,reads,attempts,friendSignIns,guestAvailability};
 }
 async function settle(){for(let i=0;i<8;i++)await sleep();}
 (async()=>{
   const first=browser();
+  assert.equal(first.guestAvailability.at(-1),false);
   assert.match(first.element('accountMenuStatus').textContent,/ログイン確認中/);
   await first.c.start();await settle();
   assert.deepEqual(first.attempts,['local']);
   assert.match(first.element('accountMenuStatus').textContent,/ゲスト/);
+  assert.equal(first.guestAvailability.at(-1),true);
   first.element('emailAddress').value=alice.email;
   first.element('emailPassword').value='mock-password';
   await first.handlers['emailAuthForm.submit']({preventDefault(){}});await settle();
   assert.deepEqual(first.applied,['Alice']);
+  assert.equal(first.guestAvailability.at(-1),false);
   assert.deepEqual(first.friendSignIns,['alice']);
   assert.equal(first.element('emailPassword').value,'');
   assert(!first.writes.some(([,v])=>v.includes('mock-password')));
@@ -68,6 +71,7 @@ async function settle(){for(let i=0;i<8;i++)await sleep();}
   await restarted.c.logout();await settle();
   assert.equal(restarted.c.active(),false);
   assert.deepEqual(restarted.applied,['Alice','guest']);
+  assert.equal(restarted.guestAvailability.at(-1),true);
   const loggedOut=browser();
   await loggedOut.c.start();await settle();
   assert.deepEqual(loggedOut.reads,[]);
@@ -78,6 +82,7 @@ async function settle(){for(let i=0;i<8;i++)await sleep();}
   assert.deepEqual(unverified.reads,[]);
   assert.deepEqual(unverified.friendSignIns,[]);
   assert.match(unverified.element('accountMenuStatus').textContent,/メール確認待ち/);
+  assert.equal(unverified.guestAvailability.at(-1),false);
   rememberClear();
   const fallback=browser({unsupported:['local']});await fallback.c.start();await settle();
   assert.deepEqual(fallback.attempts,['local','idb']);

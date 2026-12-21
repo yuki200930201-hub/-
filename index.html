@@ -134,6 +134,10 @@
       <button id="openFriends" class="action secondary" type="button" aria-haspopup="dialog" aria-controls="friendsDialog">👥 フレンド</button>
       <span id="accountMenuStatus" class="sub" aria-live="polite">ゲスト・端末保存</span>
     </div>
+    <div id="guestResourcesSettings" hidden>
+      <button id="toggleGuestResources" class="action secondary" type="button" aria-pressed="false" aria-describedby="guestResourcesHelp">∞ ゲスト無限モード：オフ</button>
+      <p id="guestResourcesHelp" class="sub">未解放のアイテムは使えないよ。再読み込みやログインでオフになるよ。所持数は変わらず、建てた建物などは通常どおり保存されるよ。</p>
+    </div>
     <div class="actions">
       <button id="save" class="action secondary">💾 セーブ</button>
       <button id="reset" class="action secondary">↻ 最初から</button>
@@ -445,7 +449,7 @@
 <div id="starterGuideCue" aria-hidden="true" hidden><span id="starterGuideCueLabel"></span></div>
 <script src="production-data.js?v=production-20261214"></script>
 <script src="friends.js?v=automatic-friend-code"></script>
-<script src="cloud-save.js?v=starter-finish-account"></script>
+<script src="cloud-save.js?v=guest-infinite-20261221"></script>
 <script src="trade-exchange.js?v=housing-electronics-20261217"></script>
 <script src="land-expansion.js?v=tap-land-expansion"></script>
 <script src="high-tech-data.js?v=reading-cloze-adaptive-1"></script>
@@ -453,6 +457,6 @@
 <script src="reading-bank.js?v=reading-bank-1"></script>
 <script src="reading-levels.js?v=reading-grades-5"></script>
 <script src="town-tax.js?v=town-tax-20261217"></script>
-<script src="game.js?v=water-20261221"></script>
+<script src="game.js?v=guest-infinite-20261221"></script>
 </body>
 </html>

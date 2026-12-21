@@ -149,6 +149,7 @@ el('emailReset').hidden=registration;
 for(const id of ['emailAddress','emailPassword','emailSubmit','emailModeSwitch','emailReset'])el(id).disabled=busy||emailWorking||!api;
 el('emailVerifyNote').hidden=!verify;
 if(session?.writing){for(const id of ['cloudSaveNow','cloudLoadRemote','cloudKeepLocal','googleSignOut'])el(id).disabled=true;}
+bridge.guestAvailability?.(!authPending&&!user&&!session&&!busy&&!emailWorking);
 }
 function showDialog(){if(!dialog().open)dialog().showModal();}
 function openAccount(){render();showDialog();}

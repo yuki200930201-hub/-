@@ -16,7 +16,7 @@ const exchangeLevel=type=>type==='land'?15:type==='housing'?30:8;
 const quizBasedFactory=facility=>facility==='factory'||facility===HIGH_TECH_FACTORY.id;
 const state={exchange:{land:{survey_map:2},park:5},materials:{iron:4}};
 let developer=false;
-const developerResourcesEnabled=()=>developer;
+const infiniteResourcesEnabled=()=>developer;
 const resourceCount=k=>state.materials[k]||0;
 `;
 const {source,count,items,state,setDev}=vm.runInNewContext(blocks+helpers+route+'\n({source:acquisitionSource,count:acquisitionCount,items:PRODUCTION_ITEMS,state,setDev:enabled=>{developer=enabled}})');

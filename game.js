@@ -2337,6 +2337,25 @@ const token=target===1?'smart_core':FUTURE_UPGRADE_ITEM[b.id];
 return {...item.nextUpgradeCost,[token]:1,[highTech]:target};
 }
 function developerResourcesEnabled(){return townCloud?.developerResourcesEnabled?.()===true;}
+// Guest opt-in is local to this page; never store the flag or synthetic balances.
+let guestUnlimited=false,guestModeAvailable=false;
+function guestInfiniteResourcesEnabled(){return guestModeAvailable&&guestUnlimited;}
+function infiniteResourcesEnabled(){return developerResourcesEnabled()||guestInfiniteResourcesEnabled();}
+function infiniteResourcesModeLabel(){return guestInfiniteResourcesEnabled()?'ゲスト無限モード':'開発者モード';}
+function renderGuestResources(){
+const row=document.getElementById('guestResourcesSettings');
+const toggle=document.getElementById('toggleGuestResources');
+row.hidden=!guestModeAvailable;
+toggle.setAttribute('aria-pressed',String(guestUnlimited));
+toggle.textContent=guestUnlimited?'∞ ゲスト無限モード：オン':'∞ ゲスト無限モード：オフ';
+}
+function updateGuestAvailability(available){
+const wasActive=guestInfiniteResourcesEnabled();
+guestModeAvailable=available===true;
+if(!guestModeAvailable)guestUnlimited=false;
+renderGuestResources();
+if(wasActive&&!guestUnlimited)update();
+}
 const DEVELOPER_TOWN_LEVEL=80;
 // Only the existing verified developer town is overridden at runtime.
 function refreshTownLevel(){
@@ -2344,7 +2363,7 @@ state.highestTownLevel=reachedTownLevel(state.population,state.highestTownLevel)
 state.level=developerResourcesEnabled()?DEVELOPER_TOWN_LEVEL:state.highestTownLevel;
 return state.level;
 }
-function resourceCount(k){return developerResourcesEnabled()&&resourceUnlocked(k)?Infinity:k==='coin'?state.coin:state.materials[k]||0}
+function resourceCount(k){return infiniteResourcesEnabled()&&resourceUnlocked(k)?Infinity:k==='coin'?state.coin:state.materials[k]||0}
 function resourceAmount(n){return n===Infinity?'∞':String(n);}
 function resourceLabel(k){return resourceAmount(resourceCount(k));}
 function materialUnlockLevel(k){
@@ -2354,7 +2373,7 @@ return item?Math.max(HIGH_TECH_FACTORY.unlockLevel,RESIDENTIAL_LEVELS[item.housi
 function resourceUnlocked(k){return k==='coin'||Object.hasOwn(MATERIALS,k)&&!MATERIALS[k].legacy&&state.level>=materialUnlockLevel(k);}
 function canPay(cost){return Object.entries(cost).every(([k,n])=>resourceUnlocked(k)&&resourceCount(k)>=n)}
 // Sandbox resources never change the actual finite inventory saved on disk or in Firestore.
-function changeResource(k,n){if(developerResourcesEnabled())return;if(k==='coin')state.coin+=n;else state.materials[k]+=n}
+function changeResource(k,n){if(infiniteResourcesEnabled())return;if(k==='coin')state.coin+=n;else state.materials[k]+=n}
 function pay(cost){if(!canPay(cost))return false;Object.entries(cost).forEach(([k,n])=>changeResource(k,-n));return true}
 function costLabel(cost){return Object.entries(cost).filter(([,n])=>n>0).map(([k,n])=>(k==='coin'?'🪙 コイン':MATERIALS[k].emoji+' '+MATERIALS[k].name)+' '+n).join(' ／ ')||'無料'}
 function cleanCost(value,fallback){if(!value||typeof value!=='object'||Array.isArray(value))return {...fallback};return Object.fromEntries(Object.entries(value).filter(([k,n])=>(k==='coin'||Object.prototype.hasOwnProperty.call(MATERIALS,k))&&Number.isSafeInteger(n)&&n>0))}
@@ -2384,7 +2403,7 @@ function acquisitionSource(k){
 function acquisitionCount(k){
   const landItem=Object.hasOwn(TRADE_EXCHANGE.land,k);
   if(!landItem&&k!=='park_coin')return resourceCount(k);
-  if(developerResourcesEnabled()&&state.level>=exchangeLevel(landItem?'land':'park'))return Infinity;
+  if(infiniteResourcesEnabled()&&state.level>=exchangeLevel(landItem?'land':'park'))return Infinity;
   return landItem?state.exchange.land[k]??0:state.exchange.park;
 }
 function renderAcquisitionShortages(root,cost){
@@ -2516,7 +2535,7 @@ const total=quantity*unit;
 const cost=mode==='buy'?{coin:total}:{[k]:quantity};
 const gain=mode==='buy'?{[k]:quantity}:{coin:total};
 if(!canPay(cost))return {total,error:mode==='buy'?'コインが足りないよ。':'持っている個数を超えているよ。'};
-if(!developerResourcesEnabled()&&Object.entries(gain).some(([id,n])=>!Number.isSafeInteger(resourceCount(id)+n)))return {total,error:'これ以上は持てないよ。'};
+if(!infiniteResourcesEnabled()&&Object.entries(gain).some(([id,n])=>!Number.isSafeInteger(resourceCount(id)+n)))return {total,error:'これ以上は持てないよ。'};
 return {total,cost,gain};
 }
 function renderTradeQuote(){
@@ -2612,7 +2631,7 @@ exchangeQuote.textContent=locked?'街Lv.'+height+' で解放':
 '渡す：'+labels+'\n受け取る：'+reward+(affordable?'':'\n必要な品物が足りないか、まだ解放されていないよ。');
 renderAcquisitionShortages(document.getElementById('exchangeShortages'),quote?.cost);
 const balance=type==='land'?state.exchange.land[k]:type==='housing'?resourceCount(k):state.exchange.park;
-exchangeSubmit.disabled=!affordable||(!developerResourcesEnabled()&&!Number.isSafeInteger(balance+quote.amount));
+exchangeSubmit.disabled=!affordable||(!infiniteResourcesEnabled()&&!Number.isSafeInteger(balance+quote.amount));
 return exchangeSubmit.disabled?null:quote;
 }
 function renderExchange(preferred){
@@ -2641,8 +2660,8 @@ const type=exchangeType.value,k=exchangeItem.value;
 const quote=renderExchangeQuote();if(!quote)return;
 const received=k;
 const label=type==='land'?TRADE_EXCHANGE.land[received]:type==='housing'?TRADE_EXCHANGE.housing[received]:TRADE_EXCHANGE.parkName;
-if(developerResourcesEnabled()){
-tradeNotice.textContent='試しに交換：'+label+' ×'+quote.amount+'。開発者モードのため所持数は変わらないよ。';return;
+if(infiniteResourcesEnabled()){
+tradeNotice.textContent='試しに交換：'+label+' ×'+quote.amount+'。'+infiniteResourcesModeLabel()+'のため所持数は変わらないよ。';return;
 }
 const beforeMaterials={...state.materials},beforeExchange=TRADE_EXCHANGE.clean(state.exchange);
 if(!pay(quote.cost))return;
@@ -2676,8 +2695,8 @@ function renderTownTax(){
 const tax=TOWN_TAX.quote(state.tax,Date.now());
 document.getElementById('taxAmount').textContent='受け取れる税収：'+tax.amount+' コイン';
 document.getElementById('taxCap').textContent='今の人口・満足度で、8時間あたり最大 '+tax.cap+' コイン';
-document.getElementById('taxStatus').textContent=!saveWritable?'セーブを読み込めないため受け取れないよ。':developerResourcesEnabled()?'開発者モードでは税収を受け取れないよ。':tax.cap===0?'人口や満足度が上がると税収が発生するよ。':tax.atCap?'上限までたまったよ。':tax.nextMs===null?'税収は10分ごとにたまるよ。':'次の加算まで約 '+Math.max(1,Math.ceil(tax.nextMs/60000))+' 分';
-taxCollect.disabled=!saveWritable||developerResourcesEnabled()||tax.amount===0;
+document.getElementById('taxStatus').textContent=!saveWritable?'セーブを読み込めないため受け取れないよ。':infiniteResourcesEnabled()?infiniteResourcesModeLabel()+'では税収を受け取れないよ。':tax.cap===0?'人口や満足度が上がると税収が発生するよ。':tax.atCap?'上限までたまったよ。':tax.nextMs===null?'税収は10分ごとにたまるよ。':'次の加算まで約 '+Math.max(1,Math.ceil(tax.nextMs/60000))+' 分';
+taxCollect.disabled=!saveWritable||infiniteResourcesEnabled()||tax.amount===0;
 }
 function openTownTax(anchor){
 if(state.grid[anchor]?.id!=='town_office'||taxDialog.open)return;
@@ -2689,7 +2708,7 @@ taxDialog.addEventListener('close',()=>{
  if(!taxDialog.open){clearInterval(taxTimer);taxTimer=null;taxAnchor=null;}
 });
 taxCollect.addEventListener('click',()=>{
-if(!taxDialog.open||state.grid[taxAnchor]?.id!=='town_office'||!saveWritable||developerResourcesEnabled())return;
+if(!taxDialog.open||state.grid[taxAnchor]?.id!=='town_office'||!saveWritable||infiniteResourcesEnabled())return;
 const result=TOWN_TAX.collect(state.tax,Date.now());
 if(!result.amount||!Number.isSafeInteger(state.coin+result.amount))return;
 const previousTax=state.tax,previousCoin=state.coin;
@@ -2726,7 +2745,7 @@ tradeNotice.textContent='保存できなかったため、取引を取り消し�
 renderTradeQuote();return;
 }
 update();
-tradeNotice.textContent=PRODUCTION_ITEMS[k].name+' ×'+quantity+' を'+(tradeMode==='buy'?'購入':'売却')+'したよ。'+(developerResourcesEnabled()?'（開発者モード：通常の残高は変わらないよ）':'');
+tradeNotice.textContent=PRODUCTION_ITEMS[k].name+' ×'+quantity+' を'+(tradeMode==='buy'?'購入':'売却')+'したよ。'+(infiniteResourcesEnabled()?'（'+infiniteResourcesModeLabel()+'：通常の残高は変わらないよ）':'');
 tradeQuantity.value='1';renderTradeItems(k);
 });
 }
@@ -2753,7 +2772,7 @@ state.land.existing=[...new Set([...state.land.existing,...found])].filter(id=>!
 rebuildLandMask();
 }
 function grantFirstLandReward(){
-if(!saveWritable||state.land.starterGranted||state.highestTownLevel<TRADE_EXCHANGE.landLevel)return;
+if(!saveWritable||guestInfiniteResourcesEnabled()||state.land.starterGranted||state.highestTownLevel<TRADE_EXCHANGE.landLevel)return;
 state.land.starterGranted=true;
 for(const k of Object.keys(TRADE_EXCHANGE.land)){
 if(Number.isSafeInteger(state.exchange.land[k]+1))state.exchange.land[k]++;
@@ -2874,7 +2893,7 @@ const {plot,cost,eligible,enough,locked,canSave}=landQuote();
 if(!eligible||!enough||locked||!canSave){renderLandDialog();return;}
 const area=landTarget?'選んだ場所':LAND_EXPANSION.DIRECTIONS[landDirection.value]+'側';
 const previousWallet={...state.exchange.land};
-if(!developerResourcesEnabled()){
+if(!infiniteResourcesEnabled()){
 for(const k of Object.keys(TRADE_EXCHANGE.land))state.exchange.land[k]-=cost;
 }
 state.land.bought.push(plot.id);
@@ -2889,7 +2908,7 @@ toast('🗺️ '+area+'に8×8マスの区画を解放したよ！');
 }
 
 function updateMaterialInventory(){
-document.getElementById('materialSummary').textContent=state.level===1?'鉄 '+resourceLabel('iron'):'資材・商品'+(developerResourcesEnabled()?' ∞':'');
+document.getElementById('materialSummary').textContent=state.level===1?'鉄 '+resourceLabel('iron'):'資材・商品'+(infiniteResourcesEnabled()?' ∞':'');
 if(!materialsDialog.open)return;
 const root=document.getElementById('materialInventory');root.replaceChildren();
 const entries=Object.entries(MATERIALS).filter(([k])=>resourceUnlocked(k));
@@ -2906,7 +2925,7 @@ const amount=document.createElement('strong');amount.textContent=resourceLabel(k
 }
 root.appendChild(section);
 }
-if(developerResourcesEnabled()){
+if(infiniteResourcesEnabled()){
 const section=document.createElement('section');section.className='material-inventory-group';
 const heading=document.createElement('h3');heading.textContent='土地拡張・公園用アイテム';section.append(heading);
 const special=[...Object.entries(TRADE_EXCHANGE.land),['park_coin',TRADE_EXCHANGE.parkName]];
@@ -3089,7 +3108,7 @@ const facility=activeProductionFacility(),recipe=productionRecipe(facility,k);
 if(!facility||!recipe||!resourceUnlocked(k))return false;
 const exchange=facility===HIGH_TECH_FACTORY.id;
 const previous=exchange?{...state.materials}:null;
-if(exchange&&!developerResourcesEnabled()&&!Number.isSafeInteger(resourceCount(k)+recipe.amount))return false;
+if(exchange&&!infiniteResourcesEnabled()&&!Number.isSafeInteger(resourceCount(k)+recipe.amount))return false;
 if(!pay(recipe.cost)){renderProductionChoices();return false;}
 changeResource(k,recipe.amount);
 if(exchange&&!save(false)){state.materials=previous;renderProductionChoices();return false;}
@@ -6649,7 +6668,7 @@ showResidentialDetails(anchor);
 return;
 }
 if(!pay(cost))return;
-if(target===1)item.constructionCost=developerResourcesEnabled()?{}:{...cost};
+if(target===1)item.constructionCost=infiniteResourcesEnabled()?{}:{...cost};
 delete item.nextUpgradeCost;
 const previousLevel=state.level;
 state.population+=next.pop-residentialStats(item,b).pop;
@@ -6743,7 +6762,7 @@ const footprint=[];
 for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)footprint.push((row+dr)*MAP_COLS+col+dc);
 const cost=constructionCost(b);if(!pay(cost))return false;state.population+=RESIDENTIAL_LEVELS[b.id]?0:b.pop;
 const seed=Number.isInteger(seedOverride)?seedOverride:Math.floor(Math.random()*2147483646)+1;
-state.grid[i]={id:b.id,seed,constructionCost:developerResourcesEnabled()?{}:cost};
+state.grid[i]={id:b.id,seed,constructionCost:infiniteResourcesEnabled()?{}:cost};
 if(RESIDENTIAL_LEVELS[b.id])state.grid[i].residentialLevel=0;
 footprint.slice(1).forEach(index=>{state.grid[index]={id:'occupied',anchor:i};});
 const previousLevel=state.level,lv=refreshTownLevel();
@@ -7072,9 +7091,16 @@ layout.fill(color,i+row*MAP_COLS,i+row*MAP_COLS+b.cols);
 });
 return {layout:layout.join(''),cols:MAP_COLS,rows:MAP_ROWS};
 }
+document.getElementById('toggleGuestResources').addEventListener('click',()=>{
+if(!guestModeAvailable)return;
+guestUnlimited=!guestUnlimited;
+renderGuestResources();
+update();
+toast(guestUnlimited?'∞ ゲスト無限モードをオンにしたよ。':'ゲスト無限モードをオフにしたよ。');
+});
 if(typeof window.createTownCloud==='function'){
-townCloud=window.createTownCloud({snapshot:()=>saveWritable?townSnapshot():null,blank:blankTownSnapshot,apply:applyCloudTown,guest:restoreGuestTown,refreshResources:update});
+townCloud=window.createTownCloud({snapshot:()=>saveWritable?townSnapshot():null,blank:blankTownSnapshot,apply:applyCloudTown,guest:restoreGuestTown,refreshResources:update,guestAvailability:updateGuestAvailability});
 townCloud.start();
-}
+}else updateGuestAvailability(true);
 if(typeof window.setupTownFriends==='function')window.setupTownFriends(()=>townCloud?.friendSession(),townVisitLayout);
 })();
