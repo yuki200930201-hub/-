@@ -70,9 +70,8 @@ const INFRA_CATEGORY_CAPACITY={
 '医療':'healthCapacity','消防':'fireCapacity','ゴミ処理':'garbageCapacity'
 };
 const BUILDINGS=[
-{id:'park',name:'公園',emoji:'🌳',wood:1,coin:0,pop:2,cols:3,rows:3},
+...TownLeisure.sites,
 {id:'house',name:'家',emoji:'🏠',wood:2,coin:0,pop:5,serviceDemand:10,cols:2,rows:2},
-{id:'cafe',name:'カフェ',emoji:'☕',wood:3,coin:2,pop:12,cols:2,rows:3},
 {id:'tower',name:'ビル',emoji:'🏢',wood:5,coin:4,pop:25,serviceDemand:30,cols:2,rows:2},
 {id:'future_home',name:'スマートハウス',emoji:'🌐',pop:100,serviceDemand:110,cols:3,rows:3},
 {id:'eco_tower',name:'エコタワー',emoji:'🌿',pop:140,serviceDemand:100,cols:3,rows:3},
@@ -115,7 +114,8 @@ const BUILDINGS=[
 const ROAD={id:'road',name:'道路',emoji:'🛣️',wood:0,coin:0,pop:0};
 const BUILDING_CATEGORIES=[
 {name:'住宅',emoji:'🏠',ids:['house','tower','future_home','eco_tower','mega_tower']},
-{name:'環境',emoji:'🌳',ids:['park']},
+{name:'公園',emoji:'🌳',ids:TownLeisure.ids.slice(0,8)},
+{name:'娯楽',emoji:'🎡',ids:TownLeisure.ids.slice(8)},
 {name:'警察',emoji:'🚓',ids:['police_hq','police_station','koban']},
 {name:'医療',emoji:'🏥',ids:['clinic','hospital','university_hospital']},
 {name:'消防',emoji:'🚒',ids:['small_fire_station','fire_station','central_fire_station']},
@@ -2289,6 +2289,7 @@ let state={mastery:{},tax:TOWN_TAX.clean(),wordMistakes:[],reviews:{},townName:'
 // wood/coin の旧定義は旧建物の返金互換に使い、新しい費用はこの関数で管理。
 function legacyCost(b){return Object.fromEntries(Object.entries({wood:b.wood||0,coin:b.coin||0}).filter(([,n])=>n>0))}
 function constructionCost(b){
+if(b.leisureCost)return {...b.leisureCost};
 if(RESIDENTIAL_LEVELS[b.id])return {};
 if(PRODUCTION_FACILITIES.has(b.id))return {};
 if(['policeCapacity','healthCapacity','fireCapacity','waterCapacity','powerCapacity','garbageCapacity','sewageCapacity'].some(k=>b[k]))return {coin:b.coin};
@@ -2363,20 +2364,20 @@ state.highestTownLevel=reachedTownLevel(state.population,state.highestTownLevel)
 state.level=developerResourcesEnabled()?DEVELOPER_TOWN_LEVEL:state.highestTownLevel;
 return state.level;
 }
-function resourceCount(k){return infiniteResourcesEnabled()&&resourceUnlocked(k)?Infinity:k==='coin'?state.coin:state.materials[k]||0}
+function resourceCount(k){if(k==='park_coin')return acquisitionCount(k);return infiniteResourcesEnabled()&&resourceUnlocked(k)?Infinity:k==='coin'?state.coin:state.materials[k]||0}
 function resourceAmount(n){return n===Infinity?'∞':String(n);}
 function resourceLabel(k){return resourceAmount(resourceCount(k));}
 function materialUnlockLevel(k){
 const item=Object.hasOwn(HIGH_TECH_ITEMS,k)?HIGH_TECH_ITEMS[k]:null;
 return item?Math.max(HIGH_TECH_FACTORY.unlockLevel,RESIDENTIAL_LEVELS[item.housing][0].playerLevel):MATERIALS[k]?.level??Infinity;
 }
-function resourceUnlocked(k){return k==='coin'||Object.hasOwn(MATERIALS,k)&&!MATERIALS[k].legacy&&state.level>=materialUnlockLevel(k);}
+function resourceUnlocked(k){if(k==='park_coin')return state.level>=exchangeLevel('park');return k==='coin'||Object.hasOwn(MATERIALS,k)&&!MATERIALS[k].legacy&&state.level>=materialUnlockLevel(k);}
 function canPay(cost){return Object.entries(cost).every(([k,n])=>resourceUnlocked(k)&&resourceCount(k)>=n)}
 // Sandbox resources never change the actual finite inventory saved on disk or in Firestore.
-function changeResource(k,n){if(infiniteResourcesEnabled())return;if(k==='coin')state.coin+=n;else state.materials[k]+=n}
+function changeResource(k,n){if(infiniteResourcesEnabled())return;if(k==='park_coin')state.exchange.park+=n;else if(k==='coin')state.coin+=n;else state.materials[k]+=n}
 function pay(cost){if(!canPay(cost))return false;Object.entries(cost).forEach(([k,n])=>changeResource(k,-n));return true}
-function costLabel(cost){return Object.entries(cost).filter(([,n])=>n>0).map(([k,n])=>(k==='coin'?'🪙 コイン':MATERIALS[k].emoji+' '+MATERIALS[k].name)+' '+n).join(' ／ ')||'無料'}
-function cleanCost(value,fallback){if(!value||typeof value!=='object'||Array.isArray(value))return {...fallback};return Object.fromEntries(Object.entries(value).filter(([k,n])=>(k==='coin'||Object.prototype.hasOwnProperty.call(MATERIALS,k))&&Number.isSafeInteger(n)&&n>0))}
+function costLabel(cost){return Object.entries(cost).filter(([,n])=>n>0).map(([k,n])=>(k==='coin'?'🪙 コイン':k==='park_coin'?'🍀 '+TRADE_EXCHANGE.parkName:MATERIALS[k].emoji+' '+MATERIALS[k].name)+' '+n).join(' ／ ')||'無料'}
+function cleanCost(value,fallback){if(!value||typeof value!=='object'||Array.isArray(value))return {...fallback};return Object.fromEntries(Object.entries(value).filter(([k,n])=>(k==='coin'||k==='park_coin'||Object.prototype.hasOwnProperty.call(MATERIALS,k))&&Number.isSafeInteger(n)&&n>0))}
 function refundCost(item,b){return Object.fromEntries(Object.entries(cleanCost(item.constructionCost,legacyCost(b))).map(([k,n])=>[k,Math.floor(n/2)]).filter(([,n])=>n>0))}
 function credit(cost){Object.entries(cost).forEach(([k,n])=>changeResource(k,n))}
 // This only opens a screen. Production, purchases and exchanges still require
@@ -3953,7 +3954,7 @@ starterFinishPending=false;
 starterGuideOpen=state.starterGuide==='active';
 state.selected=null;state.moveSource=null;state.infraGuideFocus=[];
 for(const dialog of document.querySelectorAll('.hud-dialog[open]')){if(dialog.id!=='accountDialog')dialog.close();}
-if(scene){refreshLandOverlay();meshes.forEach(m=>{if(m)scene.remove(m)});meshes=Array(TOTAL).fill(null);sync();}
+if(scene){refreshLandOverlay();meshes.forEach(m=>{if(m){m.disposeLeisure?.();scene.remove(m)}});meshes=Array(TOTAL).fill(null);sync();}
 setMenuOpen(false);update();
 }
 function applyCloudTown(raw){
@@ -3990,7 +3991,7 @@ btn.className='build'+(state.selected===b.id?' selected':'')+(b.id==='road'?' ro
 btn.dataset.buildId=b.id;
 btn.classList.toggle('starter-guide-target',b.id===target);
 btn.disabled=locked||(!affordable&&state.selected!==b.id)||(atLimit&&state.selected!==b.id);
-const detail=b.serviceDemand?'<small>建設予定地 Lv.0</small><small>完成時：需要 '+b.serviceDemand+' ／ 人口 +'+b.pop+'人</small>':(b.policeCapacity?'<small>警察供給 '+b.policeCapacity+'</small>':(b.healthCapacity?'<small>医療供給 '+b.healthCapacity+'</small>':(b.waterCapacity?'<small>水道供給 '+b.waterCapacity+'</small>':(b.garbageCapacity?'<small>ゴミ処理 '+b.garbageCapacity+'</small>':(b.sewageCapacity?'<small>下水処理 '+b.sewageCapacity+'</small>':(b.fireCapacity?'<small>消防能力 '+b.fireCapacity+'</small>':(b.powerCapacity?'<small>電力供給 '+b.powerCapacity+'</small>':'<small>'+(Number.isFinite(limit)?limitLabel:'人口 +'+b.pop)+'</small>')))))));
+const detail=b.leisureCost&&!b.pop?'':b.serviceDemand?'<small>建設予定地 Lv.0</small><small>完成時：需要 '+b.serviceDemand+' ／ 人口 +'+b.pop+'人</small>':(b.policeCapacity?'<small>警察供給 '+b.policeCapacity+'</small>':(b.healthCapacity?'<small>医療供給 '+b.healthCapacity+'</small>':(b.waterCapacity?'<small>水道供給 '+b.waterCapacity+'</small>':(b.garbageCapacity?'<small>ゴミ処理 '+b.garbageCapacity+'</small>':(b.sewageCapacity?'<small>下水処理 '+b.sewageCapacity+'</small>':(b.fireCapacity?'<small>消防能力 '+b.fireCapacity+'</small>':(b.powerCapacity?'<small>電力供給 '+b.powerCapacity+'</small>':'<small>'+(Number.isFinite(limit)?limitLabel:'人口 +'+b.pop)+'</small>')))))));
 btn.innerHTML='<span class="emoji">'+b.emoji+'</span><strong>'+b.name+'</strong>'+('<small>'+costLabel(constructionCost(b))+'</small>')+(b.coverage?'<small>'+(b.coverageType==='health'?'🩺':(b.coverageType==='fire'?'🚒':'🛡️'))+' 半径 '+b.coverage+'</small>':'')+(b.id==='road'?'<small>道路 1×1</small>':detail+'<small>敷地 '+b.cols+'×'+b.rows+'</small>');
 if(locked){
 const requirement=document.createElement('small');
@@ -4285,7 +4286,7 @@ mesh.instanceColor.needsUpdate=true;
 }
 // One vertex-coloured mesh per home. Keep materials independent for service and move tints.
 const civicIds=new Set(BUILDING_CATEGORIES.find(category=>category.name==='行政').ids);
-function isRoadFacingFacility(b){return Boolean(PRODUCTION_FACILITIES.has(b.id)||civicIds.has(b.id)||b.powerCapacity||b.healthCapacity||b.policeCapacity||b.fireCapacity||b.waterCapacity||b.sewageCapacity||b.garbageCapacity)}
+function isRoadFacingFacility(b){return Boolean(b.leisureCost||PRODUCTION_FACILITIES.has(b.id)||civicIds.has(b.id)||b.powerCapacity||b.healthCapacity||b.policeCapacity||b.fireCapacity||b.waterCapacity||b.sewageCapacity||b.garbageCapacity)}
 const roadFacingBuildings=new Map(BUILDINGS.filter(b=>isRoadFacingFacility(b)||b.id==='house'||b.id==='tower'||b.id==='future_home'||b.id==='eco_tower'||b.id==='mega_tower').map(b=>[b.id,b]));
 const houseShapes=new Map();
 function makeHomeModel(id,level,seed){
@@ -6947,12 +6948,13 @@ return group;
 }
 
 function makeBuilding(id,seed,upgradeLevel=1){
+const leisure=roadFacingBuildings.get(id);
+if(leisure?.leisureCost)return TownLeisure.model(leisure,seed,CELL_SPACING);
 if(PRODUCTION_FACILITIES.has(id))return makeIndustry(roadFacingBuildings.get(id),seed);
 if(civicIds.has(id))return makeCivic(roadFacingBuildings.get(id),seed);
-const g=new THREE.Group(),rand=seededRandom(seed),pick=a=>a[Math.floor(rand()*a.length)],range=(a,b)=>a+rand()*(b-a);
+const g=new THREE.Group();
 const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.78});
 function box(w,h,d,c,y,x=0,z=0){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;g.add(m);return m}
-function add(mesh,x,y,z){mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;g.add(mesh);return mesh}
 if(upgradeLevel===0&&RESIDENTIAL_LEVELS[id]){
 const plot=BUILDINGS.find(b=>b.id===id);
 g.scale.set(plot.cols/2,1,plot.rows/2);
@@ -6965,21 +6967,6 @@ box(.065,.055,.065,0x514334,.21,x,z);
 box(.32,.16,.055,0xe8ac2d,.19,0,.47);
 box(.32,.03,.06,0x554334,.19,0,.47);
 return g;
-}
-if(id==='park'){
-box(1.58,.1,1.58,pick([0x4ade80,0x69ce83,0x8bd66f]),.08);
-const count=1+Math.floor(rand()*3);
-for(let i=0;i<count;i++){
-const s=range(.68,.92),x=(i-(count-1)/2)*.48+range(-.07,.07),z=range(-.27,.27),trunkH=range(.36,.57)*s;
-add(new THREE.Mesh(new THREE.CylinderGeometry(.07*s,.12*s,trunkH,7),mat(pick([0x92552d,0x79502f,0xa66a3e]))),x,.12+trunkH/2,z);
-const shape=Math.floor(rand()*3),leafColor=pick([0x159447,0x238b55,0x57a83d,0x79b84a,0x287b48]);
-let crown;
-if(shape===0)crown=new THREE.Mesh(new THREE.SphereGeometry(.36*s,10,9),mat(leafColor));
-else if(shape===1)crown=new THREE.Mesh(new THREE.IcosahedronGeometry(.39*s,0),mat(leafColor));
-else crown=new THREE.Mesh(new THREE.ConeGeometry(.39*s,.82*s,7),mat(leafColor));
-add(crown,x,.12+trunkH+.22*s,z);
-}
-for(let i=0;i<3;i++){const flower=add(new THREE.Mesh(new THREE.SphereGeometry(.055,7,6),mat(pick([0xffe08a,0xffa6c8,0xffffff]))),range(-.62,.62),.17,range(-.62,.62));flower.scale.set(1,.55,1)}
 }
 if(roadFacingBuildings.get(id)?.garbageCapacity)return makeWasteFacility(roadFacingBuildings.get(id),seed);
 if(roadFacingBuildings.get(id)?.sewageCapacity)return makeSewer(roadFacingBuildings.get(id),seed);
@@ -6994,21 +6981,6 @@ if(roadFacingBuildings.has(id)){
 g.add(makeHomeModel(id,upgradeLevel,seed));
 return g;
 }
-if(id==='cafe'){
-const w=range(1.05,1.36),d=range(.95,1.25),h=range(.78,1.04);
-const wall=pick([0xffdf9e,0xffefcf,0xd8eddf,0xf8d7df,0xd9eaff]),trim=pick([0x8b5b3d,0x5d7185,0xa65c51,0x527b61]);
-box(w,h,d,wall,.08+h/2);box(w+.14,.14,d+.14,trim,.08+h+.08);
-const awning=pick([0xe76b58,0x4b9fc8,0x6ba86e,0xb17ac7,0xe6a43c]);
-box(w+.2,.12,.42,awning,.08+h-.04,0,d/2+.18);
-for(let x=-w*.4;x<=w*.4;x+=w*.2){box(w*.095,.13,.43,pick([0xffffff,0xfff1d6]),.08+h-.035,x,d/2+.18)}
-box(w*.64,.2,.07,pick([0xffffff,0xfff7dc,0x263b50]),.08+h+.28,0,d/2+.09);
-const windowColor=pick([0x85cbed,0x94d9cf,0xfff0a8]);
-for(const x of [-w*.32,w*.32])box(w*.2,h*.28,.04,windowColor,.08+h*.53,x,d/2+.025);
-box(.24,.34,.055,trim,.08+.18,0,d/2+.05);
-}
-g.rotation.y=Math.floor(rand()*4)*Math.PI/2;
-const spec=BUILDINGS.find(b=>b.id===id),base={park:[1.58,1.58],cafe:[1.56,1.45]}[id]||[1,1];
-g.scale.set(spec.cols*CELL_SPACING*.9/base[0],1,spec.rows*CELL_SPACING*.9/base[1]);
 return g;
 }
 function isRoad(i){return !!state.grid[i]&&state.grid[i].id==='road'}
@@ -7169,7 +7141,7 @@ if(document.getElementById('levelProgressDialog').open)renderNextLevelUnlocks();
 }
 // 解放予定は実際の建築メニューと既存の解放条件から生成する。表示専用でゲーム判定は変えない。
 function costMaterialUnlockLevel(cost){
-return Math.max(1,...Object.entries(cost).filter(([key,amount])=>key!=='coin'&&amount>0).map(([key])=>MATERIALS[key]?.level??Infinity));
+return Math.max(1,...Object.entries(cost).filter(([key,amount])=>key!=='coin'&&amount>0).map(([key])=>key==='park_coin'?exchangeLevel('park'):MATERIALS[key]?.level??Infinity));
 }
 function featureUnlocks(){
 return [
@@ -7406,7 +7378,7 @@ refreshLandscape();
 for(let i=0;i<TOTAL;i++){
 const item=state.grid[i];
 if(meshes[i]&&roadFacingBuildings.has(item?.id)&&residentialLevel(item)>0)faceEntranceToRoad(meshes[i],i,roadFacingBuildings.get(item.id));
-if(meshes[i]&&(!item||item.id==='occupied'||item.id==='road')){scene.remove(meshes[i]);meshes[i]=null;}
+if(meshes[i]&&(!item||item.id==='occupied'||item.id==='road')){meshes[i].disposeLeisure?.();scene.remove(meshes[i]);meshes[i]=null;}
 }
 state.grid.forEach((item,i)=>{
 if(!item||item.id==='occupied'||meshes[i])return;
@@ -7723,6 +7695,7 @@ let previousFrame=performance.now();
 const now=performance.now(),seconds=now*.001;
 updateEdgePan(Math.min((now-previousFrame)*.001,.05));
 previousFrame=now;
+placementGhost?.tickFacility?.(seconds);
 meshes.forEach(m=>{
 if(m?.tickFacility)m.tickFacility(seconds);
 if(m&&m.scale.x<(m.userData.targetScale||1)-.005){const target=m.userData.targetScale||1;m.scale.x+=(target-m.scale.x)*.14;m.scale.y+=(1-m.scale.y)*.14;m.scale.z+=(target-m.scale.z)*.14}});ocean.material.uniforms.time.value=performance.now()*.001;controls.update();renderer.render(scene,camera);updateStarterGuideCue();showStarterFinish()})();
@@ -8279,7 +8252,7 @@ if(!cell||cell.id==='occupied')return;
 if(cell.id==='road'){layout[i]='1';return;}
 const b=BUILDINGS.find(spec=>spec.id===cell.id);
 if(!b)return;
-const color=RESIDENTIAL_LEVELS[b.id]?(residentialLevel(cell)===0?'3':'2'):b.id==='park'?'6':industry.has(b.id)?'4':'5';
+const color=RESIDENTIAL_LEVELS[b.id]?(residentialLevel(cell)===0?'3':'2'):b.leisureCost?'6':industry.has(b.id)?'4':'5';
 for(let row=0;row<b.rows;row++){
 layout.fill(color,i+row*MAP_COLS,i+row*MAP_COLS+b.cols);
 }
