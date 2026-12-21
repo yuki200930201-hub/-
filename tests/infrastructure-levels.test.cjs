@@ -37,6 +37,14 @@ test('all 25 facilities honor both the category floor and the existing higher li
  assert.equal(value('future_home'),30);
 });
 const req=()=>({playerLevel:4});
+test('the nine police, health and fire facilities have 8, 16 and 24 cell radii',()=>{
+  const actual=Object.fromEntries(api.BUILDINGS.filter(b=>b.coverage).map(b=>[b.id,b.coverage]));
+  assert.deepEqual(actual,{
+    koban:8,police_station:16,police_hq:24,
+    clinic:8,hospital:16,university_hospital:24,
+    small_fire_station:8,fire_station:16,central_fire_station:24
+  });
+});
 const keys=x=>Array.from(x,service=>service.capacityKey);
 const supply=['waterCapacity','powerCapacity'];
 function upgrade(target=3){return api.checkResidentialUpgrade(44,target,req(),{iron:1},{id:'house'});}

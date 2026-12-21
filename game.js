@@ -80,12 +80,12 @@ const BUILDINGS=[
 {id:'factory',name:'工場',emoji:'🏭',wood:0,coin:0,pop:0,cols:2,rows:2,maxCount:INDUSTRY_BUILD_LIMIT},
 {...HIGH_TECH_FACTORY,wood:0,coin:0,pop:0,cols:3,rows:3,maxCount:INDUSTRY_BUILD_LIMIT},
 ...PRODUCTION_STORES.map(({id,name,emoji,unlockLevel})=>({id,name,emoji,unlockLevel,wood:0,coin:0,pop:0,cols:2,rows:2,maxCount:INDUSTRY_BUILD_LIMIT})),
-{id:'police_hq',name:'警察本部',emoji:'🏢',wood:8,coin:8,pop:0,cols:3,rows:3,coverage:12,coverageRank:3,coverageType:'police',policeCapacity:400},
-{id:'police_station',name:'警察署',emoji:'🚔',wood:5,coin:4,pop:0,cols:2,rows:2,coverage:8,coverageRank:2,coverageType:'police',policeCapacity:200},
-{id:'koban',name:'交番',emoji:'🚨',wood:2,coin:2,pop:0,cols:1,rows:1,coverage:4,coverageRank:1,coverageType:'police',policeCapacity:100},
-{id:'clinic',name:'診療所',emoji:'🩺',wood:2,coin:2,pop:0,cols:2,rows:2,coverage:4,coverageRank:1,coverageType:'health',healthCapacity:100},
-{id:'hospital',name:'病院',emoji:'🏥',wood:5,coin:5,pop:0,cols:3,rows:3,coverage:8,coverageRank:2,coverageType:'health',healthCapacity:200},
-{id:'university_hospital',name:'大学病院',emoji:'🏨',wood:8,coin:8,pop:0,cols:4,rows:4,coverage:12,coverageRank:3,coverageType:'health',healthCapacity:400},
+{id:'police_hq',name:'警察本部',emoji:'🏢',wood:8,coin:8,pop:0,cols:3,rows:3,coverage:24,coverageRank:3,coverageType:'police',policeCapacity:400},
+{id:'police_station',name:'警察署',emoji:'🚔',wood:5,coin:4,pop:0,cols:2,rows:2,coverage:16,coverageRank:2,coverageType:'police',policeCapacity:200},
+{id:'koban',name:'交番',emoji:'🚨',wood:2,coin:2,pop:0,cols:1,rows:1,coverage:8,coverageRank:1,coverageType:'police',policeCapacity:100},
+{id:'clinic',name:'診療所',emoji:'🩺',wood:2,coin:2,pop:0,cols:2,rows:2,coverage:8,coverageRank:1,coverageType:'health',healthCapacity:100},
+{id:'hospital',name:'病院',emoji:'🏥',wood:5,coin:5,pop:0,cols:3,rows:3,coverage:16,coverageRank:2,coverageType:'health',healthCapacity:200},
+{id:'university_hospital',name:'大学病院',emoji:'🏨',wood:8,coin:8,pop:0,cols:4,rows:4,coverage:24,coverageRank:3,coverageType:'health',healthCapacity:400},
 {id:'water_tower',name:'貯水塔',emoji:'🗼',wood:4,coin:3,pop:0,cols:2,rows:2,waterCapacity:100},
 {id:'water_tank',name:'貯水槽',emoji:'🛢️',wood:6,coin:5,pop:0,cols:3,rows:3,waterCapacity:200},
 {id:'pumping_station',name:'ポンプ場',emoji:'🚰',wood:8,coin:7,pop:0,cols:4,rows:4,waterCapacity:400},
@@ -95,9 +95,9 @@ const BUILDINGS=[
 {id:'small_sewer_pipe',name:'小型下水パイプ',emoji:'🟤',wood:3,coin:2,pop:0,cols:2,rows:2,sewageCapacity:100},
 {id:'sewer_pipe',name:'下水パイプ',emoji:'🟫',wood:6,coin:5,pop:0,cols:3,rows:3,sewageCapacity:200},
 {id:'large_sewage_plant',name:'大型下水処理施設',emoji:'🏭',wood:10,coin:9,pop:0,cols:4,rows:4,sewageCapacity:400},
-{id:'small_fire_station',name:'小さな消防署',emoji:'🚒',wood:2,coin:2,pop:0,cols:2,rows:2,coverage:4,coverageRank:1,coverageType:'fire',fireCapacity:100},
-{id:'fire_station',name:'消防署',emoji:'🚒',wood:5,coin:4,pop:0,cols:3,rows:3,coverage:8,coverageRank:2,coverageType:'fire',fireCapacity:200},
-{id:'central_fire_station',name:'中央消防署',emoji:'🚒',wood:8,coin:8,pop:0,cols:4,rows:4,coverage:12,coverageRank:3,coverageType:'fire',fireCapacity:400},
+{id:'small_fire_station',name:'小さな消防署',emoji:'🚒',wood:2,coin:2,pop:0,cols:2,rows:2,coverage:8,coverageRank:1,coverageType:'fire',fireCapacity:100},
+{id:'fire_station',name:'消防署',emoji:'🚒',wood:5,coin:4,pop:0,cols:3,rows:3,coverage:16,coverageRank:2,coverageType:'fire',fireCapacity:200},
+{id:'central_fire_station',name:'中央消防署',emoji:'🚒',wood:8,coin:8,pop:0,cols:4,rows:4,coverage:24,coverageRank:3,coverageType:'fire',fireCapacity:400},
 {id:'wind_plant',name:'風力発電所',emoji:'🌬️',wood:4,coin:4,pop:0,cols:2,rows:2,powerCapacity:30},
 {id:'coal_plant',name:'石炭発電所',emoji:'🏭',wood:6,coin:6,pop:0,cols:3,rows:3,powerCapacity:50},
 {id:'large_wind_plant',name:'大型風力発電所',emoji:'🌪️',wood:7,coin:7,pop:0,cols:3,rows:3,powerCapacity:70},
@@ -2948,9 +2948,9 @@ let previewGesture=null;
 let pendingAction=null;
 let placementPreview=null,placementGhost=null,placementFootprint=null,placementOutline=null,placementCoverage=null,placementIndex=null,placementBuildingId=null,placementSeed=null;
 let roadPreviewGroup=null,roadPreviewGeometry=null,roadPreviewMaterial=null,roadPreviewCells=new Set(),roadPreviewLastIndex=null;
-let policeCoverageVisible=true,policeCoverageGroup=null,policeCoverageRanks=Array(TOTAL).fill(0);
-let healthCoverageVisible=true,healthCoverageGroup=null,healthCoverageRanks=Array(TOTAL).fill(0);
-let fireCoverageVisible=true,fireCoverageGroup=null,fireCoverageRanks=Array(TOTAL).fill(0);
+let policeCoverageVisible=true,policeCoverageGroup=null;
+let healthCoverageVisible=true,healthCoverageGroup=null;
+let fireCoverageVisible=true,fireCoverageGroup=null;
 let waterIndicatorsGroup=null,powerIndicatorsGroup=null,garbageIndicatorsGroup=null,sewageIndicatorsGroup=null;
 function toast(s){const el=document.getElementById('toast');el.textContent=s;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),1900)}
 function showActionConfirm(title,message,details,confirmLabel,onConfirm,icon='🏗️',cost=null){
@@ -6124,52 +6124,44 @@ new THREE.MeshBasicMaterial({color:0xe6ff80,transparent:true,opacity:.66,depthWr
 }
 return infrastructureCoverageMaterials;
 }
-function refreshPoliceCoverage(){
-if(!scene||!tiles.length)return;
-if(policeCoverageGroup){scene.remove(policeCoverageGroup);policeCoverageGroup=null;}
-policeCoverageRanks=calculateCoverage('police');
+let installedCoverageGeometry=null;
+function refreshCoverageOverlay(previous,type,category,visible,height,renderOrder){
+if(!scene||!tiles.length)return previous;
+if(previous){
+scene.remove(previous);
+previous.children.forEach(mesh=>mesh.dispose());
+}
 const menu=document.getElementById('gameMenu');
-const categoryActive=!!menu&&menu.classList.contains('open')&&renderMenu.activeCategory==='警察';
-if(!policeCoverageVisible||!categoryActive)return;
-policeCoverageGroup=new THREE.Group();
+if(!visible||!menu.classList.contains('open')||renderMenu.activeCategory!==category)return null;
 const materials=coverageMaterials();
-const planeGeometry=new THREE.PlaneGeometry(CELL_SIZE*.96,CELL_SIZE*.96);
-policeCoverageRanks.forEach((rank,i)=>{
-if(!rank)return;
-const tile=tiles[i],overlay=new THREE.Mesh(planeGeometry,materials[rank]);
-overlay.rotation.x=-Math.PI/2;overlay.position.set(tile.x,.073,tile.z);overlay.renderOrder=2;policeCoverageGroup.add(overlay);
+const cellsByRank=materials.map(()=>[]);
+calculateCoverage(type).forEach((rank,index)=>{if(rank)cellsByRank[rank].push(index);});
+installedCoverageGeometry??=new THREE.PlaneGeometry(CELL_SIZE*.96,CELL_SIZE*.96).rotateX(-Math.PI/2);
+const group=new THREE.Group(),matrix=new THREE.Matrix4();
+for(let rank=1;rank<materials.length;rank++){
+const cells=cellsByRank[rank];
+if(!cells.length)continue;
+const overlay=new THREE.InstancedMesh(installedCoverageGeometry,materials[rank],cells.length);
+overlay.frustumCulled=false;
+overlay.renderOrder=renderOrder;
+cells.forEach((index,i)=>{
+const tile=tiles[index];
+overlay.setMatrixAt(i,matrix.makeTranslation(tile.x,height,tile.z));
 });
-scene.add(policeCoverageGroup);
+overlay.instanceMatrix.needsUpdate=true;
+group.add(overlay);
+}
+scene.add(group);
+return group;
+}
+function refreshPoliceCoverage(){
+policeCoverageGroup=refreshCoverageOverlay(policeCoverageGroup,'police','警察',policeCoverageVisible,.073,2);
 }
 function refreshFireCoverage(){
-if(!scene||!tiles.length)return;
-if(fireCoverageGroup){scene.remove(fireCoverageGroup);fireCoverageGroup=null;}
-fireCoverageRanks=calculateCoverage('fire');
-const menu=document.getElementById('gameMenu');
-const categoryActive=!!menu&&menu.classList.contains('open')&&renderMenu.activeCategory==='消防';
-if(!fireCoverageVisible||!categoryActive)return;
-fireCoverageGroup=new THREE.Group();
-const materials=coverageMaterials();
-const planeGeometry=new THREE.PlaneGeometry(CELL_SIZE*.96,CELL_SIZE*.96);
-fireCoverageRanks.forEach((rank,i)=>{if(!rank)return;const tile=tiles[i],overlay=new THREE.Mesh(planeGeometry,materials[rank]);overlay.rotation.x=-Math.PI/2;overlay.position.set(tile.x,.081,tile.z);overlay.renderOrder=3;fireCoverageGroup.add(overlay);});
-scene.add(fireCoverageGroup);
+fireCoverageGroup=refreshCoverageOverlay(fireCoverageGroup,'fire','消防',fireCoverageVisible,.081,3);
 }
 function refreshHealthCoverage(){
-if(!scene||!tiles.length)return;
-if(healthCoverageGroup){scene.remove(healthCoverageGroup);healthCoverageGroup=null;}
-healthCoverageRanks=calculateCoverage('health');
-const menu=document.getElementById('gameMenu');
-const categoryActive=!!menu&&menu.classList.contains('open')&&renderMenu.activeCategory==='医療';
-if(!healthCoverageVisible||!categoryActive)return;
-healthCoverageGroup=new THREE.Group();
-const materials=coverageMaterials();
-const planeGeometry=new THREE.PlaneGeometry(CELL_SIZE*.96,CELL_SIZE*.96);
-healthCoverageRanks.forEach((rank,i)=>{
-if(!rank)return;
-const tile=tiles[i],overlay=new THREE.Mesh(planeGeometry,materials[rank]);
-overlay.rotation.x=-Math.PI/2;overlay.position.set(tile.x,.078,tile.z);overlay.renderOrder=3;healthCoverageGroup.add(overlay);
-});
-scene.add(healthCoverageGroup);
+healthCoverageGroup=refreshCoverageOverlay(healthCoverageGroup,'health','医療',healthCoverageVisible,.078,3);
 }
 
 function setBuildingMoveTint(mesh,active){
