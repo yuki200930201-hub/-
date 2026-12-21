@@ -41,17 +41,49 @@ const options = vm.runInNewContext(tokens+'\n'+requirements+'\n'+choicesCode+'\n
 for(const [level,expected] of [[29,[]],[30,['smart_core']],[42,['smart_core']],[43,['smart_core','eco_module']],[52,['smart_core','eco_module']],[53,['smart_core','eco_module','structure_unit']]]){
   assert.deepEqual(plain(options(level)).map(([id])=>id),expected);
 }
-const residentialCost = game.slice(game.indexOf('function residentialUpgradeCost('),game.indexOf('function developerResourcesEnabled('));
-const highMap=game.match(/^const HIGH_TECH_BY_HOUSING=.*$/m)[0];
-const getCost = vm.runInNewContext(read('high-tech-data.js')+'\n'+highMap+'\n'+tokens+'\n'+requirements+'\n'+residentialCost+'\n((id,target)=>residentialUpgradeCost({},{id},target))');
-assert.deepEqual(plain(getCost('future_home',1)),{iron:5,glass:4,electronic_parts:2,smart_core:1,insulated_glass:1});
-assert.equal(getCost('future_home',2).smart_core,1);
-assert.deepEqual(plain(getCost('eco_tower',1)),{iron:6,glass:5,electronic_parts:3,smart_core:1,green_panel:1});
-assert.deepEqual(plain(getCost('mega_tower',1)),{iron:7,glass:6,electronic_parts:4,smart_core:1,reinforced_frame:1});
-assert.equal(getCost('eco_tower',2).eco_module,1);
-assert.equal(getCost('eco_tower',2).smart_core,undefined);
-assert.equal(getCost('mega_tower',2).structure_unit,1);
-assert.equal(getCost('mega_tower',2).smart_core,undefined);
-
-for(const [id,key] of Object.entries({future_home:'insulated_glass',eco_tower:'green_panel',mega_tower:'reinforced_frame'}))
-  for(let level=1;level<=5;level++)assert.equal(getCost(id,level)[key],level);
+// The ordinary cost is rolled once when details open, then combined with fixed items.
+const section=(start,end)=>game.slice(game.indexOf(start),game.indexOf(end,game.indexOf(start)));
+const state={level:1};
+let saves=0;
+const {getCost,buildings,levels}=vm.runInNewContext([
+  read('production-data.js'),read('high-tech-data.js'),
+  section('const FUTURE_UPGRADE_ITEM=','function initialMaterials('),
+  section('const BUILDINGS=','const ROAD='),requirements,
+  section('function seededRandom(','function terrainNoise('),
+  section('function materialUnlockLevel(','function canPay('),
+  section('function rollHousingMaterials(','function developerResourcesEnabled('),
+  '({getCost:residentialUpgradeCost,buildings:BUILDINGS,levels:RESIDENTIAL_LEVELS})'
+].join('\n'),{TRADE_EXCHANGE:x,state,save:()=>saves++});
+const fixed={
+  future_home:['insulated_glass','smart_core'],
+  eco_tower:['green_panel','eco_module'],
+  mega_tower:['reinforced_frame','structure_unit']
+};
+const totals={
+  house:[2,2,3,4,6],tower:[5,5,7,9,12],future_home:[11,14,17,20,23],
+  eco_tower:[14,17,20,23,26],mega_tower:[17,20,23,26,29]
+};
+for(const [id,counts] of Object.entries(totals)){
+  const building=buildings.find(b=>b.id===id);
+  counts.forEach((units,i)=>{
+    const target=i+1,item={seed:37},before=saves;
+    state.level=levels[id][i].playerLevel-1;
+    assert.equal(getCost(item,building,target,true),null);
+    state.level++;
+    assert.equal(getCost(item,building,target),null);
+    const cost=plain(getCost(item,building,target,true));
+    const ordinary=plain(item.nextUpgradeCost);
+    assert.equal(Object.values(ordinary).reduce((sum,n)=>sum+n,0),units);
+    for(const [key,n] of Object.entries(ordinary)){
+      assert.ok(items[key]?.level<=state.level && Number.isInteger(n) && n>0);
+    }
+    if(id==='house' && target===1)assert.deepEqual(ordinary,{iron:2});
+    const [material,token]=fixed[id]||[];
+    const extra=material?{[material]:target,[target===1?'smart_core':token]:1}:{};
+    assert.deepEqual(cost,{...ordinary,...extra});
+    const restored=plain(item);
+    state.level=80;
+    assert.deepEqual(plain(getCost(restored,building,target,true)),cost);
+    assert.equal(saves,before+1);
+  });
+}

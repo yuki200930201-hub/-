@@ -2943,7 +2943,7 @@ function openMaterialInventory(){materialsDialog.showModal();updateMaterialInven
 let scene,camera,renderer,controls,raycaster,mouse,tiles=[],moveFootprint,meshes=Array(TOTAL).fill(null),down=null;
 const landscapeBatches=[];
 let cameraPanActive=false;
-const PLACEMENT_DRAG_THRESHOLD=10;
+const MAP_DRAG_THRESHOLD=10;
 let previewGesture=null;
 let pendingAction=null;
 let placementPreview=null,placementGhost=null,placementFootprint=null,placementOutline=null,placementCoverage=null,placementIndex=null,placementBuildingId=null,placementSeed=null;
@@ -3444,8 +3444,6 @@ const panel=document.getElementById('placementControls');
 if(panel){panel.classList.remove('open');panel.setAttribute('aria-hidden','true');}
 const shortages=document.getElementById('placementShortages');
 if(shortages){delete shortages.dataset.key;renderAcquisitionShortages(shortages,null);}
-const status=document.getElementById('toolStatus');
-if(status)status.classList.remove('placement-active');
 const confirm=document.getElementById('confirmPlacement');
 if(confirm)confirm.disabled=true;
 }
@@ -3564,7 +3562,6 @@ range.hidden=false;
 document.getElementById('cancelPlacement').setAttribute('aria-label','建築選択をキャンセル');
 document.getElementById('confirmPlacement').setAttribute('aria-label','この場所に建築する');
 document.getElementById('confirmPlacement').disabled=true;
-document.getElementById('toolStatus').classList.add('placement-active');
 const col=THREE.MathUtils.clamp(Math.round(((controls?.target.x??0)+MAP_OFFSET_X)/CELL_SPACING),0,MAP_COLS-b.cols);
 const row=THREE.MathUtils.clamp(Math.round(((controls?.target.z??0)+MAP_OFFSET_Z)/CELL_SPACING),0,MAP_ROWS-b.rows);
 updatePlacementPreview(row*MAP_COLS+col);
@@ -3762,7 +3759,7 @@ const dx=c-col,dz=r-row;
 if(Math.max(Math.abs(dx),Math.abs(dz))!==radius)continue;
 const distance=dx**2+dz**2;
 const candidate=r*MAP_COLS+c;
-if(distance>=closest||state.grid[candidate])continue;
+if(distance>=closest||state.grid[candidate]||!landCellOpen(candidate))continue;
 if(building&&!checkBuildingPlacement(candidate,building).valid)continue;
 index=candidate;closest=distance;
 }
@@ -7498,7 +7495,6 @@ document.addEventListener('visibilitychange',()=>{edgeMouse=null;});
 // iPadのSafariでも取りこぼさないよう、マップ領域でpointerdownを捕捉し、
 // pointerupはdocumentのcapture段階で受け取る（OrbitControlsのpointer処理より先）。
 let mapPointerDown=null;
-let lastMapTap=null;
 const mapPlane=new THREE.Plane(new THREE.Vector3(0,1,0),-0.06);
 function setMapRay(clientX,clientY){
 const rect=canvas.getBoundingClientRect();
@@ -7524,7 +7520,6 @@ return mapIndexForWorld(projectToMap(clientX,clientY));
 function handleMapTap(clientX,clientY){
 const index=getMapIndexAt(clientX,clientY);
 if(index<0){toast('マップのマスをタップしてね');return;}
-lastMapTap={x:clientX,y:clientY,time:Date.now()};
 if(placementPreview){
 if(!previewHit(clientX,clientY))updatePlacementPreview(index);
 return;
@@ -7605,29 +7600,26 @@ const hadControl=roadLongPressTriggered;
 roadLongPressTriggered=false;
 if(hadControl)syncCameraGestureMode();
 }
-const cameraPanToggle=document.getElementById('cameraPanToggle');
-cameraPanToggle.addEventListener('click',()=>{
-cameraPanActive=!cameraPanActive;
+function cancelMapGesture(){
 endRoadGesture();
 mapPointerDown=null;
 cancelPreviewGesture();
+}
+const cameraPanToggle=document.getElementById('cameraPanToggle');
+cameraPanToggle.addEventListener('click',()=>{
+cameraPanActive=!cameraPanActive;
+cancelMapGesture();
 syncCameraGestureMode();
 cameraPanToggle.setAttribute('aria-pressed',String(cameraPanActive));
 });
 canvas.addEventListener('pointerdown',e=>{
+// A second finger gives the whole gesture to OrbitControls, including the first finger's release.
+if(e.pointerType==='touch'&&e.isPrimary===false){cancelMapGesture();return;}
 if(placementPreview){
-if(e.pointerType==='touch'&&(e.isPrimary===false||(previewGesture&&e.pointerId!==previewGesture.id))){
-cancelPreviewGesture();
-return;
-}
 if((e.button===0||e.button===undefined)&&!previewGesture)beginPreviewGesture(e);
 return;
 }
 // Let OrbitControls see the initial pointer normally. Only a stationary hold claims the gesture.
-if(e.pointerType==='touch'&&(e.isPrimary===false||(mapPointerDown?.road&&mapPointerDown.id!==e.pointerId))){
-endRoadGesture();
-return;
-}
 if(cameraPanActive)return;
 if(e.button!==undefined&&e.button!==0){endRoadGesture();return;}
 if(e.isPrimary===false)return;
@@ -7649,13 +7641,13 @@ else beginRoadPlacementPreview(index);
 }
 },true);
 // Cancel drawing before OrbitControls handles a pinch; keep any already previewed segments.
-canvas.addEventListener('touchstart',e=>{if(e.touches.length>1)endRoadGesture();},{capture:true,passive:true});
+document.addEventListener('touchstart',e=>{if(e.touches.length>1)cancelMapGesture();},{capture:true,passive:true});
 canvas.addEventListener('wheel',()=>{if(!roadLongPressTriggered)endRoadGesture();},{capture:true,passive:true});
 document.addEventListener('pointermove',e=>{
 trackEdgeMouse(e);
 const gesture=previewGesture;
 if(gesture?.id===e.pointerId){
-if(!gesture.moved&&Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>PLACEMENT_DRAG_THRESHOLD){
+if(!gesture.moved&&Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>MAP_DRAG_THRESHOLD){
 gesture.moved=true;
 if(gesture.grabbed)updatePlacementPreview(placementIndex);
 }
@@ -7663,30 +7655,26 @@ if(gesture.grabbed&&gesture.moved)dragPreviewTo(e,gesture);
 return;
 }
 if(!mapPointerDown||mapPointerDown.id!==e.pointerId)return;
-if(mapPointerDown.road){
-if(state.selected!=='road'){endRoadGesture();return;}
+if(mapPointerDown.road&&state.selected!=='road'){endRoadGesture();return;}
 if(!roadLongPressTriggered){
-if(Math.hypot(e.clientX-mapPointerDown.x,e.clientY-mapPointerDown.y)>PLACEMENT_DRAG_THRESHOLD)endRoadGesture();
+// Once dragging starts, returning to the original tile must not count as a tap.
+if(Math.hypot(e.clientX-mapPointerDown.x,e.clientY-mapPointerDown.y)>MAP_DRAG_THRESHOLD)cancelMapGesture();
 return;
 }
 const index=getMapIndexAt(e.clientX,e.clientY);
 if(index>=0&&index!==roadPreviewLastIndex)extendRoadPlacementPreview(roadPreviewLastIndex,index);
-return;
-}
 },true);
-document.addEventListener('pointerup',e=>{
-trackEdgeMouse(e);
-if(previewGesture&&previewGesture.id===e.pointerId){
+function finishMapGesture(e,id){
+if(previewGesture&&previewGesture.id===id){
 const gesture=previewGesture;
 const distance=Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y);
-gesture.moved=gesture.moved||distance>PLACEMENT_DRAG_THRESHOLD;
+gesture.moved=gesture.moved||distance>MAP_DRAG_THRESHOLD;
 if(gesture.grabbed&&gesture.moved)dragPreviewTo(e,gesture);
 cancelPreviewGesture();
-lastMapTap={x:e.clientX,y:e.clientY,time:Date.now()};
 if(!gesture.grabbed&&!gesture.moved)handleMapTap(e.clientX,e.clientY);
 return;
 }
-if(!mapPointerDown||mapPointerDown.id!==e.pointerId)return;
+if(!mapPointerDown||mapPointerDown.id!==id)return;
 const start=mapPointerDown;
 if(start.road){
 if(roadLongPressTriggered&&state.selected==='road'){
@@ -7697,25 +7685,23 @@ endRoadGesture();
 return;
 }
 mapPointerDown=null;
-if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>30)return;
+if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>MAP_DRAG_THRESHOLD)return;
 handleMapTap(e.clientX,e.clientY);
+}
+document.addEventListener('pointerup',e=>{
+trackEdgeMouse(e);
+finishMapGesture(e,e.pointerId);
 },true);
-// iPad Safariでpointerupが取りこぼされた場合に備え、clickでも配置を拾う。
-// pointerup側で処理済みの同一タップは二重実行しない。
+// Safari may omit pointerup. Only finish an outstanding gesture, never replay a drag or pinch as a click.
 canvas.addEventListener('click',e=>{
-if((cameraPanActive&&!placementPreview)||state.selected==='road')return;
-if(lastMapTap&&Date.now()-lastMapTap.time<800&&Math.hypot(e.clientX-lastMapTap.x,e.clientY-lastMapTap.y)<30)return;
-handleMapTap(e.clientX,e.clientY);
+if(state.selected==='road'||(!previewGesture&&!mapPointerDown))return;
+finishMapGesture(e,previewGesture?.id??mapPointerDown.id);
 },true);
 document.addEventListener('pointercancel',e=>{
 edgeMouse=null;
-if(previewGesture?.id===e.pointerId)cancelPreviewGesture();
-if(mapPointerDown?.id===e.pointerId){
-endRoadGesture();
-mapPointerDown=null;
-}
+if(previewGesture?.id===e.pointerId||mapPointerDown?.id===e.pointerId)cancelMapGesture();
 },true);
-window.addEventListener('blur',()=>{edgeMouse=null;endRoadGesture();mapPointerDown=null;cancelPreviewGesture();});
+window.addEventListener('blur',()=>{edgeMouse=null;cancelMapGesture();});
 window.addEventListener('resize',()=>{const ww=el.clientWidth,hh=el.clientHeight;camera.aspect=ww/hh;camera.updateProjectionMatrix();renderer.setSize(ww,hh)});
 sync();
 let previousFrame=performance.now();

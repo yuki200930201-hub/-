@@ -70,8 +70,10 @@ button.secondary{background:#e9eff4;color:#536273}
 .actions{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
 .solved-line{margin-top:8px}
 .menu-foot{padding-top:9px;border-top:1px solid #e8eef1;font-size:10px;color:#93a0ad}
-#toolStatus{position:fixed;z-index:1000;left:50%;bottom:16px;width:max-content;max-width:calc(100vw - 28px);display:flex;align-items:center;gap:9px;padding:8px 10px 8px 13px;border:1px solid #ffffffc9;border-radius:30px;background:#ffffffdf;backdrop-filter:blur(10px);box-shadow:0 4px 18px #40566b20;color:#35445b;font-size:12px;font-weight:800;opacity:0;visibility:hidden;transform:translate(-50%,12px);pointer-events:none;transition:opacity .18s,transform .18s,visibility .18s}
-#toolStatus.show{opacity:1;visibility:visible;transform:translate(-50%,0);pointer-events:auto}
+/* Keep map actions above the active panel, even when its text wraps. */
+.map-controls{position:fixed;z-index:6;inset:auto 0 calc(12px + env(safe-area-inset-bottom));display:flex;flex-direction:column-reverse;align-items:center;gap:10px;pointer-events:none}
+#toolStatus{position:absolute;width:max-content;max-width:calc(100vw - 28px);display:flex;align-items:center;gap:9px;padding:8px 10px 8px 13px;border:1px solid #ffffffc9;border-radius:30px;background:#ffffffdf;backdrop-filter:blur(10px);box-shadow:0 4px 18px #40566b20;color:#35445b;font-size:12px;font-weight:800;opacity:0;visibility:hidden;transform:translateY(12px);pointer-events:none;transition:opacity .18s,transform .18s,visibility .18s}
+#toolStatus.show{position:relative;opacity:1;visibility:visible;transform:translateY(0);pointer-events:auto}
 .tool-status-cancel{position:relative;z-index:1001;flex:0 0 auto;border:0;border-radius:18px;padding:7px 12px;min-height:32px;background:#e8eef4;color:#526477;font:inherit;font-size:11px;font-weight:800;cursor:pointer;pointer-events:auto;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .tool-status-cancel:active{transform:scale(.97)}
 #toast{position:fixed;z-index:1002;left:50%;bottom:72px;max-width:calc(100vw - 30px);transform:translate(-50%,20px);padding:11px 18px;border-radius:30px;background:#334155;color:white;font-size:13px;text-align:center;opacity:0;transition:.2s;pointer-events:none}
@@ -94,7 +96,14 @@ button.secondary{background:#e9eff4;color:#536273}
 .side-menu{max-height:calc(100dvh - 82px);top:68px}
 .menu-section{padding-bottom:8px}
 .quizword{padding:7px;margin:6px 0}
-#toolStatus{bottom:8px}
+#starterGuide:not([hidden]){top:101px;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:5px;padding:6px 9px}
+.starter-guide-content{display:contents}
+#starterGuideProgress,#starterGuideTitle{grid-column:1;margin:0}
+#starterGuideText{grid-column:1/-1;line-height:1.4;margin-top:4px}
+#closeStarterGuide{grid-column:2;grid-row:1/3;padding:4px 8px}
+}
+@media(max-height:620px) and (orientation:portrait){
+#starterGuide{width:calc(100vw - 18px)}
 }
 /* 工場専用クイズ：通常メニューとは独立した画面 */
 #factoryQuizPanel{position:fixed;z-index:20;inset:0;display:flex;align-items:center;justify-content:center;padding:18px;background:#17253688;backdrop-filter:blur(5px);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s,visibility .2s}
@@ -195,7 +204,7 @@ button.secondary{background:#e9eff4;color:#536273}
 .build.move-tool.selected{border-color:#3498c9;background:#e1f5ff;box-shadow:0 0 0 2px #3498c933}
 
 /* 建物のドラッグ配置プレビュー */
-#placementControls{position:fixed;z-index:1001;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));width:min(510px,calc(100vw - 28px));display:none;align-items:center;gap:12px;padding:10px 12px;border:1px solid #ffffffd9;border-radius:18px;background:#ffffffed;backdrop-filter:blur(12px);box-shadow:0 8px 28px #24384b38;transform:translateX(-50%);pointer-events:auto}
+#placementControls{width:min(510px,calc(100vw - 28px));display:none;align-items:center;gap:12px;padding:10px 12px;border:1px solid #ffffffd9;border-radius:18px;background:#ffffffed;backdrop-filter:blur(12px);box-shadow:0 8px 28px #24384b38;pointer-events:auto}
 #placementControls.open{display:flex}
 .placement-info{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
 #placementTitle{color:#31475b;font-size:14px;font-weight:900;line-height:1.3}
@@ -206,9 +215,9 @@ button.secondary{background:#e9eff4;color:#536273}
 #confirmPlacement{background:#34a85c}
 #confirmPlacement:disabled{background:#aeb9c3;opacity:.7;cursor:not-allowed}
 .placement-buttons button:active:not(:disabled){transform:scale(.95)}
-#toolStatus.placement-active{display:none!important}
+#placementControls.open + #toolStatus{display:none}
 @media(max-width:520px){
-#placementControls{bottom:calc(10px + env(safe-area-inset-bottom));gap:8px;padding:9px 10px;border-radius:15px}
+#placementControls{gap:8px;padding:9px 10px;border-radius:15px}
 #placementTitle{font-size:13px}
 #placementStatus{font-size:10px}
 .placement-buttons{gap:6px}
@@ -218,13 +227,8 @@ button.secondary{background:#e9eff4;color:#536273}
 /* 上部HUDの詳細 */
 .hud-button{font-family:inherit;pointer-events:auto;cursor:pointer;touch-action:manipulation}
 .hud-button:focus-visible{outline:2px solid #24945a;outline-offset:2px}
-#cameraPanToggle{position:fixed;z-index:4;right:calc(12px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));min-height:44px}
+#cameraPanToggle{align-self:flex-end;margin-right:calc(12px + env(safe-area-inset-right));min-height:44px}
 #cameraPanToggle[aria-pressed="true"]{background:#30465f;border-color:#30465f;color:#fff}
-#toolStatus.show ~ #cameraPanToggle{bottom:calc(90px + env(safe-area-inset-bottom))}
-#placementControls.open ~ #cameraPanToggle{bottom:calc(108px + env(safe-area-inset-bottom))}
-@media(max-width:760px){
-#placementControls.open ~ #cameraPanToggle{bottom:calc(128px + env(safe-area-inset-bottom))}
-}
 .hud-dialog{width:min(390px,calc(100% - 28px));max-height:calc(100dvh - 28px);padding:16px;border:1px solid #dce8df;border-radius:20px;background:#fff;color:var(--ink);box-shadow:0 22px 70px #13263b66;overscroll-behavior:contain}
 .hud-dialog::backdrop{background:#17253688}
 .hud-dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
