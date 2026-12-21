@@ -46,7 +46,7 @@ const section=(start,end)=>game.slice(game.indexOf(start),game.indexOf(end,game.
 const state={level:1};
 let saves=0;
 const {getCost,buildings,levels}=vm.runInNewContext([
-  read('production-data.js'),read('high-tech-data.js'),
+  read('production-data.js'),read('high-tech-data.js'),read('leisure.js'),
   section('const FUTURE_UPGRADE_ITEM=','function initialMaterials('),
   section('const BUILDINGS=','const ROAD='),requirements,
   section('function seededRandom(','function terrainNoise('),
