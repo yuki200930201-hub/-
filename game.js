@@ -3455,7 +3455,7 @@ placementFootprint.material.opacity=result.valid?.24:.3;
 }
 if(placementOutline)placementOutline.material.color.copy(tint);
 if(placementGhost){
-if(b.powerCapacity||b.healthCapacity||b.policeCapacity)faceEntranceToRoad(placementGhost,index,b);
+if(b.powerCapacity||b.healthCapacity||b.policeCapacity||b.fireCapacity)faceEntranceToRoad(placementGhost,index,b);
 placementGhost.traverse(obj=>{
 if(!obj.material)return;
 const materials=Array.isArray(obj.material)?obj.material:[obj.material];
@@ -3488,7 +3488,7 @@ placementBuildingId=b.id;
 placementSeed=Math.floor(Math.random()*2147483646)+1;
 placementPreview=new THREE.Group();
 placementGhost=makeBuilding(b.id,placementSeed,RESIDENTIAL_LEVELS[b.id]?0:1);
-placementGhost.scale.set(1.3,(b.powerCapacity||b.healthCapacity||b.policeCapacity)?1:1.3,1.3);
+placementGhost.scale.set(1.3,(b.powerCapacity||b.healthCapacity||b.policeCapacity||b.fireCapacity)?1:1.3,1.3);
 placementGhost.traverse(obj=>{
 if(!obj.material)return;
 const materials=Array.isArray(obj.material)?obj.material:[obj.material];
@@ -4247,7 +4247,7 @@ mesh.instanceColor.needsUpdate=true;
 }
 }
 // One vertex-coloured mesh per home. Keep materials independent for service and move tints.
-const roadFacingBuildings=new Map(BUILDINGS.filter(b=>b.powerCapacity||b.healthCapacity||b.policeCapacity||b.id==='house'||b.id==='tower'||b.id==='future_home').map(b=>[b.id,b]));
+const roadFacingBuildings=new Map(BUILDINGS.filter(b=>b.powerCapacity||b.healthCapacity||b.policeCapacity||b.fireCapacity||b.id==='house'||b.id==='tower'||b.id==='future_home').map(b=>[b.id,b]));
 const houseShapes=new Map();
 function makeHomeModel(id,level,seed){
 const random=seededRandom(seed),variant=Math.floor(random()*3);
@@ -5231,6 +5231,179 @@ if(hq)addHelicopter(group,site,phase,padX,padY,padZ,true);
 group.tickFacility(-phase);
 return group;
 }
+// Vehicles and main doors face local +Z. Each moving bay has its own cycle.
+function makeFireStation(spec,seed){
+const group=new THREE.Group(),site=new THREE.Group();
+const unit=spec.cols*CELL_SPACING*.48;
+site.scale.set(unit/1.3,unit,unit/1.3);
+group.add(site);
+const count=spec.cols-1,small=count===1,central=count===3;
+const phase=seededRandom(seed)()*24;
+const red=0xd41f19,white=0xfff3df,steel=0x89949e,black=0x1b2533,glass=0x24577c,gold=0xffbb23;
+const width=small?.82:central?.43:.589,left=small?-.65:-.818;
+const end=left+count*width,door=(end+.811)/2,mid=(left+end)/2;
+const roof=small?1.11:central?1.922:1.451;
+const padX=-.136,padY=roof+.108,padZ=-.326;
+const floor=.102,lintel=.628,front=.21;
+facilityPart(site,spec.id,({block,part,cube,flowers,tree,bush})=>{
+block(0,0,0,2,.091,2,0xc3b7a8);
+block(mid,.092,.486,count*width,.009,.904,0x747e87);
+for(const sign of [-1,1]){
+block(sign*.913,.09,-.215,.095,.115,1.228,0x65962f);
+tree(sign*.87,.092,.474,.455);
+flowers(sign*.825,.092,.828,.275);
+}
+const back=-.812;
+block(0,.093,back,small?1.48:1.68,lintel-.093,.082,white);
+block(mid,.092,-.289,count*width,.01,.982,0x524f53);
+block(door,.094,-.293,.813-end,roof-.094,1.011,white);
+block(door,.098,.226,.264,.352,.03,black);
+for(const k of [-1,1])block(door+k*.06,.109,.248,.108,.307,.023,glass);
+block(door,.455,.275,.343,.043,.185,red);
+block(door,.092,.621,.085,.01,.669,gold);
+for(let j=0;j<=count;j++){
+const x=left+j*width;
+block(x,.095,-.291,.058,.538,1.035,white);
+block(x,.104,.588,.013,.004,.701,gold);
+if(j<count){
+const a=x+width/2;
+for(const flank of [-1,1])block(a+flank*(width/2-.032),.102,-.309,.009,.51,.945,0x625955);
+block(a,.102,-.726,width-.055,.528,.018,black);
+for(const k of [-1,1])part(new THREE.BoxGeometry(width*.916,.006,.015).rotateY(k*.41),a,.107,.813,1,1,1,gold);
+}
+}
+block(mid,lintel,.198,count*width+.067,.127,.19,red);
+for(let j=0;j<6;j++)part(cube,mid,lintel+.063,.305,.024,.14,.026,gold,0,j*Math.PI/6);
+const stories=small?1:central?4:2;
+const step=(roof-lintel)/stories;
+const wide=small?1.492:1.669;
+block(0,lintel,-.315,wide,roof-lintel,1.045,white);
+for(let j=0;j<stories;j++){
+const y=lintel+j*step;
+block(0,y+step*.351,.213,wide-.142,step*.484,.022,glass);
+block(0,y+step*.351,-.841,wide-.142,step*.484,.022,glass);
+for(let k=-3;k<=3;k++)block(k*wide*.12,y+step*.35,.231,k%2?.014:.048,step*.487,.016,k%2?black:white);
+for(const k of [-1,1])block(k*wide*.5,y+step*.351,-.309,.02,step*.484,.842,glass);
+if(!small)block(0,y,-.315,wide+.02,.045,1.061,j===1||!central?red:white);
+}
+if(small){
+const gable=new THREE.CylinderGeometry(1,1,1,3,1,false).rotateX(Math.PI/2).rotateZ(Math.PI);
+part(gable,0,roof+.083,-.317,wide/Math.sqrt(3),.166,1.052,white);
+for(const k of [-1,1]){
+part(cube,k*.408,roof+.118,-.315,.877,.056,1.173,red,0,-k*.321);
+for(let i=0;i<5;i++)part(cube,k*(.095+i*.167),roof+.255-i*.055,-.315,.023,.025,1.181,0xab231c);
+}
+block(0,roof+.256,-.315,.069,.065,1.21,red);
+return;
+}
+block(0,roof,-.318,1.705,.054,1.105,white);
+block(0,roof+.054,-.318,1.633,.012,1.034,steel);
+if(central){
+// Stairwell, training tower and rooftop helipad.
+block(door,.484,.22,.331,roof-.434,.08,red);
+block(door,.511,.268,.24,roof-.51,.018,glass);
+for(let j=0;j<5;j++){
+const y=.536+j*.289;
+part(cube,door,y+.106,.288,.281,.022,.021,gold,0,j%2?-.709:.709);
+block(door,y,.282,.246,.022,.024,black);
+}
+block(.68,roof,-.542,.316,.765,.363,white);
+for(let j=5;j<7;j++){
+const y=roof+.068+(j-5)*.346;
+block(.72,y,-.207,.263,.346,.311,white);
+block(.723,y+.034,-.044,.207,.24,.022,black);
+block(.725,y,-.008,.288,.031,.179,red);
+block(.725,y+.129,.061,.282,.012,.017,steel);
+for(let k=-2;k<=2;k++)block(.725+.061*k,y,.061,.012,.132,.012,steel);
+}
+block(.702,roof+.76,-.313,.376,.062,.823,red);
+block(padX,padY-.04,padZ,1.035,.04,.945,0x498151);
+part(new THREE.RingGeometry(.333,.352,32).rotateX(-Math.PI/2),padX,padY+.003,padZ,1,1,1,white);
+for(const k of [-1,1])block(padX+k*.1,padY,padZ,.042,.006,.335,white);
+block(padX,padY,padZ,.218,.006,.041,white);
+}else{
+// Open hose drying rack, aerial and rooftop vents.
+for(const k of [-1,1]){
+block(-.573+k*.155,roof+.062,-.475,.04,.55,.167,red);
+block(.357+k*.153,roof+.066,-.254,.213,.126,.2,white);
+}
+block(-.573,roof+.61,-.475,.405,.053,.286,red);
+for(let k=-2;k<=2;k++)block(-.573+k*.054,roof+.174,-.462,.032,.452,.036,0xe8bd86);
+block(.082,roof+.063,-.56,.027,.574,.027,steel);
+block(.082,roof+.472,-.56,.239,.018,.02,steel);
+}
+});
+const actions=[];
+for(let j=0;j<count;j++){
+const x=left+width*(j+.5),isLadder=j===1;
+const shutter=facilityPart(site,'fire-shutter',({block})=>{
+block(0,-1,0,1,1,.021,steel);
+for(let i=1;i<=9;i++)block(0,-i*.1,.012,1,.018,.009,white);
+block(0,-1,.013,1,.059,.012,red);
+});
+shutter.position.set(x,lintel,front);
+const truck=new THREE.Group();
+site.add(truck);
+truck.scale.setScalar(small?1.19:central?.88:1);
+truck.position.set(x,floor,.533);
+facilityPart(truck,'fire-engine',({block,part,cube})=>{
+block(0,.055,0,.276,.185,.555,red);
+block(0,.227,.152,.282,.119,.236,red);
+block(0,.213,.276,.242,.098,.014,glass);
+block(0,.12,.281,.278,.028,.014,white);
+block(0,.069,.282,.287,.036,.024,steel);
+block(0,.109,.291,.119,.064,.013,black);
+for(const side of [-1,1]){
+block(side*.101,.126,.292,.054,.039,.014,0xffe593);
+block(side*.141,.203,.153,.014,.094,.173,glass);
+block(side*.141,.122,.15,.014,.031,.248,white);
+block(side*.14,.118,-.128,.013,.106,.26,steel);
+for(let k=0;k<3;k++)block(side*.149,.135+.032*k,-.127,.008,.011,.25,white);
+for(const z of [-.173,.167])part(new THREE.CylinderGeometry(.06,.06,.028,10).rotateZ(Math.PI/2),side*.137,.061,z,1,1,1,black);
+}
+block(0,.242,-.129,.253,.024,.271,steel);
+});
+const lamp=facilityPart(truck,'fire-light',({block})=>{
+for(const k of [-1,1])block(.083*k,.351,.161,.071,.043,.067,red);
+});
+lamp.material.emissive.setHex(0xff1603);
+let boom,extension;
+if(isLadder){
+boom=new THREE.Group();truck.add(boom);boom.position.set(0,.424,-.21);
+facilityPart(truck,'ladder-base',({block})=>block(0,.26,-.21,.147,.167,.115,steel));
+for(const inner of [false,true]){
+const section=facilityPart(boom,inner?'ladder-tip':'ladder-rails',({block})=>{
+for(const side of [-1,1])block(side*(inner?.045:.072),0,.264,.014,.028,.561,white);
+for(let n=0;n<8;n++)block(0,.006,.071*n,inner?.087:.145,.013,.014,steel);
+});
+if(inner){extension=section;section.position.y=.029}
+}
+}
+actions.push(t=>{
+const u=(t+phase+j*5+21)%24;
+const smooth=v=>{v=Math.min(1,Math.max(0,v));return v*v*(3-2*v)};
+const windowAt=(a,b,c,d)=>smooth((u-a)/(b-a))-smooth((u-c)/(d-c));
+// Retract before reversing, and clear the doorway before closing.
+truck.position.z=.541-.799*windowAt(12,14,18,20);
+shutter.scale.set(width-.056,.034+.483*windowAt(14,15,17,18),1);
+lamp.material.emissiveIntensity=.11+1.52*Math.pow(.5+.5*Math.cos((t+phase)*8+j*2),4);
+if(boom){
+boom.rotation.x=-1.02*windowAt(1,3,9,11);
+extension.position.z=.405*windowAt(3,5,7,9);
+}
+});
+}
+if(small){
+const beacon=facilityPart(site,'fire-roof-lamp',({block})=>block(0,roof+.313,-.309,.083,.102,.083,red));
+beacon.material.emissive.setHex(0xff2400);
+actions.push(t=>{beacon.material.emissiveIntensity=.84+.71*Math.sin((t+phase)*4)});
+}
+group.tickFacility=t=>{for(const act of actions)act(t)};
+if(central)addHelicopter(group,site,phase,padX,padY,padZ,false);
+group.tickFacility(-phase);
+return group;
+}
+
 function makeBuilding(id,seed,upgradeLevel=1){
 const g=new THREE.Group(),rand=seededRandom(seed),pick=a=>a[Math.floor(rand()*a.length)],range=(a,b)=>a+rand()*(b-a);
 const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.78});
@@ -5264,6 +5437,7 @@ add(crown,x,.12+trunkH+.22*s,z);
 }
 for(let i=0;i<3;i++){const flower=add(new THREE.Mesh(new THREE.SphereGeometry(.055,7,6),mat(pick([0xffe08a,0xffa6c8,0xffffff]))),range(-.62,.62),.17,range(-.62,.62));flower.scale.set(1,.55,1)}
 }
+if(roadFacingBuildings.get(id)?.fireCapacity)return makeFireStation(roadFacingBuildings.get(id),seed);
 if(roadFacingBuildings.get(id)?.policeCapacity)return makePolice(roadFacingBuildings.get(id),seed);
 if(roadFacingBuildings.get(id)?.healthCapacity)return makeMedical(roadFacingBuildings.get(id),seed);
 if(roadFacingBuildings.get(id)?.powerCapacity)return makePlant(roadFacingBuildings.get(id),seed);
@@ -5368,53 +5542,6 @@ box(.2,.06,.2,0x286d4b,.8,x,-.65);
 box(.42,.08,.05,0x2a8d55,1.1,0,.3);box(.08,.34,.05,0x2a8d55,1.1,0,.3);
 }
 
-if(id==='small_fire_station'){
-// 仮デザイン：白い小型消防署に赤い車庫と屋上サイレンを配置。
-box(1.52,.1,1.48,0x78868a,.13);
-box(1.38,.82,1.18,0xf0eee6,.59,0,-.04);
-box(1.48,.12,1.28,0xc94c43,1.06,0,-.04);
-box(.74,.52,.045,0xc94c43,.39,0,.565);
-for(let y of [.27,.39,.51])box(.66,.018,.018,0xf5d7c9,y,0,.592);
-box(.18,.28,.045,0x7dc8df,.72,-.43,.565);
-box(.2,.42,.055,0x8d6249,.29,.43,.565);
-box(.27,.07,.08,0xe4e8e7,.84,0,.59);
-box(.16,.12,.16,0x596a75,1.18,-.42,-.38);
-add(new THREE.Mesh(new THREE.SphereGeometry(.095,10,8),mat(0xf05a4f)), -.42,1.34,-.38);
-}
-if(id==='fire_station'){
-// 仮デザイン：2台分の車庫を備えた中規模消防署。
-box(2.12,.12,2.04,0x78868a,.14);
-box(2.02,1.04,1.78,0xf1eee7,.66,0,-.04);
-box(2.14,.14,1.9,0xb83f39,1.25,0,-.04);
-box(2.06,.08,.2,0xf7f0e4,1.14,0,.82);
-for(const x of [-.48,.48]){
-box(.72,.62,.055,0xc94c43,.43,x,.865);
-for(let y of [.23,.36,.49,.62])box(.64,.018,.018,0xf4d8ce,y,x,.897);
-box(.28,.24,.05,0x83c9e2,.87,x,-.945);
-}
-box(.22,.42,.06,0x8b6249,.29,.82,.865);
-box(.26,.08,.07,0x566b78,1.34,0,-.04);
-for(const x of [-.65,.65])box(.12,.08,.12,0xe4e9ed,1.38,x,-.04);
-add(new THREE.Mesh(new THREE.SphereGeometry(.09,10,8),mat(0xf05a4f)),0,1.48,0);
-}
-if(id==='central_fire_station'){
-// 仮デザイン：3台分の大型車庫と訓練用ホース塔を備えた中央消防署。
-box(2.78,.14,2.72,0x78868a,.15);
-box(2.58,1.18,2.18,0xf0eee7,.73,0,.12);
-box(2.72,.16,2.34,0xb83e38,1.4,0,.12);
-for(const x of [-.78,0,.78]){
-box(.65,.7,.06,0xc94b43,.49,x,1.23);
-for(let y of [.28,.42,.56,.7])box(.58,.018,.018,0xf4d8ce,y,x,1.265);
-}
-box(.22,.48,.06,0x8b6249,.32,1.12,1.23);
-box(.58,.08,.62,0xdfe7e8,1.48,.9,-.58);
-box(.62,2.12,.66,0xe2e7e8,1.16,.91,-.72);
-box(.68,.12,.72,0xb83e38,2.24,.91,-.72);
-for(let y=.55;y<2.05;y+=.38)box(.7,.035,.74,0xc0c9cc,y,.91,-.72);
-for(let y=.68;y<1.9;y+=.38)box(.06,.19,.03,0x79bcd4,y,.91,-.365);
-box(.34,.08,.08,0xe6e9e7,1.52,-.72,.12);
-add(new THREE.Mesh(new THREE.SphereGeometry(.11,10,8),mat(0xf05a4f)), -.72,1.66,.12);
-}
 if(id==='small_sewer_pipe'){
 // 仮デザイン：小型ポンプ小屋と点検槽を組み合わせた簡易下水施設。
 box(1.52,.12,1.48,0x7b8889,.14);
@@ -5542,7 +5669,7 @@ box(.21,.028,.29,white,.29+i*.46);
 }
 }
 g.rotation.y=Math.floor(rand()*4)*Math.PI/2;
-const spec=BUILDINGS.find(b=>b.id===id),base={park:[1.58,1.58],cafe:[1.56,1.45],factory:[1.1,1.1],high_tech_factory:[1.55,1.48],water_tower:[.96,.96],water_tank:[1.48,1.48],pumping_station:[1.84,1.63],garbage_site:[1.28,1.28],incinerator:[1.64,1.5],recycling_plant:[1.84,1.8],small_sewer_pipe:[1.52,1.48],sewer_pipe:[2.18,2.08],large_sewage_plant:[2.78,2.76],small_fire_station:[1.52,1.48],fire_station:[2.14,2.04],central_fire_station:[2.78,2.72],town_office:[1.48,1.42],city_hall:[1.55,1.48],mayor_residence:[1.58,1.52],storage_center:[2.02,1.48],bank:[1.55,1.42],trade_center:[1.55,1.48]}[id]||(store?[1.03,1.16]:[1,1]);
+const spec=BUILDINGS.find(b=>b.id===id),base={park:[1.58,1.58],cafe:[1.56,1.45],factory:[1.1,1.1],high_tech_factory:[1.55,1.48],water_tower:[.96,.96],water_tank:[1.48,1.48],pumping_station:[1.84,1.63],garbage_site:[1.28,1.28],incinerator:[1.64,1.5],recycling_plant:[1.84,1.8],small_sewer_pipe:[1.52,1.48],sewer_pipe:[2.18,2.08],large_sewage_plant:[2.78,2.76],town_office:[1.48,1.42],city_hall:[1.55,1.48],mayor_residence:[1.58,1.52],storage_center:[2.02,1.48],bank:[1.55,1.42],trade_center:[1.55,1.48]}[id]||(store?[1.03,1.16]:[1,1]);
 g.scale.set(spec.cols*CELL_SPACING*.9/base[0],1,spec.rows*CELL_SPACING*.9/base[1]);
 return g;
 }
