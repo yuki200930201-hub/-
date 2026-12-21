@@ -3447,7 +3447,7 @@ placementFootprint.material.opacity=result.valid?.24:.3;
 }
 if(placementOutline)placementOutline.material.color.copy(tint);
 if(placementGhost){
-if(b.powerCapacity)faceEntranceToRoad(placementGhost,index,b);
+if(b.powerCapacity||b.healthCapacity)faceEntranceToRoad(placementGhost,index,b);
 placementGhost.traverse(obj=>{
 if(!obj.material)return;
 const materials=Array.isArray(obj.material)?obj.material:[obj.material];
@@ -3480,7 +3480,7 @@ placementBuildingId=b.id;
 placementSeed=Math.floor(Math.random()*2147483646)+1;
 placementPreview=new THREE.Group();
 placementGhost=makeBuilding(b.id,placementSeed,RESIDENTIAL_LEVELS[b.id]?0:1);
-placementGhost.scale.set(1.3,b.powerCapacity?1:1.3,1.3);
+placementGhost.scale.set(1.3,(b.powerCapacity||b.healthCapacity)?1:1.3,1.3);
 placementGhost.traverse(obj=>{
 if(!obj.material)return;
 const materials=Array.isArray(obj.material)?obj.material:[obj.material];
@@ -4231,7 +4231,7 @@ mesh.instanceColor.needsUpdate=true;
 }
 }
 // One vertex-coloured mesh per home. Keep materials independent for service and move tints.
-const roadFacingBuildings=new Map(BUILDINGS.filter(b=>b.powerCapacity||b.id==='house'||b.id==='tower'||b.id==='future_home').map(b=>[b.id,b]));
+const roadFacingBuildings=new Map(BUILDINGS.filter(b=>b.powerCapacity||b.healthCapacity||b.id==='house'||b.id==='tower'||b.id==='future_home').map(b=>[b.id,b]));
 const houseShapes=new Map();
 function makeHomeModel(id,level,seed){
 const random=seededRandom(seed),variant=Math.floor(random()*3);
@@ -4475,8 +4475,8 @@ ring.material.color.setHex(0x00769a);
 ring.material.emissive.setHex(0x00dbff);
 updates.push(t=>ring.material.emissiveIntensity=.57+.43*Math.sin(t*2.25+phase));
 }
-group.tickPlant=t=>{for(const update of updates)update(t)};
-group.tickPlant(0);
+group.tickFacility=t=>{for(const update of updates)update(t)};
+group.tickFacility(0);
 return group;
 }
 function homeGeometry(id,l,v){
@@ -4881,6 +4881,184 @@ else if(id==='tower')drawTower();
 else drawHouse();
 return finish();
 }
+// Medical lots use +Z for the entrance. Keep moving parts separate from the cached facade.
+const medicalShapes=new Map();
+function makeMedical(spec,seed){
+const group=new THREE.Group(),site=new THREE.Group();
+const unit=spec.cols*CELL_SPACING*.48;
+site.scale.set(unit/1.3,unit,unit/1.3);
+group.add(site);
+const clinic=spec.id==='clinic',university=spec.id==='university_hospital';
+const phase=seededRandom(seed)()*24;
+const white=0xfff7e9,teal=0x009b94,deep=0x125460,glass=0x377e9d,wood=0xb46832;
+const steel=0x77848e,dark=0x243344,red=0xdc202a,stone=0xd6cab9;
+const floors=university?8:4,step=university?.253:.349,roof=.09+step*floors;
+const padX=.334,padZ=-.319,padY=roof+.104;
+function model(parent,key,draw){
+if(!medicalShapes.has(key)){
+const parts=modelParts(0);
+draw(parts);
+medicalShapes.set(key,parts.finish());
+}
+const m=new THREE.Mesh(medicalShapes.get(key),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.73}));
+m.castShadow=m.receiveShadow=true;
+parent.add(m);
+return m;
+}
+model(site,spec.id,({block,part,cube,bush,tree,flowers})=>{
+function cross(y,z,s){
+block(0,y-s/6,z,s,s/3,.026,teal);
+block(0,y-s/2,z+.002,s/3,s,.026,teal);
+}
+function doors(z,w,h){
+block(0,.1,z,w,h,.036,deep);
+for(const side of [-1,1])block(side*w*.229,.11,z+.022,w*.414,h-.044,.02,0x80bdd1);
+}
+block(0,0,0,2,.085,2,stone);
+block(0,.085,0,1.94,.008,1.94,0x8cb34a);
+block(0,.093,.575,.42,.013,.813,stone);
+for(const side of [-1,1]){
+block(side*.238,.09,.905,.036,.136,.036,dark);
+block(side*.238,.226,.905,.039,.026,.039,0xffc04f);
+if(clinic||side<0)flowers(side*.53,.094,.768,.45);
+if(!clinic||side>0)tree(side*.832,.096,.736,.484);
+bush(side*.841,.094,.451,.186);
+}
+if(clinic){
+block(0,.094,-.179,1.428,.638,1.074,white);
+const gable=new THREE.CylinderGeometry(1,1,1,3,1,false).rotateX(Math.PI/2).rotateZ(Math.PI);
+part(gable,0,.732+.398/3,-.179,1.428/Math.sqrt(3),.398/1.5,1.074,white);
+const a=Math.atan(.398/.714);
+for(const side of [-1,1]){
+part(cube,side*.391,.936,-.179,.917,.069,1.219,teal,0,-side*a);
+part(cube,side*.391,.908,.436,.916,.043,.039,wood,0,-side*a);
+block(side*.49,.263,.365,.317,.266,.034,glass);
+block(side*.49,.26,.388,.024,.272,.023,white);
+block(side*.718,.282,-.164,.021,.247,.48,glass);
+block(side*.48,.095,.427,.372,.096,.163,wood);
+flowers(side*.48,.186,.427,.36);
+block(side*.216,.247,.687,.019,.018,.488,steel);
+for(const z of [.489,.89])block(side*.216,.102,z,.019,.15,.019,steel);
+}
+doors(.378,.396,.436);
+block(0,.543,.446,.518,.044,.207,deep);
+cross(.783,.387,.234);
+return;
+}
+// Window ribbons, atrium and weather-protected drop-off.
+block(0,.094,-.315,1.671,roof-.094,.984,white);
+for(let j=0;j<floors;j++){
+const y=.09+j*step+step*.246;
+block(0,y,.184,1.642,step*.506,.029,glass);
+block(0,y,-.813,1.624,step*.5,.021,glass);
+for(const side of [-1,1]){
+block(side*.837,y,-.312,.02,step*.501,.865,glass);
+for(let n=0;n<3;n++)block(side*(.372+n*.176),y,.202,.018,step*.506,.022,deep);
+}
+}
+block(0,.09,.229,.522,roof+.009,.155,white);
+block(0,.11,.316,.388,roof-.246,.026,glass);
+for(const side of [-1,1]){
+block(side*.229,.1,.326,.038,roof-.025,.039,wood);
+block(side*.088,.114,.338,.014,roof-.256,.022,deep);
+}
+for(let j=1;j<floors;j++)block(0,.09+j*step,.334,.389,.016,.018,deep);
+cross(roof-.021,.345,.197);
+doors(.359,.348,.311);
+const end=university?.787:.316;
+block((end-.325)/2,.442,.445,end+.325,.054,.313,deep);
+block((end-.325)/2,.496,.442,end+.324,.018,.301,0x469799);
+for(const x of [-.29,end-.042])block(x,.094,.558,.043,.352,.043,wood);
+block(.515,.094,.59,.452,.011,.775,steel);
+for(const x of [.326,.704])block(x,.106,.76,.013,.005,.35,white);
+block(0,roof,-.321,1.716,.044,1.026,stone);
+for(const x of university?[-.632,-.334]:[-.58,-.281,.5]){
+block(x,roof+.044,-.48,.237,.162,.296,steel);
+for(let i=0;i<4;i++)block(x,roof+.207,-.573+i*.061,.202,.014,.029,dark);
+}
+if(university){
+block(-.577,.098,.417,.513,.713,.604,white);
+for(let j=0;j<3;j++)block(-.577,.162+j*.231,.723,.463,.113,.021,glass);
+block(-.577,.81,.42,.539,.026,.621,0x77a839);
+flowers(-.576,.835,.598,.386);
+tree(-.662,.836,.343,.443);
+block(.577,.099,.258,.516,.534,.198,white);
+block(.577,.632,.256,.536,.022,.219,0x78a547);
+flowers(.579,.653,.257,.385);
+block(padX,padY-.059,padZ,.927,.059,.919,0x398459);
+part(new THREE.RingGeometry(.318,.337,36).rotateX(-Math.PI/2),padX,padY+.003,padZ,1,1,1,white);
+for(const x of [-.104,.104])block(padX+x,padY,padZ,.042,.005,.326,white);
+block(padX,padY,padZ,.212,.005,.042,white);
+for(const x of [-.43,.43])for(const z of [-.423,.423])block(padX+x,padY,padZ+z,.025,.047,.025,0xff8b18);
+}
+});
+if(clinic){
+const cherry=model(site,'sakura',({block,bush})=>{
+block(0,0,0,.055,.594,.055,wood);
+bush(0,.472,0,.306,0xff91b0);
+bush(-.088,.39,.054,.196,0xffc5cf);
+bush(.094,.436,.026,.198,0xf888ab);
+});
+cherry.position.set(-.769,.094,.585);
+group.tickFacility=t=>{cherry.rotation.z=.03*Math.sin((t+phase)*1.7)};
+return group;
+}
+const van=new THREE.Group();
+site.add(van);van.position.set(.506,.109,.644);van.rotation.y=-.156;
+model(van,'ambulance',({block,part,cube})=>{
+block(0,.037,0,.212,.147,.404,white);
+block(0,.178,-.043,.212,.067,.318,white);
+block(0,.106,.001,.217,.026,.407,red);
+part(cube,0,.184,.15,.207,.088,.025,dark,-.673);
+for(const side of [-1,1]){
+block(side*.107,.154,-.035,.01,.052,.239,glass);
+for(const z of [-.121,.127])part(new THREE.CylinderGeometry(.044,.044,.023,10).rotateZ(Math.PI/2),side*.104,.044,z,1,1,1,dark);
+block(side*.069,.077,.208,.044,.025,.014,0xffdf87);
+}
+});
+const light=model(van,'beacon',({block})=>block(0,.245,.072,.146,.034,.051,red));
+light.material.emissive.setHex(0xff1207);
+const blink=t=>{light.material.emissiveIntensity=.1+1.6*Math.pow(.5+.5*Math.cos((t+phase)*9),4)};
+group.tickFacility=blink;
+if(!university)return group;
+const craft=new THREE.Group();
+site.add(craft);
+model(craft,'rescue',({block,part,cube})=>{
+part(new THREE.SphereGeometry(.5,14,9),0,.143,.018,.245,.204,.419,white);
+part(new THREE.SphereGeometry(.5,12,7),0,.162,.122,.232,.149,.235,dark);
+block(0,.148,.226,.013,.075,.022,white);
+block(0,.219,-.024,.128,.053,.212,red);
+part(cube,0,.168,-.278,.052,.043,.356,red,.165);
+block(0,.196,-.445,.029,.124,.081,red);
+for(const side of [-1,1]){
+block(side*.085,.012,.017,.018,.018,.287,dark);
+block(side*.079,.02,.019,.016,.088,.022,steel);
+block(side*.118,.121,.013,.012,.035,.156,red);
+}
+block(0,.269,0,.023,.05,.023,dark);
+});
+const rotor=model(craft,'mainRotor',({block})=>{
+block(0,0,0,.798,.01,.024,dark);block(0,0,0,.024,.01,.798,dark);
+});
+rotor.position.y=.311;
+const tail=model(craft,'tailRotor',({block})=>block(0,-.076,0,.015,.152,.016,dark));
+tail.position.set(.026,.236,-.446);
+group.tickFacility=t=>{
+blink(t);
+// A 24-second cycle with a smooth climb, hover and touchdown.
+const u=(t+phase)%24;
+const p=Math.max(0,Math.min(1,(u-6)/3,(19-u)/3));
+const lift=p*p*(3-2*p);
+craft.position.set(padX-.287*lift,padY+.006+.703*lift,padZ+.23*lift);
+craft.rotation.y=-.53-.53*lift;
+craft.rotation.z=.037*lift*Math.sin(2*u);
+rotor.rotation.y=-(t+phase)*15;
+tail.rotation.x=(t+phase)*31;
+};
+group.tickFacility(-phase);
+return group;
+}
+
 function makeBuilding(id,seed,upgradeLevel=1){
 const g=new THREE.Group(),rand=seededRandom(seed),pick=a=>a[Math.floor(rand()*a.length)],range=(a,b)=>a+rand()*(b-a);
 const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.78});
@@ -4914,6 +5092,7 @@ add(crown,x,.12+trunkH+.22*s,z);
 }
 for(let i=0;i<3;i++){const flower=add(new THREE.Mesh(new THREE.SphereGeometry(.055,7,6),mat(pick([0xffe08a,0xffa6c8,0xffffff]))),range(-.62,.62),.17,range(-.62,.62));flower.scale.set(1,.55,1)}
 }
+if(roadFacingBuildings.get(id)?.healthCapacity)return makeMedical(roadFacingBuildings.get(id),seed);
 if(roadFacingBuildings.get(id)?.powerCapacity)return makePlant(roadFacingBuildings.get(id),seed);
 if(roadFacingBuildings.has(id)){
 g.add(makeHomeModel(id,upgradeLevel,seed));
@@ -4962,15 +5141,6 @@ const w=1.02,d=1.02,h=.78;box(w,h,d,0xe5edf2,.08+h/2);box(w+.07,.11,d+.07,0x315b
 }
 if(id==='koban'){
 const w=.46,d=.46,h=.62;box(w,h,d,0xf1f4f6,.08+h/2);box(w+.04,.09,d+.04,0x315b83,.08+h+.045);box(w*.72,.18,.035,0x74c7e6,.08+h*.55,0,d/2+.02);box(w*.2,.28,.04,0x315b83,.08+.14,0,d/2+.03);box(w*.84,.05,d*.8,0xffffff,.08+h+.12);
-}
-if(id==='clinic'){
-const w=.9,d=.9,h=.66;box(w,h,d,0xf2f6f7,.08+h/2);box(w+.07,.10,d+.07,0x5cabbc,.08+h+.05);box(w*.68,.25,.04,0x8ed8e6,.08+h*.58,0,d/2+.025);box(w*.18,.32,.05,0x5cabbc,.08+.16,0,d/2+.04);box(.32,.09,.035,0xd94b55,.08+h+.12,0,d/2+.06);box(.09,.32,.035,0xd94b55,.08+h+.12,0,d/2+.06);
-}
-if(id==='hospital'){
-const w=1.42,d=1.42,h=.9;box(w,h,d,0xf0f4f7,.08+h/2);box(w+.09,.12,d+.09,0x477eaa,.08+h+.06);box(w*.72,.3,.045,0x83c8e7,.08+h*.58,0,d/2+.025);box(w*.19,.38,.055,0x477eaa,.08+.19,0,d/2+.04);box(.42,.1,.04,0xd94b55,.08+h+.15,0,d/2+.065);box(.1,.35,.04,0xd94b55,.08+h+.15,0,d/2+.065);box(w*.7,.08,d*.72,0xffffff,.08+h+.15);
-}
-if(id==='university_hospital'){
-const w=1.86,d=1.86,h=1.12;box(w,h,d,0xeaf0f5,.08+h/2);box(w*.42,.48,d*.92,0xdfe8ef,.08+h+.22,-w*.29,0);box(w*.42,.48,d*.92,0xdfe8ef,.08+h+.22,w*.29,0);box(w+.1,.13,d+.1,0x365f8d,.08+h+.06);box(w*.58,.34,.05,0x83c8e7,.08+h*.62,0,d/2+.03);box(w*.16,.42,.055,0x477eaa,.08+.21,0,d/2+.04);box(.5,.11,.04,0xd94b55,.08+h+.22,0,d/2+.065);box(.11,.4,.04,0xd94b55,.08+h+.22,0,d/2+.065);box(w*.82,.08,d*.78,0xffffff,.08+h+.15);
 }
 if(id==='water_tower'){
 const baseMat=mat(0x6d8798),tankMat=mat(0x55b8df),roofMat=mat(0x2e83ad);
@@ -5208,7 +5378,7 @@ box(.21,.028,.29,white,.29+i*.46);
 }
 }
 g.rotation.y=Math.floor(rand()*4)*Math.PI/2;
-const spec=BUILDINGS.find(b=>b.id===id),base={park:[1.58,1.58],cafe:[1.56,1.45],factory:[1.1,1.1],high_tech_factory:[1.55,1.48],police_hq:[1.7,1.7],police_station:[1.1,1.1],koban:[.52,.52],clinic:[.9,.9],hospital:[1.42,1.42],university_hospital:[1.86,1.86],water_tower:[.96,.96],water_tank:[1.48,1.48],pumping_station:[1.84,1.63],garbage_site:[1.28,1.28],incinerator:[1.64,1.5],recycling_plant:[1.84,1.8],small_sewer_pipe:[1.52,1.48],sewer_pipe:[2.18,2.08],large_sewage_plant:[2.78,2.76],small_fire_station:[1.52,1.48],fire_station:[2.14,2.04],central_fire_station:[2.78,2.72],town_office:[1.48,1.42],city_hall:[1.55,1.48],mayor_residence:[1.58,1.52],storage_center:[2.02,1.48],bank:[1.55,1.42],trade_center:[1.55,1.48]}[id]||(store?[1.03,1.16]:[1,1]);
+const spec=BUILDINGS.find(b=>b.id===id),base={park:[1.58,1.58],cafe:[1.56,1.45],factory:[1.1,1.1],high_tech_factory:[1.55,1.48],police_hq:[1.7,1.7],police_station:[1.1,1.1],koban:[.52,.52],water_tower:[.96,.96],water_tank:[1.48,1.48],pumping_station:[1.84,1.63],garbage_site:[1.28,1.28],incinerator:[1.64,1.5],recycling_plant:[1.84,1.8],small_sewer_pipe:[1.52,1.48],sewer_pipe:[2.18,2.08],large_sewage_plant:[2.78,2.76],small_fire_station:[1.52,1.48],fire_station:[2.14,2.04],central_fire_station:[2.78,2.72],town_office:[1.48,1.42],city_hall:[1.55,1.48],mayor_residence:[1.58,1.52],storage_center:[2.02,1.48],bank:[1.55,1.42],trade_center:[1.55,1.48]}[id]||(store?[1.03,1.16]:[1,1]);
 g.scale.set(spec.cols*CELL_SPACING*.9/base[0],1,spec.rows*CELL_SPACING*.9/base[1]);
 return g;
 }
@@ -5893,7 +6063,7 @@ window.addEventListener('resize',()=>{const ww=el.clientWidth,hh=el.clientHeight
 sync();(function animate(){requestAnimationFrame(animate);
 const seconds=performance.now()*.001;
 meshes.forEach(m=>{
-if(m?.tickPlant)m.tickPlant(seconds);
+if(m?.tickFacility)m.tickFacility(seconds);
 if(m&&m.scale.x<(m.userData.targetScale||1)-.005){const target=m.userData.targetScale||1;m.scale.x+=(target-m.scale.x)*.14;m.scale.y+=(1-m.scale.y)*.14;m.scale.z+=(target-m.scale.z)*.14}});ocean.material.uniforms.time.value=performance.now()*.001;controls.update();renderer.render(scene,camera);updateStarterGuideCue()})();
 }
 // 玄関はローカルの +Z。Y軸の正回転順に、敷地の各辺に接する道路を数える。
