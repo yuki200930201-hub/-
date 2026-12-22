@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=mobile-controls-20261221">
+<link rel="stylesheet" href="style.css?v=leisure-bonus-20261222">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -26,7 +26,7 @@
     <div class="stat">🪙 コイン <span id="coin">3</span></div>
     <div class="stat">👥 人口 <span id="population">0</span></div>
   </div>
-  <button id="openSatisfactionDetails" class="stat hud-button satisfaction-hud-stat" type="button" aria-haspopup="dialog" aria-controls="satisfactionDialog">😊 満足度 <span id="satisfactionHud">100</span>%</button>
+  <button id="openSatisfactionDetails" class="stat hud-button satisfaction-hud-stat" type="button" aria-haspopup="dialog" aria-controls="satisfactionDialog">😊 満足度 <span id="satisfactionHud">100</span>%<span id="bonusHud" hidden></span></button>
 </header>
 <section id="starterGuide" aria-label="チュートリアル" hidden>
   <div class="starter-guide-content" aria-live="polite" aria-atomic="true">
@@ -110,6 +110,19 @@
     <h2>😊 住民満足度</h2>
     <div class="satisfaction-total-line">
       <strong><span id="satisfactionTotal">100</span><small>%</small></strong>
+      <span class="satisfaction-base-label">インフラ満足度</span>
+    </div>
+    <div class="leisure-summary">
+      <div class="leisure-summary-head">
+        <strong>施設ボーナス <span id="bonusTotal">＋0点</span></strong>
+        <span id="bonusTaxRate">税収 ＋0%</span>
+      </div>
+      <div class="leisure-scores">
+        <div>🌳 公園 <strong id="bonusPark">＋0</strong> / 4</div>
+        <div>🎡 娯楽 <strong id="bonusEntertainment">＋0</strong> / 6</div>
+      </div>
+      <p id="bonusHomes"></p>
+      <p>住宅ごとに公園と娯楽の最高点を足し、需要に応じて平均するよ。1点につき税収が0.5%上がるよ。</p>
     </div>
     <p id="satisfactionNote" class="sub">住宅がないときの満足度は100%だよ。未解放のインフラは減点されないよ。</p>
     <div class="satisfaction-breakdown">
@@ -121,7 +134,6 @@
       <div class="satisfaction-row" data-satisfaction="fire"><div class="satisfaction-row-head"><span>🚒 消防</span><strong><span class="satisfaction-value">100%</span> <small class="satisfaction-quantity">0 / 0</small></strong></div><div class="satisfaction-meter"><span class="satisfaction-fill"></span></div></div>
       <div class="satisfaction-row" data-satisfaction="garbage"><div class="satisfaction-row-head"><span>🗑️ ゴミ処理</span><strong><span class="satisfaction-value">100%</span> <small class="satisfaction-quantity">0 / 0</small></strong></div><div class="satisfaction-meter"><span class="satisfaction-fill"></span></div></div>
     </div>
-    <p class="satisfaction-bonus-note">🌳 公園・娯楽施設ボーナス：＋α（別途実装予定）</p>
   </section>
   <section class="menu-section">
     <h2>🗺️ 土地</h2>
@@ -330,7 +342,12 @@
   </div>
   <p class="trade-intro">閉じている間も10分ごとに税収がたまるよ。上限は8時間分。</p>
   <p id="taxAmount" class="trade-balance" aria-live="polite"></p>
-  <p id="taxCap"></p><p id="taxStatus"></p>
+  <div class="leisure-summary tax-summary">
+    <div class="leisure-summary-head"><strong id="taxCap"></strong><span id="taxRate"></span></div>
+    <p id="taxBreakdown"></p>
+    <p id="taxRemainder"></p>
+  </div>
+  <p id="taxStatus"></p>
   <button id="taxCollect" class="action" type="button" disabled>税収を受け取る</button>
 </dialog>
 <dialog id="tradeDialog" class="hud-dialog trade-dialog" aria-labelledby="tradeTitle">
@@ -458,8 +475,8 @@
 <script src="reading-pack.js?v=reading-pack-1"></script>
 <script src="reading-bank.js?v=reading-bank-1"></script>
 <script src="reading-levels.js?v=reading-grades-5"></script>
-<script src="town-tax.js?v=town-tax-20261217"></script>
-<script src="leisure.js?v=parks-1"></script>
-<script src="game.js?v=parks-mobile-20261221"></script>
+<script src="town-tax.js?v=leisure-bonus-20261222"></script>
+<script src="leisure.js?v=leisure-bonus-20261222"></script>
+<script src="game.js?v=leisure-bonus-20261222"></script>
 </body>
 </html>

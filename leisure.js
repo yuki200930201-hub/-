@@ -1,33 +1,84 @@
 'use strict';
 const TownLeisure=(()=>{
-// id, display, icon, width, depth, unlock, coins, medals, materials
-const sites=[
- ['park','公園','🌳',3,3,1,0,0,{wood:1}],
- ['flower_bed','花壇','🌷',1,1,3,0,0,{wood:1}],
- ['playground','児童公園','🛝',2,2,5,4],
- ['fountain','噴水広場','⛲',3,3,8,8],
- ['forest_park','森林公園','🌲',4,4,12,0,4,{wood:5}],
- ['japanese_garden','日本庭園','🍁',4,4,18,15,8],
- ['botanical','植物園','🌺',5,5,25,25,15],
- ['central_park','中央公園','🏞️',6,6,35,40,25],
- ['cafe','カフェ','☕',2,3,4,2,0,{wood:3}],
- ['library','図書館','📚',3,3,7,6],
- ['arcade','ゲームセンター','🕹️',3,3,10,10],
- ['soccer','サッカー場','⚽',4,4,14,12,0,{turf:3}],
- ['cinema','映画館','🎬',4,4,16,18],
- ['bowling','ボウリング場','🎳',4,4,20,20,5],
- ['pool','市民プール','🏊',4,5,24,25,8],
- ['stadium','スタジアム','🏟️',6,6,28,35,12],
- ['aquarium','水族館','🐠',5,5,32,45,18],
- ['zoo','動物園','🦒',6,6,36,55,25],
- ['funfair','遊園地','🎡',7,7,40,75,35],
- ['theme_park','大型テーマパーク','🎢',8,8,50,120,60]
-].map(([id,name,emoji,cols,rows,unlockLevel,coin,medals,materials={}])=>({
- id,name,emoji,cols,rows,unlockLevel,coin,wood:materials.wood||0,
- pop:id==='park'?2:id==='cafe'?12:0,
- leisureCost:{...materials,...(coin?{coin}:{}),...(medals?{park_coin:medals}:{})}
-}));
+// id, display, icon, width, depth, unlock, radius, points, coins, medals, materials
+const parks=[
+ ['park','公園','🌳',3,3,1,5,1,0,0,{wood:1}],
+ ['flower_bed','花壇','🌷',1,1,3,3,0.5,0,0,{wood:1}],
+ ['playground','児童公園','🛝',2,2,5,5,1.5,4],
+ ['fountain','噴水広場','⛲',3,3,8,7,2,8],
+ ['forest_park','森林公園','🌲',4,4,12,9,2.5,0,4,{wood:5}],
+ ['japanese_garden','日本庭園','🍁',4,4,18,10,3,15,8],
+ ['botanical','植物園','🌺',5,5,25,12,3.5,25,15],
+ ['central_park','中央公園','🏞️',6,6,35,15,4,40,25],
+];
+const entertainment=[
+ ['cafe','カフェ','☕',2,3,4,4,1,2,0,{wood:3}],
+ ['library','図書館','📚',3,3,7,6,1.5,6],
+ ['arcade','ゲームセンター','🕹️',3,3,10,7,2,10],
+ ['soccer','サッカー場','⚽',4,4,14,8,2.5,12,0,{turf:3}],
+ ['cinema','映画館','🎬',4,4,16,9,3,18],
+ ['bowling','ボウリング場','🎳',4,4,20,10,3.5,20,5],
+ ['pool','市民プール','🏊',4,5,24,11,4,25,8],
+ ['stadium','スタジアム','🏟️',6,6,28,13,4.5,35,12],
+ ['aquarium','水族館','🐠',5,5,32,13,5,45,18],
+ ['zoo','動物園','🦒',6,6,36,15,5,55,25],
+ ['funfair','遊園地','🎡',7,7,40,17,5.5,75,35],
+ ['theme_park','大型テーマパーク','🎢',8,8,50,20,6,120,60]
+];
+const categories=[
+ {name:'公園',emoji:'🌳',coverageType:'park',ids:parks.map(row=>row[0])},
+ {name:'娯楽',emoji:'🎡',coverageType:'entertainment',ids:entertainment.map(row=>row[0])}
+];
+function defineSites(entries,coverageType){
+ return entries.map(([id,name,emoji,cols,rows,unlockLevel,coverage,bonus,coin,medals,materials={}])=>({
+   id,name,emoji,cols,rows,unlockLevel,coverage,coverageType,bonus,
+   coverageRank:bonus<=2?1:bonus<=4?2:3,
+   coin,wood:materials.wood||0,pop:id==='park'?2:id==='cafe'?12:0,
+   leisureCost:{...materials,...(coin?{coin}:{}),...(medals?{park_coin:medals}:{})}
+ }));
+}
+const sites=[...defineSites(parks,'park'),...defineSites(entertainment,'entertainment')];
+const byId=new Map(sites.map(b=>[b.id,b]));
 const ids=sites.map(b=>b.id);
+
+// Use the same footprint centers as the police, health and fire services.
+// Occupied cells, empty plots and buildings without residential demand do not vote.
+function inRange(home,anchor,site,cols){
+ const dr=home.row-(Math.floor(anchor/cols)+(site.rows-1)/2);
+ const dc=home.col-(anchor%cols+(site.cols-1)/2);
+ return dr*dr+dc*dc<=site.coverage*site.coverage;
+}
+function summarize(homes,grid,cols){
+ const byHome=new Map();
+ let demand=0,parkSum=0,entertainmentSum=0,covered=0;
+ for(const home of homes){
+   if(home.demand>0)byHome.set(home.anchor,{...home,park:0,entertainment:0});
+ }
+ if(byHome.size)grid.forEach((item,anchor)=>{
+   const site=item&&byId.get(item.id);
+   if(!site)return;
+   const key=site.coverageType;
+   for(const home of byHome.values()){
+     if(home[key]<site.bonus&&inRange(home,anchor,site,cols))home[key]=site.bonus;
+   }
+ });
+ for(const home of byHome.values()){
+   demand+=home.demand;
+   parkSum+=home.park*home.demand;
+   entertainmentSum+=home.entertainment*home.demand;
+   if(home.park||home.entertainment)covered++;
+ }
+ return {byHome,covered,park:demand?parkSum/demand:0,
+   entertainment:demand?entertainmentSum/demand:0,total:demand?(parkSum+entertainmentSum)/demand:0};
+}
+function countInRange(byHome,anchor,site,cols,improvementsOnly=false){
+ let count=0;
+ for(const home of byHome.values()){
+   if(improvementsOnly&&home[site.coverageType]>=site.bonus)continue;
+   if(inRange(home,anchor,site,cols))count++;
+ }
+ return count;
+}
 function model(b,seed,spacing){
  const T=THREE,root=new T.Group(),site=new T.Group(),id=b.id;
  root.add(site);
@@ -438,5 +489,5 @@ function model(b,seed,spacing){
  root.disposeLeisure=()=>site.traverse(obj=>{obj.geometry?.dispose();obj.material?.dispose()});
  return root;
 }
-return {sites,ids,model};
+return {sites,ids,categories,byId,summarize,countInRange,model};
 })();

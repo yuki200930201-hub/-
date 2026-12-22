@@ -7,7 +7,7 @@ const vm=require('node:vm');
 const read=name=>fs.readFileSync(join(__dirname,'..',name),'utf8');
 const game=read('game.js');
 const get=(start,end)=>game.slice(game.indexOf(start),game.indexOf(end,game.indexOf(start)));
-const api=vm.runInNewContext(read('production-data.js')+'\n'+read('high-tech-data.js')+'\n'+
+const api=vm.runInNewContext(read('leisure.js')+'\n'+read('production-data.js')+'\n'+read('high-tech-data.js')+'\n'+
 `const INDUSTRY_BUILD_LIMIT=1;const PRODUCTION_FACILITIES=new Set();
 const state={level:1};
 let enabled=[],road=true,affordable=true;
@@ -38,7 +38,7 @@ test('all 25 facilities honor both the category floor and the existing higher li
 });
 const req=()=>({playerLevel:4});
 test('the nine police, health and fire facilities have 8, 16 and 24 cell radii',()=>{
-  const actual=Object.fromEntries(api.BUILDINGS.filter(b=>b.coverage).map(b=>[b.id,b.coverage]));
+  const actual=Object.fromEntries(api.BUILDINGS.filter(b=>b.coverage&&!b.leisureCost).map(b=>[b.id,b.coverage]));
   assert.deepEqual(actual,{
     koban:8,police_station:16,police_hq:24,
     clinic:8,hospital:16,university_hospital:24,

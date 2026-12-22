@@ -30,3 +30,47 @@ assert.equal(tax.quote(rebuilt,now+p*150).amount,5);
 assert.equal(tax.quote(fresh(),now-10).amount,0);
 assert.equal(tax.quote(tax.reconcile(null,now+p*144,true,8),now+p*144).amount,0);
 console.log('Tax: rate, 10-minute fractions, 48-tick cap, offline, collection and reloading, changes and demolition.');
+
+const {test}=require('node:test');
+test('apply leisure after flooring the infrastructure base, cap the uplift at 5%',()=>{
+  assert.equal(tax.cap(100,80,10),8.4);
+  assert.equal(tax.cap(19,99,10),1.05);
+  assert.equal(tax.cap(10000,100,5),1025);
+  assert.equal(tax.cap(10000,100,10),1050);
+  assert.equal(tax.cap(10000,100,100),1050);
+  assert.equal(tax.cap(10000,100,-1),1000);
+  assert.equal(tax.cap(10000,0,10),0);
+  assert.equal(tax.cap(100,100,.5),10.025);
+});
+test('a fractional cap pays the full amount across collection and reloads',()=>{
+  const start=tax.reconcile(null,now,true,tax.cap(100,100,10));
+  assert.equal(tax.quote(start,now+p*48).remainder,.5);
+  assert.equal(tax.quote(start,now+p*100).atCap,true);
+  const first=tax.collect(start,now+p*100);
+  assert.equal(first.amount,10);
+  const loaded=tax.clean(JSON.parse(JSON.stringify(first.state)));
+  assert.equal(tax.collect(loaded,now+p*100).amount,0);
+  const second=tax.collect(loaded,now+p*148);
+  assert.equal(second.amount,11);
+  assert.equal(tax.quote(second.state,now+p*148).remainder,0);
+});
+test('old saves earn at the old rate first, lower caps and demolition never confiscate past income',()=>{
+  const old={at:now,cap:100,units:0};
+  const updated=tax.reconcile(old,now+p*24,true,105);
+  assert.equal(tax.quote(updated,now+p*24).amount,50);
+  const lowered=tax.reconcile(updated,now+p*48,true,80);
+  assert.equal(tax.quote(lowered,now+p*96).amount,102);
+  const removed=tax.reconcile(lowered,now+p*96,false,80);
+  assert.equal(tax.quote(removed,now+p*999).remainder,.5);
+  const rebuilt=tax.reconcile(removed,now+p*999,true,105);
+  assert.equal(tax.quote(rebuilt,now+p*999).amount,102);
+});
+test('frequent collection keeps tiny boosts without rounding each tick',()=>{
+  let state=tax.reconcile(null,now,true,tax.cap(100,100,.5)),paid=0;
+  for(let i=1;i<=48*40;i++){
+    const result=tax.collect(state,now+p*i);
+    paid+=result.amount;
+    state=tax.clean(JSON.parse(JSON.stringify(result.state)));
+  }
+  assert.equal(paid,401);
+});

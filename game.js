@@ -114,8 +114,7 @@ const BUILDINGS=[
 const ROAD={id:'road',name:'道路',emoji:'🛣️',wood:0,coin:0,pop:0};
 const BUILDING_CATEGORIES=[
 {name:'住宅',emoji:'🏠',ids:['house','tower','future_home','eco_tower','mega_tower']},
-{name:'公園',emoji:'🌳',ids:TownLeisure.ids.slice(0,8)},
-{name:'娯楽',emoji:'🎡',ids:TownLeisure.ids.slice(8)},
+...TownLeisure.categories,
 {name:'警察',emoji:'🚓',ids:['police_hq','police_station','koban']},
 {name:'医療',emoji:'🏥',ids:['clinic','hospital','university_hospital']},
 {name:'消防',emoji:'🚒',ids:['small_fire_station','fire_station','central_fire_station']},
@@ -2692,10 +2691,24 @@ renderExchange(preferred);
 const taxDialog=document.getElementById('taxDialog');
 const taxCollect=document.getElementById('taxCollect');
 let taxTimer=null,taxAnchor=null;
+// Rebuilt from the current town on each update, never persisted as a second source of truth.
+let leisure=TownLeisure.summarize([],[],MAP_COLS),baseTax=0;
+function bonusNumber(value,places=2){
+  const rounded=Number(value.toFixed(places));
+  return rounded===0&&value>0?String(Number(value.toPrecision(2))):String(rounded);
+}
+function taxBoostLabel(){
+  return '税収 ＋'+bonusNumber(TOWN_TAX.bonusPercent(leisure.total),3)+'%';
+}
 function renderTownTax(){
 const tax=TOWN_TAX.quote(state.tax,Date.now());
 document.getElementById('taxAmount').textContent='受け取れる税収：'+tax.amount+' コイン';
-document.getElementById('taxCap').textContent='今の人口・満足度で、8時間あたり最大 '+tax.cap+' コイン';
+document.getElementById('taxCap').textContent='8時間で '+tax.cap+' コイン';
+document.getElementById('taxRate').textContent=taxBoostLabel();
+document.getElementById('taxBreakdown').textContent='基本 '+baseTax+' ＋ 施設ボーナス '+bonusNumber(tax.cap-baseTax,6)+' コイン';
+document.getElementById('taxRemainder').textContent=tax.remainder>0
+  ?'受け取り時に端数の '+(tax.remainder>=.99995?'約1':bonusNumber(tax.remainder,4))+' コインを繰り越すよ。'
+  :'1コイン未満の端数は次回に繰り越すよ。';
 document.getElementById('taxStatus').textContent=!saveWritable?'セーブを読み込めないため受け取れないよ。':infiniteResourcesEnabled()?infiniteResourcesModeLabel()+'では税収を受け取れないよ。':tax.cap===0?'人口や満足度が上がると税収が発生するよ。':tax.atCap?'上限までたまったよ。':tax.nextMs===null?'税収は10分ごとにたまるよ。':'次の加算まで約 '+Math.max(1,Math.ceil(tax.nextMs/60000))+' 分';
 taxCollect.disabled=!saveWritable||infiniteResourcesEnabled()||tax.amount===0;
 }
@@ -2952,6 +2965,7 @@ let roadPreviewGroup=null,roadPreviewGeometry=null,roadPreviewMaterial=null,road
 let policeCoverageVisible=true,policeCoverageGroup=null;
 let healthCoverageVisible=true,healthCoverageGroup=null;
 let fireCoverageVisible=true,fireCoverageGroup=null;
+let leisureCoverageGroup=null;
 let waterIndicatorsGroup=null,powerIndicatorsGroup=null,garbageIndicatorsGroup=null,sewageIndicatorsGroup=null;
 function toast(s){const el=document.getElementById('toast');el.textContent=s;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),1900)}
 function showActionConfirm(title,message,details,confirmLabel,onConfirm,icon='🏗️',cost=null){
@@ -3482,6 +3496,12 @@ const worldZ=tile.z+(b.rows-1)*CELL_SPACING/2;
 placementPreview.position.set(worldX,.08,worldZ);
 placementPreview.visible=true;
 updatePlacementCoverage(index,b);
+if(b.leisureCost){
+  const range=document.getElementById('placementRange');
+  const improved=TownLeisure.countInRange(leisure.byHome,index,b,MAP_COLS,true);
+  range.hidden=false;
+  range.textContent=leisureEffect(b)+' ／ 効果が上がる住宅 '+improved+'軒';
+}
 const result=checkBuildingPlacement(index,b);
 const tint=new THREE.Color(result.valid?0x39c96a:0xff453a);
 if(placementFootprint){
@@ -3834,9 +3854,11 @@ const power=calculatePowerSupply();const powerSummary=document.getElementById('p
 const garbage=calculateGarbageSupply();const garbageSummary=document.getElementById('garbageSupplySummary');if(garbageSummary)garbageSummary.textContent='ゴミ処理：処理済み需要 '+garbage.servedDemand+' / '+garbage.totalDemand+'（処理能力 '+garbage.capacity+'）';
 const sewage=calculateSewageSupply();const sewageSummary=document.getElementById('sewageSupplySummary');if(sewageSummary)sewageSummary.textContent='下水：処理済み需要 '+sewage.servedDemand+' / '+sewage.totalDemand+'（処理能力 '+sewage.capacity+'）';
 const satisfaction=calculateResidentSatisfaction({water,power,police,sewage,health,fire,garbage});
+leisure=TownLeisure.summarize(water.homes,state.grid,MAP_COLS);
 updateSatisfactionDisplay(satisfaction);
 const taxable=state.grid.some(item=>item?.id==='town_office');
-state.tax=TOWN_TAX.reconcile(state.tax,Date.now(),taxable,TOWN_TAX.cap(state.population,satisfaction.score));
+baseTax=TOWN_TAX.cap(state.population,satisfaction.score);
+state.tax=TOWN_TAX.reconcile(state.tax,Date.now(),taxable,TOWN_TAX.cap(state.population,satisfaction.score,leisure.total));
 if(taxDialog.open)renderTownTax();
 renderMenu();updateToolStatus();
 }
@@ -3968,6 +3990,15 @@ applyTownSave(JSON.parse(blankTownSnapshot()));saveWritable=true;load();refreshS
 function getBuildingLimit(b){return Number.isFinite(b.maxCount)?b.maxCount:Infinity}
 function buildingCount(id){return state.grid.filter(x=>x&&x.id===id).length}
 function isAtBuildingLimit(b){return buildingCount(b.id)>=getBuildingLimit(b)}
+function leisureEffect(b){
+  return '半径'+b.coverage+'マス・＋'+b.bonus+'点';
+}
+function buildingRangeLabel(b){
+  if(b.leisureCost)return '<small class="leisure-effect">'+leisureEffect(b)+'</small>';
+  if(!b.coverage)return '';
+  const icon=b.coverageType==='health'?'🩺':b.coverageType==='fire'?'🚒':'🛡️';
+  return '<small>'+icon+' 半径 '+b.coverage+'</small>';
+}
 function renderMenu(){
 const root=document.getElementById('buildings');root.className='building-menu-content';root.innerHTML='';
 const target=starterGuideSteps[restrictedStarterStep]?.tool;
@@ -3989,7 +4020,7 @@ btn.dataset.buildId=b.id;
 btn.classList.toggle('starter-guide-target',b.id===target);
 btn.disabled=locked||(!affordable&&state.selected!==b.id)||(atLimit&&state.selected!==b.id);
 const detail=b.leisureCost&&!b.pop?'':b.serviceDemand?'<small>建設予定地 Lv.0</small><small>完成時：需要 '+b.serviceDemand+' ／ 人口 +'+b.pop+'人</small>':(b.policeCapacity?'<small>警察供給 '+b.policeCapacity+'</small>':(b.healthCapacity?'<small>医療供給 '+b.healthCapacity+'</small>':(b.waterCapacity?'<small>水道供給 '+b.waterCapacity+'</small>':(b.garbageCapacity?'<small>ゴミ処理 '+b.garbageCapacity+'</small>':(b.sewageCapacity?'<small>下水処理 '+b.sewageCapacity+'</small>':(b.fireCapacity?'<small>消防能力 '+b.fireCapacity+'</small>':(b.powerCapacity?'<small>電力供給 '+b.powerCapacity+'</small>':'<small>'+(Number.isFinite(limit)?limitLabel:'人口 +'+b.pop)+'</small>')))))));
-btn.innerHTML='<span class="emoji">'+b.emoji+'</span><strong>'+b.name+'</strong>'+('<small>'+costLabel(constructionCost(b))+'</small>')+(b.coverage?'<small>'+(b.coverageType==='health'?'🩺':(b.coverageType==='fire'?'🚒':'🛡️'))+' 半径 '+b.coverage+'</small>':'')+(b.id==='road'?'<small>道路 1×1</small>':detail+'<small>敷地 '+b.cols+'×'+b.rows+'</small>');
+btn.innerHTML='<span class="emoji">'+b.emoji+'</span><strong>'+b.name+'</strong>'+('<small>'+costLabel(constructionCost(b))+'</small>')+buildingRangeLabel(b)+(b.id==='road'?'<small>道路 1×1</small>':detail+'<small>敷地 '+b.cols+'×'+b.rows+'</small>');
 if(locked){
 const requirement=document.createElement('small');
 requirement.className='unlock-requirement';
@@ -4035,6 +4066,12 @@ const back=document.createElement('button');back.type='button';back.className='c
 back.addEventListener('click',()=>{state.infraGuideFocus=[];renderMenu.activeCategory=null;renderMenu();});
 const heading=document.createElement('div');heading.className='category-detail-heading';heading.innerHTML='<span>'+active.emoji+'</span><strong>'+active.name+'</strong><small>'+active.ids.length+'種類</small>';
 top.append(back,heading);root.appendChild(top);
+if(active.coverageType){
+  const note=document.createElement('p');
+  note.className='leisure-menu-note';
+  note.textContent='住宅ごとに'+active.name+'の最高点を適用。公園と娯楽の効果は合計されるよ。';
+  root.appendChild(note);
+}
 if(active.ids.some(id=>state.infraGuideFocus.includes(id))){
 const notice=document.createElement('p');notice.className='sub infra-guide-notice';notice.textContent='✨ 新しく解放された施設を確認しよう。建てたい場合は施設を選んでね。';root.appendChild(notice);
 }
@@ -6945,8 +6982,8 @@ return group;
 }
 
 function makeBuilding(id,seed,upgradeLevel=1){
-const leisure=roadFacingBuildings.get(id);
-if(leisure?.leisureCost)return TownLeisure.model(leisure,seed,CELL_SPACING);
+const leisureSite=TownLeisure.byId.get(id);
+if(leisureSite)return TownLeisure.model(leisureSite,seed,CELL_SPACING);
 if(PRODUCTION_FACILITIES.has(id))return makeIndustry(roadFacingBuildings.get(id),seed);
 if(civicIds.has(id))return makeCivic(roadFacingBuildings.get(id),seed);
 const g=new THREE.Group();
@@ -7055,7 +7092,7 @@ facility.remaining-=home.demand;servedAnchors.add(home.anchor);servedDemand+=hom
 }
 }
 });
-return {servedDemand,totalDemand,capacity,servedAnchors,servedHomes:servedAnchors.size,totalHomes:homes.length};
+return {servedDemand,totalDemand,capacity,servedAnchors,servedHomes:servedAnchors.size,totalHomes:homes.length,homes};
 }
 function calculateWaterSupply(){return calculateDemandSupply('waterCapacity',null)}
 function calculatePowerSupply(){return calculateDemandSupply('powerCapacity',null)}
@@ -7088,6 +7125,16 @@ function updateSatisfactionDisplay(result){
 const section=document.getElementById('residentSatisfactionSection');
 const hud=document.getElementById('satisfactionHud');
 if(hud)hud.textContent=result.score;
+const badge=document.getElementById('bonusHud');
+badge.hidden=!leisure.total;
+badge.textContent='＋'+bonusNumber(leisure.total)+'点';
+document.getElementById('bonusTotal').textContent=badge.textContent;
+document.getElementById('bonusPark').textContent='＋'+bonusNumber(leisure.park);
+document.getElementById('bonusEntertainment').textContent='＋'+bonusNumber(leisure.entertainment);
+document.getElementById('bonusTaxRate').textContent=taxBoostLabel();
+document.getElementById('bonusHomes').textContent=leisure.byHome.size
+  ?'効果を受けている住宅 '+leisure.covered+' / '+leisure.byHome.size+'軒'
+  :'住宅を完成させると、範囲内の施設の効果がつくよ。';
 const total=document.getElementById('satisfactionTotal');
 if(total)total.textContent=result.score;
 const note=document.getElementById('satisfactionNote');
@@ -7104,6 +7151,7 @@ if(value)value.textContent=row.unlocked?Math.round(percent)+'%':'🔒 未解放'
 if(quantity)quantity.textContent=row.unlocked?row.servedDemand+' / '+result.totalDemand:'Lv.'+row.unlockLevel;
 if(fill)fill.style.width=row.unlocked?percent+'%':'0%';
 });
+if(document.getElementById('satisfactionDialog').open)renderSatisfactionDetails();
 }
 // 常時表示HUDと詳細ダイアログで同じ人口進捗を使用する。
 function levelProgressData(){
@@ -7208,13 +7256,16 @@ updateLevelProgressDisplay();
 renderNextLevelUnlocks();
 document.getElementById('levelProgressDialog').showModal();
 }
-function openSatisfactionDetails(){
+function renderSatisfactionDetails(){
 const details=document.getElementById('residentSatisfactionSection').cloneNode(true);
 details.removeAttribute('id');
 details.hidden=false;
 details.querySelector('h2').remove();
 details.querySelectorAll('[id]').forEach(element=>element.removeAttribute('id'));
 document.getElementById('satisfactionDialogDetails').replaceChildren(details);
+}
+function openSatisfactionDetails(){
+renderSatisfactionDetails();
 document.getElementById('satisfactionDialog').showModal();
 }
 function refreshGarbageIndicators(){
@@ -7320,6 +7371,10 @@ setBuildingMoveTint(meshes[source],true);
 }
 
 function refreshResidentialServiceStatus(){
+const group=TownLeisure.categories.find(c=>c.name===renderMenu.activeCategory);
+if(group||leisureCoverageGroup){
+  leisureCoverageGroup=refreshCoverageOverlay(leisureCoverageGroup,group?.coverageType,group?.name,Boolean(group),.078,3);
+}
 const menu=document.getElementById('gameMenu');
 let category=menu&&menu.classList.contains('open')?renderMenu.activeCategory:null;
 // 建築ツール選択中は施設IDから対象カテゴリを判断し、メニューを閉じても色を維持する。
@@ -7507,6 +7562,14 @@ return;
 }
 if(!landCellOpen(index)){openLandDialog(landMap.plotAt(index));return;}
 if(item?.id==='town_office'){openTownTax(anchor);return;}
+const facility=TownLeisure.byId.get(item?.id);
+if(facility){
+  const count=TownLeisure.countInRange(leisure.byHome,anchor,facility,MAP_COLS);
+  showActionConfirm(facility.name,leisureEffect(facility),
+    '範囲内の住宅 '+count+'軒\n住宅ごとに、公園と娯楽からそれぞれ最も高い点を使うよ。','',null,facility.emoji);
+  document.getElementById('cancelAction').focus();
+  return;
+}
 if(item?.id==='trade_center'){
 openTradeCenter(anchor);
 return;
@@ -7791,14 +7854,17 @@ const level=residentialLevel(item),target=level+1;
 const current=residentialStats(item,b),next=target===1?{...b,playerLevel:requiredConstructionLevel(b)}:RESIDENTIAL_LEVELS[item.id][level];
 const title=b.name+(level===0?'の建設予定地':'')+' Lv.'+level;
 const stats='人口 '+current.pop+'人 ／ サービス需要 '+current.serviceDemand;
+const home=leisure.byHome.get(anchor);
+const bonusLine=home?'公園 ＋'+home.park+'点 ／ 娯楽 ＋'+home.entertainment+'点':'';
 if(!next){
-showActionConfirm(title,'最高レベルに到達しています。',stats,'',null,b.emoji);
+showActionConfirm(title,'最高レベルに到達しています。',[stats,bonusLine].filter(Boolean).join('\n'),'',null,b.emoji);
 document.getElementById('cancelAction').focus();
 return;
 }
 const cost=residentialUpgradeCost(item,b,target,true);
 const {required,locked,missing,resourcesReady,roadReady,canUpgrade}=checkResidentialUpgrade(anchor,target,next,cost,b);
 const details=[
+...(bonusLine?[bonusLine]:[]),
 '人口 ＋'+(next.pop-current.pop)+'人 ／ 需要 ＋'+(next.serviceDemand-current.serviceDemand),
 '必要な街レベル Lv.'+next.playerLevel+'（現在 Lv.'+state.level+'）',
 cost?'必要な建材 '+Object.entries(cost).map(([k,n])=>MATERIALS[k].name+' '+resourceLabel(k)+'/'+n).join(' ／ ')+(resourcesReady?'':'（資源不足・未解放）'):'必要な建材は街Lv.'+next.playerLevel+'で決まるよ',
