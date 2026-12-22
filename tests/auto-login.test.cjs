@@ -13,7 +13,7 @@ const sleep=()=>new Promise(resolve=>setImmediate(resolve));
 function browser({unsupported=[],friendError=false}={}){
   const elements=new Map(),applied=[],writes=[],reads=[],attempts=[],friendSignIns=[],guestAvailability=[];
   const a={currentUser:remembered.get('auth')??null};
-  let notify=null,persist=false,handlers={};
+  let notify=null,persist=false,handlers={},storageFull=false;
   const auth={
     getAuth:()=>a,browserLocalPersistence:'local',indexedDBLocalPersistence:'idb',
     async setPersistence(_,mode){attempts.push(mode);if(unsupported.includes(mode))throw Error('disabled');persist=true;},
@@ -33,7 +33,7 @@ function browser({unsupported=[],friendError=false}={}){
   const window={
     document:{getElementById:element},
     crypto:{subtle:{async digest(algorithm,input){return createHash(algorithm).update(input).digest();}}},
-    localStorage:{getItem:k=>remembered.get(k)??null,setItem(k,v){writes.push([k,v]);remembered.set(k,v);}},
+    localStorage:{getItem:k=>remembered.get(k)??null,setItem(k,v){if(storageFull)throw Error('Storage full');writes.push([k,v]);remembered.set(k,v);}},
     addEventListener(){},setTimeout,clearTimeout
   };
   const createTownFriendAPI=(_fire,_db,uid,alive)=>({async register(){
@@ -43,7 +43,7 @@ function browser({unsupported=[],friendError=false}={}){
   }});
   vm.runInNewContext(source,{window,TextDecoder,TextEncoder,createTownFriendAPI,mockImport:async url=>url.endsWith('firebase-app.js')?{initializeApp:()=>({})}:url.endsWith('firebase-auth.js')?auth:fire});
   const c=window.createTownCloud({snapshot:()=>'{"town":"guest"}',apply:raw=>{applied.push(JSON.parse(raw).town);return raw;},guest:()=>applied.push('guest'),guestAvailability:allowed=>guestAvailability.push(allowed)});
-  return {c,element,handlers,applied,writes,reads,attempts,friendSignIns,guestAvailability};
+  return {c,element,handlers,applied,writes,reads,attempts,friendSignIns,guestAvailability,setFull:v=>storageFull=v};
 }
 async function settle(){for(let i=0;i<8;i++)await sleep();}
 (async()=>{
@@ -62,6 +62,19 @@ async function settle(){for(let i=0;i<8;i++)await sleep();}
   assert.deepEqual(first.friendSignIns,['alice']);
   assert.equal(first.element('emailPassword').value,'');
   assert(!first.writes.some(([,v])=>v.includes('mock-password')));
+  const active=first.c.inspect().session;
+  const originalRaw=active.raw;
+  const reward=JSON.stringify({town:'Alice',coin:4,missions:{claimed:['solved-1']}});
+  first.setFull(true);
+  assert.throws(()=>first.c.capture(reward,false,true),/Reward save unavailable/);
+  assert.equal(active.raw,originalRaw);
+  assert.equal(active.dirty,false);
+  first.setFull(false);
+  active.conflict=true;
+  assert.throws(()=>first.c.capture(reward,false,true),/Reward save unavailable/);
+  assert.equal(active.raw,originalRaw);
+  active.conflict=false;
+  console.log('Account reward blocked on failed cache or cloud conflict without changing the queued town.');
   const restarted=browser({friendError:true});
   await restarted.c.start();await settle();
   assert.deepEqual(restarted.applied,['Alice']);

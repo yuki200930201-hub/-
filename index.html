@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=house-designs-20261222">
+<link rel="stylesheet" href="style.css?v=mayor-missions-20261222">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -350,6 +350,48 @@
     <button id="confirmLandExpansion" class="action" type="submit" disabled>8×8マスを解放する</button>
   </form>
 </dialog>
+<button id="mayorGift" type="button" hidden aria-label="市長の邸宅の報酬を受け取る" aria-controls="mayorDialog" aria-haspopup="dialog">
+  <svg viewBox="0 0 40 40" aria-hidden="true">
+    <g fill="none" stroke="#ac4e26" stroke-width="3"><path d="M20 14C0 13 12 -6 20 14C28 -6 40 13 20 14Z"/></g>
+    <rect x="5" y="15" width="30" height="21" rx="4" fill="#da4c32"/>
+    <rect x="2" y="12" width="36" height="9" rx="3" fill="#ff7650"/>
+    <path d="M16 12H24V36H16Z" fill="#ffe080"/>
+  </svg>
+</button>
+<dialog id="mayorDialog" class="hud-dialog" aria-labelledby="mayorTitle">
+  <header class="mayor-header">
+    <svg class="mayor-trophy" viewBox="0 0 74 74" aria-hidden="true">
+      <path d="M25 17H9Q9 40 29 40M49 17H65Q65 40 45 40" fill="none" stroke="#ffd167" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M33 43H41V55L51 59H23L33 55Z" fill="#f5af32"/>
+      <path d="M18 11H56C56 33 50 47 37 47S18 33 18 11Z" fill="#ffd15c"/>
+      <path d="M37 11H56C56 33 50 47 37 47Z" fill="#ffbf39"/>
+      <path d="M37 15L40.5 22.5L49 24L43 30L44.5 38L37 34L29.5 38L31 30L25 24L33.5 22.5Z" fill="#fff7ce"/>
+      <rect x="16" y="7" width="42" height="6" rx="3" fill="#ffec98"/>
+      <rect x="20" y="58" width="34" height="9" rx="3" fill="#a96936"/>
+      <rect x="27" y="60" width="20" height="5" rx="1" fill="#ffdf80"/>
+    </svg>
+    <div class="mayor-title-block">
+      <h2 id="mayorTitle">市長の邸宅</h2>
+      <div class="mission-total"><span>ミッション <strong id="missionCount"></strong></span><b id="missionPercent"></b></div>
+      <progress id="missionMeter" aria-label="全ミッションの達成率"></progress>
+    </div>
+    <form method="dialog"><button class="close-menu" aria-label="市長の邸宅を閉じる" autofocus>×</button></form>
+  </header>
+  <div class="mission-tools">
+    <div class="mission-collection">
+      <strong id="missionReady"></strong>
+      <button type="button" id="claimMissions" data-claim="all" disabled>一括受取</button>
+    </div>
+    <div id="missionFilters" role="group" aria-label="ミッションの絞り込み">
+      <button type="button" data-filter="all" aria-pressed="true">すべて</button>
+      <button type="button" data-filter="study" aria-pressed="false">英語学習</button>
+      <button type="button" data-filter="town" aria-pressed="false">街づくり</button>
+      <button type="button" data-filter="done" aria-pressed="false">達成済み</button>
+    </div>
+    <div id="missionStatus" role="status" aria-live="polite"></div>
+  </div>
+  <div id="missionList" tabindex="0" role="region" aria-label="ミッション一覧"></div>
+</dialog>
 <dialog id="taxDialog" class="hud-dialog trade-dialog" aria-labelledby="taxTitle">
   <div class="hud-dialog-heading">
     <h2 id="taxTitle">🏛️ 町役場の税収</h2>
@@ -488,11 +530,12 @@
 <button id="cameraPanToggle" class="stat hud-button" type="button" aria-pressed="false">✥ 視点移動</button>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="missionNotice" role="status" aria-live="polite" hidden></div>
 <div id="starterGuideShade" aria-hidden="true" hidden></div>
 <div id="starterGuideCue" aria-hidden="true" hidden><span id="starterGuideCueLabel"></span></div>
 <script src="production-data.js?v=production-20261214"></script>
 <script src="friends.js?v=automatic-friend-code"></script>
-<script src="cloud-save.js?v=guest-infinite-20261221"></script>
+<script src="cloud-save.js?v=mayor-missions-20261222"></script>
 <script src="trade-exchange.js?v=housing-electronics-20261217"></script>
 <script src="land-expansion.js?v=tap-land-expansion"></script>
 <script src="high-tech-data.js?v=reading-cloze-adaptive-1"></script>
@@ -502,6 +545,8 @@
 <script src="town-tax.js?v=leisure-bonus-20261222"></script>
 <script src="leisure.js?v=leisure-move-20261222"></script>
 <script src="house-designs.js?v=house-designs-20261222"></script>
-<script src="game.js?v=house-designs-20261222"></script>
+<script src="mayor-missions.js?v=mayor-missions-20261222"></script>
+<script src="mayor-dialog.js?v=mayor-missions-20261222"></script>
+<script src="game.js?v=mayor-missions-20261222"></script>
 </body>
 </html>

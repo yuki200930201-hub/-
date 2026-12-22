@@ -2284,7 +2284,7 @@ quiz.number=index+1;
 quiz.tier=tier;
 return quiz;
 }
-let state={mastery:{},tax:TOWN_TAX.clean(),wordMistakes:[],reviews:{},townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),highestTownLevel:1,level:1,selected:null,moveSource:null,current:null,answered:false,activeFactory:null,activeMaterial:null,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[],infraGuideFocus:[]};
+let state={missions:MayorMissions.clean(),mastery:{},tax:TOWN_TAX.clean(),wordMistakes:[],reviews:{},townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),highestTownLevel:1,level:1,selected:null,moveSource:null,current:null,answered:false,activeFactory:null,activeMaterial:null,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[],infraGuideFocus:[]};
 // wood/coin の旧定義は旧建物の返金互換に使い、新しい費用はこの関数で管理。
 function legacyCost(b){return Object.fromEntries(Object.entries({wood:b.wood||0,coin:b.coin||0}).filter(([,n])=>n>0))}
 function constructionCost(b){
@@ -2671,8 +2671,10 @@ if(type==='land')state.exchange.land[received]++;
 else changeResource(received,1);
 state.exchange[type+'Order']=TRADE_EXCHANGE.draw(state.level);
 }
+const beforeMissions=state.missions;
+state.missions=MayorMissions.increment(beforeMissions,'trade');
 if(!save(false)){
-state.materials=beforeMaterials;state.exchange=beforeExchange;
+state.materials=beforeMaterials;state.exchange=beforeExchange;state.missions=beforeMissions;
 tradeNotice.textContent='保存できなかったため、交換を取り消したよ。';
 renderExchangeQuote();return;
 }
@@ -2725,9 +2727,10 @@ taxCollect.addEventListener('click',()=>{
 if(!taxDialog.open||state.grid[taxAnchor]?.id!=='town_office'||!saveWritable||infiniteResourcesEnabled())return;
 const result=TOWN_TAX.collect(state.tax,Date.now());
 if(!result.amount||!Number.isSafeInteger(state.coin+result.amount))return;
-const previousTax=state.tax,previousCoin=state.coin;
+const previousTax=state.tax,previousCoin=state.coin,previousMissions=state.missions;
 state.tax=result.state;state.coin+=result.amount;
-if(!save(false)){state.tax=previousTax;state.coin=previousCoin;return;}
+state.missions=MayorMissions.increment(previousMissions,'tax',result.amount);
+if(!save(false)){state.tax=previousTax;state.coin=previousCoin;state.missions=previousMissions;return;}
 update();
 toast('税収 '+result.amount+' コインを受け取ったよ！');
 });
@@ -3131,6 +3134,7 @@ if(exchange&&!infiniteResourcesEnabled()&&!Number.isSafeInteger(resourceCount(k)
 if(!pay(recipe.cost)){renderProductionChoices();return false;}
 changeResource(k,recipe.amount);
 if(exchange&&!save(false)){state.materials=previous;renderProductionChoices();return false;}
+if(!exchange&&!infiniteResourcesEnabled())state.missions=MayorMissions.increment(state.missions,'craft');
 document.getElementById('productionStatus').textContent=MATERIALS[k].name+' を '+recipe.amount+(exchange?' 個受け取ったよ！':' 個生産したよ！');
 update();if(!exchange)save(false);renderProductionChoices();return true;
 }
@@ -3867,10 +3871,72 @@ if(step.mapTarget)return pointToStarterMap(step.mapTarget,step.mapTarget==='fact
 pointToStarterControl(byId('menuToggle'),'建築を押す');
 }
 function setStarterGuideOpen(open){
+if(open)mayorDialog.dismissNotice();
 starterGuideOpen=open;
 if(state.starterGuide!==COMPLETED_STARTER_GUIDE)state.starterGuide=open?'active':'paused';
 update();
 save(false);
+}
+// Only completed actions and restored towns reach this path. Preview meshes never vote.
+const missionTypes=new Map(BUILDINGS.map(b=>[b.id,{
+  home:!!RESIDENTIAL_LEVELS[b.id],future:!!FUTURE_UPGRADE_ITEM[b.id],
+  service:infrastructureCapacityKey(b),store:STORE_BY_ID.has(b.id),
+  park:b.coverageType==='park',venue:b.coverageType==='entertainment'
+}]));
+const mayorGift=document.getElementById('mayorGift');
+let mayorAnchor=null,missionCount=null,missionReady=false,giftPoint=null,giftX,giftY;
+const mayorDialog=createMayorDialog({
+  getProgress:()=>state.missions,claim:claimMission,blocked:missionBlockReason,
+  materialName:k=>MATERIALS[k].name
+});
+function missionBlockReason(){
+  if(!saveWritable)return 'セーブを読み込めないため受け取れないよ。';
+  if(infiniteResourcesEnabled())return infiniteResourcesModeLabel()+'では報酬を受け取れないよ。';
+  if(townCloud?.inspect().session?.conflict)return 'アカウント画面で同期の競合を解消してね。';
+  return '';
+}
+function claimMission(id){
+  const error=missionBlockReason();
+  if(error)return {error};
+  if(!mayorDialog.isOpen()||state.grid[mayorAnchor]?.id!=='mayor_residence')return {error:'市長の邸宅を開き直してね。'};
+  const result=MayorMissions.collect(state,id,()=>save(false,true));
+  if(result.gain)update();
+  return result;
+}
+function openMayor(){
+  if(state.selected||placementPreview||restrictedStarterStep!==null||mayorDialog.isOpen()||
+     state.grid[mayorAnchor]?.id!=='mayor_residence')return;
+  closeLeisureDetails();setMenuOpen(false);mayorDialog.open();
+}
+mayorGift.addEventListener('click',openMayor);
+function updateMissions(satisfaction){
+  mayorAnchor=MayorMissions.measureTown(state,missionTypes,satisfaction,leisure);
+  const {done,pending}=MayorMissions.summary(state.missions);
+  if(missionCount!==null && done>missionCount && !starterGuideOpen && !starterFinishPending)
+    mayorDialog.notify(done-missionCount,mayorAnchor!==null);
+  missionCount=done;missionReady=pending.length>0;
+  if(!missionReady||mayorAnchor===null)mayorGift.hidden=true;
+}
+function positionMayorGift(){
+  const mesh=meshes[mayorAnchor];
+  if(!missionReady||!mesh||state.selected||placementPreview||restrictedStarterStep!==null){
+    if(!mayorGift.hidden)mayorGift.hidden=true;
+    return;
+  }
+  giftPoint??=new THREE.Vector3();
+  giftPoint.copy(mesh.position);
+  giftPoint.y+=1.1;
+  giftPoint.project(camera);
+  const x=Math.round((1+giftPoint.x)*innerWidth/2),y=Math.round((1-giftPoint.y)*innerHeight/2);
+  if(giftPoint.z < -1||giftPoint.z>1||x<0||x>innerWidth||y<0||y>innerHeight){
+    if(!mayorGift.hidden)mayorGift.hidden=true;
+    return;
+  }
+  if(giftX!==x||giftY!==y){
+    giftX=x;giftY=y;
+    mayorGift.style.transform='translate('+x+'px,'+y+'px) translate(-50%,-100%)';
+  }
+  if(mayorGift.hidden)mayorGift.hidden=false;
 }
 function update(){
 refreshTownLevel();
@@ -3890,6 +3956,7 @@ const garbage=calculateGarbageSupply();const garbageSummary=document.getElementB
 const sewage=calculateSewageSupply();const sewageSummary=document.getElementById('sewageSupplySummary');if(sewageSummary)sewageSummary.textContent='下水：処理済み需要 '+sewage.servedDemand+' / '+sewage.totalDemand+'（処理能力 '+sewage.capacity+'）';
 const satisfaction=calculateResidentSatisfaction({water,power,police,sewage,health,fire,garbage});
 leisure=TownLeisure.summarize(water.homes,state.grid,MAP_COLS);
+updateMissions(satisfaction);
 updateSatisfactionDisplay(satisfaction);
 const taxable=state.grid.some(item=>item?.id==='town_office');
 baseTax=TOWN_TAX.cap(state.population,satisfaction.score);
@@ -3899,13 +3966,13 @@ renderMenu();updateToolStatus();
 }
 let saveWritable=true;
 let townCloud=null;
-function townSnapshot(){return JSON.stringify({mastery:state.mastery,tax:state.tax,wordMistakes:state.wordMistakes,reviews:state.reviews,townName:state.townName,starterGuide:state.starterGuide,starterGuideRestrictions:state.starterGuideRestrictions,materials:state.materials,exchange:state.exchange,land:state.land,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.highestTownLevel,highestTownLevel:state.highestTownLevel,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending,pendingUnlockLevels:state.pendingUnlockLevels});}
-function blankTownSnapshot(){return JSON.stringify({tax:TOWN_TAX.clean(),townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,highestTownLevel:1,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[]});}
-function save(show){
+function townSnapshot(){return JSON.stringify({missions:state.missions,mastery:state.mastery,tax:state.tax,wordMistakes:state.wordMistakes,reviews:state.reviews,townName:state.townName,starterGuide:state.starterGuide,starterGuideRestrictions:state.starterGuideRestrictions,materials:state.materials,exchange:state.exchange,land:state.land,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.highestTownLevel,highestTownLevel:state.highestTownLevel,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending,pendingUnlockLevels:state.pendingUnlockLevels});}
+function blankTownSnapshot(){return JSON.stringify({missions:MayorMissions.clean(),tax:TOWN_TAX.clean(),townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,highestTownLevel:1,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[]});}
+function save(show,requireLocal=false){
 if(!saveWritable){if(show)toast('読み込めないセーブは上書きしません');return false;}
 try{
 const raw=townSnapshot();
-if(townCloud?.capture(raw,show)){if(show)toast('端末に保存したよ。クラウドの状態はメニューで確認してね');return true;}
+if(townCloud?.capture(raw,show,requireLocal)){if(show)toast('端末に保存したよ。クラウドの状態はメニューで確認してね');return true;}
 localStorage.setItem(KEY,raw);if(show)toast('💾 セーブしたよ！');
 return true;
 }catch(e){toast('保存できませんでした');return false;}
@@ -3965,6 +4032,10 @@ if(d.grid.length!==TOTAL&&!layout)throw Error('unsupported-map-size');
 state.reviews=restoreReviews(d.reviews);
 state.wordMistakes=restoreWordMistakes(d.wordMistakes,state.reviews);
 state.mastery=restoreMastery(d.mastery,state.wordMistakes,state.reviews);
+state.missions=MayorMissions.clean(d.missions);
+const waiting=new Set(Object.values(state.reviews).flat().map(q=>q.prompt));
+const corrected=state.wordMistakes.filter(([word])=>!waiting.has(word)).map(([word])=>wordNumbers.get(word));
+MayorMissions.measureWords(state.missions,state.mastery,WORDS_PER_TIER,corrected);
 state.tax=TOWN_TAX.clean(d.tax);
 state.exchange=TRADE_EXCHANGE.clean(d.exchange);
 state.land=landMap.clean(d.land,false);
@@ -4003,6 +4074,7 @@ if(raw!==null)applyTownSave(JSON.parse(raw));
 }
 // アカウントの街とゲストの街を切り替える。既存のセーブ移行処理を共有する。
 function refreshSwitchedTown(){
+missionCount=null;mayorDialog.dismissNotice();mayorGift.hidden=true;
 factoryDecks.clear();
 closeLeisureDetails();
 clearPlacementPreview();closeActionConfirm();setFactoryQuizOpen(false);
@@ -4158,6 +4230,11 @@ btn.appendChild(requirement);
 }else if(state.infraGuideFocus.includes(b.id)){
 btn.classList.add('new-infra-building');
 const badge=document.createElement('small');badge.className='new-infra-label';badge.textContent='✨ 新しく解放！';btn.appendChild(badge);
+}
+if(b.id==='mayor_residence'){
+  const label=document.createElement('small');
+  label.textContent='ミッション '+(missionCount??0)+' / '+MayorMissions.total;
+  btn.appendChild(label);
 }
 if(b.id==='house'){
   btn.setAttribute('aria-haspopup','dialog');
@@ -7804,6 +7881,7 @@ return;
 }
 if(!landCellOpen(index)){openLandDialog(landMap.plotAt(index));return;}
 if(item?.id==='town_office'){openTownTax(anchor);return;}
+if(item?.id==='mayor_residence'){openMayor();return;}
 const facility=TownLeisure.byId.get(item?.id);
 if(facility){showLeisureDetails(anchor,facility);return;}
 if(item?.id==='trade_center'){
@@ -7983,7 +8061,7 @@ previousFrame=now;
 placementGhost?.tickFacility?.(seconds);
 meshes.forEach(m=>{
 if(m?.tickFacility)m.tickFacility(seconds);
-if(m&&m.scale.x<(m.userData.targetScale||1)-.005){const target=m.userData.targetScale||1;m.scale.x+=(target-m.scale.x)*.14;m.scale.y+=(1-m.scale.y)*.14;m.scale.z+=(target-m.scale.z)*.14}});ocean.material.uniforms.time.value=performance.now()*.001;controls.update();renderer.render(scene,camera);updateStarterGuideCue();showStarterFinish()})();
+if(m&&m.scale.x<(m.userData.targetScale||1)-.005){const target=m.userData.targetScale||1;m.scale.x+=(target-m.scale.x)*.14;m.scale.y+=(1-m.scale.y)*.14;m.scale.z+=(target-m.scale.z)*.14}});ocean.material.uniforms.time.value=performance.now()*.001;controls.update();renderer.render(scene,camera);positionMayorGift();updateStarterGuideCue();showStarterFinish()})();
 }
 // 玄関はローカルの +Z。Y軸の正回転順に、敷地の各辺に接する道路を数える。
 function roadContacts(i,b){
@@ -8312,7 +8390,10 @@ if(long){
   const blank=document.querySelector('#quizPassage .cloze-blank');
   if(blank){blank.textContent=state.current[1];blank.classList.add('filled');}
 }
+const corrected=!long&&ok&&state.reviews[tier]?.some(q=>q.prompt===state.current[0]&&q.left===0);
 recordQuizAnswer(long?level.key:tier,state.current[0],ok);
+MayorMissions.recordAnswer(state.missions,ok,level?.key);
+if(!long&&ok)MayorMissions.measureWords(state.missions,state.mastery,WORDS_PER_TIER,corrected?[state.current.number]:[]);
 document.querySelectorAll('#answers .answer').forEach(b=>{b.disabled=true;if(b.textContent===state.current[1])b.classList.add('correct');});
 if(ok){
 state.solved++;changeResource(k,amount);if(!long)changeResource('coin',1);
@@ -8528,6 +8609,10 @@ document.getElementById('fireCoverageToggle').addEventListener('click',()=>{fire
 
 // タッチ操作を優先して拾い、キーボード操作のclickもサポートする。
 document.addEventListener('pointerup',handleCancelToolInput,true);
+// WebKit can send the follow-up click to the pan button as it moves under the finger.
+document.getElementById('cancelTool').addEventListener('touchend',e=>{
+  if(!state.selected&&e.cancelable)e.preventDefault();
+},{passive:false});
 document.addEventListener('click',e=>{if(e.detail===0)handleCancelToolInput(e)},true);
 document.getElementById('closeLeisureDetails').addEventListener('click',closeLeisureDetails);
 document.getElementById('cancelAction').addEventListener('click',closeActionConfirm);

@@ -309,10 +309,15 @@ function schedule(){
 if(timer!==null||!session?.dirty||session.conflict||session.writing)return;
 timer=env.setTimeout(()=>{timer=null;void flush();},SAVE_DELAY);
 }
-function capture(raw,show=false){
+function capture(raw,show=false,requireLocal=false){
 const s=session;
 if(!s)return false;
-if(s.raw!==raw){s.raw=raw;s.dirty=true;persist(s);}
+// A one-time reward must be durable before it becomes the session's next upload.
+if(s.raw!==raw){
+if(requireLocal&&(s.conflict||!persist({...s,raw,dirty:true})))throw Error('Reward save unavailable');
+s.raw=raw;s.dirty=true;
+if(!requireLocal)persist(s);
+}
 if(s.conflict){status('別の端末と競合中。アカウント画面で保存方法を選んでね。');return true;}
 if(s.dirty){status('クラウド未同期。端末に保存しているよ。');if(show){stopTimer();void flush();}else schedule();}
 return true;

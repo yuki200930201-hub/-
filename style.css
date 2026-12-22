@@ -604,3 +604,102 @@ button.secondary{background:#e9eff4;color:#536273}
   .house-picker-head{position:static;padding:6px 12px}
   .house-picker-preview{margin-top:4px}
 }
+
+/* 市長の邸宅と街ごとの実績 */
+#mayorGift{position:fixed;left:0;top:0;z-index:3;width:44px;height:44px;padding:4px;border:2px solid #fff6c5;border-radius:50%;background:linear-gradient(#fff9ce,#ffcf62);box-shadow:0 4px 9px #45240c55;cursor:pointer;touch-action:manipulation}
+#mayorGift svg{display:block;width:100%}
+#mayorGift::after{content:"";position:absolute;left:14px;bottom:-7px;border:6px solid transparent;border-bottom:0;border-top:7px solid #fff1aa}
+#missionNotice{position:fixed;z-index:1001;top:max(14%,85px);left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 30px);background:#124b50f5;color:#fff9da;border:1px solid #ffe29b;border-radius:16px;padding:9px 15px;box-shadow:0 4px 18px #102f3640;text-align:center;font-size:13px;font-weight:800;pointer-events:none}
+#missionNotice span{display:inline-block;white-space:nowrap}
+#factoryQuizPanel.open ~ #missionNotice{top:max(8px,env(safe-area-inset-top))}
+#mayorDialog{--navy:#153e51;--teal:#116f68;width:min(570px,calc(100% - 20px));height:min(790px,calc(100dvh - 32px));max-height:calc(100dvh - 16px);padding:0;overflow:hidden;background:#f1f6f7;color:var(--navy);border:1px solid #ffffffcc;box-shadow:0 18px 70px #142d4280;font-variant-numeric:tabular-nums}
+#mayorDialog[open]{display:flex;flex-direction:column}
+#mayorDialog button{cursor:pointer;font-family:inherit;touch-action:manipulation}
+#mayorDialog button:disabled{cursor:default;background:#e7eef0;color:#637884;box-shadow:none}
+#mayorDialog button:focus-visible,#missionList:focus-visible{outline:3px solid #2f9fe2;outline-offset:-3px}
+#mayorDialog::backdrop{background:#11283980}
+.mayor-header{display:flex;align-items:center;gap:14px;padding:19px 18px;flex:none;color:white;background:radial-gradient(ellipse at 95% -60%,#58bda5,transparent 57%),linear-gradient(115deg,#183e59,#096c67)}
+.mayor-trophy{width:68px;flex:none;filter:drop-shadow(0 3px 3px #09273366)}
+.mayor-title-block{flex:1;min-width:0}
+#mayorTitle{margin:0;line-height:1.4;font-size:21px;letter-spacing:.04em;color:white}
+.mayor-header form{align-self:flex-start}
+.mayor-header .close-menu{color:white;background:#ffffff24;width:40px;height:40px}
+.mission-total,.mission-collection,.mission-prize,.mission-progress,.mission-toggle{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.mission-total{font-size:13px;margin:5px 0;color:#dafffa}
+.mission-total b{font-size:16px;color:#ffe282}
+#mayorDialog progress{appearance:none;display:block;border:0;width:100%;height:8px;background:var(--track,#e2ebef);border-radius:12px;overflow:hidden}
+#mayorDialog progress::-webkit-progress-bar{background:var(--track,#e2ebef)}
+#mayorDialog progress::-webkit-progress-value{background:var(--bar);border-radius:12px}
+#mayorDialog progress::-moz-progress-bar{background:var(--bar);border-radius:12px}
+#missionMeter{--track:#0a314bb3;--bar:linear-gradient(90deg,#ffb94e,#ffe78f)}
+.mission-tools{flex:none;padding:10px 16px 11px;background:#fff;border-bottom:1px solid #dce7ea}
+.mission-collection{font-size:14px;margin-bottom:10px}
+.mission-collection strong{color:#805012}
+#claimMissions,.mission-claim{background:#ffd36a;color:#633a0c;min-height:40px;border:0;border-radius:12px;padding:6px 19px;font-size:14px;font-weight:800;box-shadow:0 2px 0 #e6a23c}
+#missionFilters{display:grid;grid-template-columns:repeat(4,1fr);border-radius:12px;padding:3px;background:#edf3f5}
+#missionFilters button{padding:4px 0;min-height:36px;border:0;border-radius:10px;font-size:13px;font-weight:800;background:transparent;color:#486477}
+#missionFilters [aria-pressed=true]{color:#fff;background:var(--teal);box-shadow:0 2px 4px #133d4c24}
+#missionStatus:not(:empty){margin-top:9px;color:var(--teal);font-size:13px;font-weight:700;line-height:1.5;overflow-wrap:anywhere}
+#missionList{flex:auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:12px 14px 18px;overflow-anchor:none}
+.mission-card{--accent:#186cb0;--wash:#e9f4ff;--bar:linear-gradient(90deg,#257fc8,#46bfde);background:white;border:1px solid #dfe8eb;border-radius:16px;margin-bottom:10px;box-shadow:0 2px 4px #28485809}
+.mission-card.town{--accent:#147464;--wash:#e2f6ea;--bar:linear-gradient(90deg,#0f8a7b,#5fca85)}
+.mission-toggle{width:100%;border:0;padding:12px 14px 8px;color:var(--navy);background:transparent;text-align:left;border-radius:15px;font-weight:800;line-height:1.45}
+.mission-icon{display:grid;place-items:center;flex:none;font-size:20px;height:36px;width:36px;border-radius:12px;background:var(--wash)}
+.mission-name{flex:1;font-size:16px;overflow-wrap:anywhere}
+.mission-stages{color:var(--accent);background:var(--wash);font-size:13px;border-radius:18px;padding:3px 10px;white-space:nowrap}
+.mission-arrow{width:8px;height:8px;border-right:2px solid #627c89;border-bottom:2px solid #627c89;margin:-3px 4px 0;transform:rotate(45deg)}
+.mission-toggle[aria-expanded=true] .mission-arrow{transform:rotate(225deg);margin-top:4px}
+.mission-body{padding:0 14px 12px}
+.mission-goal{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:700;line-height:1.5}
+.mission-number{flex:none;border-radius:50%;line-height:22px;width:22px;text-align:center;background:var(--wash);color:var(--accent);font-size:12px}
+.mission-stage+.mission-stage{padding-top:12px;margin-top:12px;border-top:1px dashed #cbd9df}
+.mission-progress{margin:5px 0;font-size:12px;color:#466375;white-space:nowrap;font-weight:700}
+.mission-progress progress{flex:1;min-width:36px}
+.mission-prize{margin-top:7px}
+.mission-reward{display:flex;gap:6px;align-items:center;font-size:12px;color:#516474;line-height:1.65;font-weight:700}
+.mission-reward b{padding:1px 5px;border-radius:6px;color:#905200;background:#fff0cc;white-space:nowrap}
+.mission-claim{color:#fff;background:var(--teal);box-shadow:0 2px 0 #0b514d;flex:none;padding:5px 13px;font-size:13px}
+.mission-claimed{font-size:12px;color:#147563;font-weight:800;white-space:nowrap}
+.mission-tip,.mission-next,.mission-set,.mission-empty{font-size:12px;line-height:1.6;color:#466375}
+.mission-next,.mission-set{display:block;margin-top:8px}
+.mission-tip{margin:0 0 10px;padding:7px 10px;border-radius:10px;background:var(--wash)}
+.mission-empty{padding:24px 10px;text-align:center}
+@media(max-width:480px){
+  #mayorDialog{height:min(785px,calc(100dvh - 24px))}
+  .mayor-header{gap:9px;padding:14px 12px}
+  .mayor-trophy{width:47px}
+  #mayorTitle{font-size:18px}
+  .mission-total{font-size:12px;gap:4px}
+  .mission-total b{font-size:14px}
+  .mission-tools{padding:9px 10px}
+  #missionList{padding:9px}
+  .mission-name{font-size:15px}
+  .mission-toggle{padding:10px 10px 7px;gap:6px}
+  .mission-body{padding:0 11px 11px}
+  .mission-goal{font-size:13px}
+  .mission-stages{padding:3px 7px}
+  .mission-icon{width:32px;height:32px;font-size:18px}
+  .mission-claim{padding:5px 10px}
+  #missionFilters button{font-size:12px}
+}
+@media(max-height:520px){
+  #mayorDialog{height:calc(100dvh - 16px)}
+  .mayor-header{padding:6px 10px;gap:8px}
+  .mayor-trophy{width:36px}
+  .mayor-title-block{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:0 14px}
+  #mayorTitle{grid-row:span 2;font-size:16px}
+  .mission-total{margin:0 0 2px}
+  .mission-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px}
+  .mission-collection{margin:0;gap:5px;font-size:12px}
+  #claimMissions{font-size:12px;padding:4px 10px}
+  #missionFilters{flex:1;min-width:260px}
+  #missionStatus:not(:empty){width:100%;margin:0;font-size:11px}
+  #missionList{padding:7px 10px}
+}
+@media(max-height:520px) and (max-width:480px){
+  .mayor-trophy{display:none}
+  .mayor-title-block{display:block}
+  .mission-total{position:absolute;top:12px;right:64px}
+  #missionMeter{margin-top:5px}
+  #missionFilters{min-width:100%}
+}

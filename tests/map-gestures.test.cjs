@@ -74,3 +74,28 @@ test('the road tutorial points to an unlocked empty tile near a land boundary',(
     "starterGuideMapIndex('road')",ctx);
   assert.equal(candidate,72*288+159);
 });
+
+test('ending the move tool cannot also tap the pan button that slides into its place',()=>{
+  const state={selected:'move'};
+  const button={closest:selector=>selector==='#cancelTool'?button:null,
+    addEventListener(name,fn,options){
+      if(name==='touchend')assert.equal(options.passive,false);
+      this[name]=fn;
+    }};
+  const document={getElementById:id=>id==='cancelTool'?button:null,addEventListener(name,fn){this[name]=fn}};
+  const events=section("document.addEventListener('pointerup',handleCancelToolInput", "document.getElementById('closeLeisureDetails')");
+  const ctx={document,state,cancelSelectedTool:()=>{state.selected=null}};
+  vm.runInNewContext(section('function handleCancelToolInput','function isBuildingPlacementActive')+events,ctx);
+  const input={target:button,preventDefault(){this.prevented=true},stopPropagation(){}};
+  document.pointerup({...input});
+  assert.equal(state.selected,null);
+  const release={...input,cancelable:true};
+  button.touchend(release);
+  assert.equal(release.prevented,true);
+  state.selected='bulldozer';
+  const unrelated={...input,cancelable:true};
+  button.touchend(unrelated);
+  assert.ok(!unrelated.prevented);
+  document.click({...input,detail:0});
+  assert.equal(state.selected,null);
+});
