@@ -166,3 +166,52 @@ test('single-site tile overlays exclude other facilities and clip at the map bou
   assert.equal(one[at(6,1)],0);
   assert.equal(one[at(cols-1,0)],0);
 });
+
+test('moving each site predicts the actual new coverage without retaining the original radius',()=>{
+  const source=at(9,10),anchor=at(65,60);
+  for(const site of L.sites){
+    const grid=[],homes=[house(7,10),house(63,60),house(87,5)];
+    grid[source]={id:site.id};
+    const current=L.summarize(homes,grid,cols);
+    const remaining=L.summarize(current.byHome.values(),grid,cols,source);
+    const view=L.coverageView(remaining.byHome,site,cols,{anchor});
+    assert.deepEqual([...view.applied],[homes[1].anchor],site.id);
+    assert.equal(view.other.size,0);
+    assert.equal(current.byHome.get(homes[0].anchor)[site.coverageType],site.bonus);
+    const moved=[];moved[anchor]=grid[source];
+    const actual=L.coverageView(L.summarize(homes,moved,cols).byHome,site,cols,{anchor});
+    assert.deepEqual(view,actual);
+  }
+});
+
+test('relocation respects remaining weaker, tied and stronger sites of the same category',()=>{
+  const source=at(15,15),anchor=at(60,60),site=L.byId.get('park');
+  const homes=[house(18,15),house(63,60),house(52,60),house(12,19)];
+  const grid=[];
+  grid[source]={id:site.id};
+  grid[at(20,15)]={id:'flower_bed'};
+  grid[at(65,60)]={id:'playground'};
+  grid[at(54,60)]={id:'park'};
+  grid[at(12,21)]={id:'cafe'};
+  const remaining=L.summarize(homes,grid,cols,source);
+  const view=L.coverageView(remaining.byHome,site,cols,{anchor});
+  assert.equal(remaining.byHome.get(homes[0].anchor).park,.5);
+  assert.deepEqual([...view.applied],[homes[2].anchor]);
+  assert.deepEqual([...view.other],[homes[0].anchor,homes[1].anchor]);
+});
+
+test('move validation permits partial overlap with self and requires open land, free space and roads',()=>{
+  const state={grid:[]},source=at(32,32),site=L.byId.get('park');
+  state.grid[source]={id:'park'};
+  state.grid[source+1]={id:'occupied',anchor:source};
+  const check=vm.runInNewContext(section('function resolveAnchor(','function clearBuilding(')+
+    section('function checkMoveDestination(','function attemptMove(')+'checkMoveDestination',{
+      state,MAP_COLS:cols,MAP_ROWS:cols,TOTAL:cols**2,
+      landCellOpen:i=>i!==at(34,40),hasAdjacentRoad:i=>i!==at(50,50)
+    });
+  assert.equal(check(source,source+1,site).valid,true);
+  state.grid[source+3]={id:'road'};
+  for(const i of [source,source+1,at(32,40),at(50,50),at(95,95)]){
+    assert.equal(check(source,i,site).valid,false);
+  }
+});

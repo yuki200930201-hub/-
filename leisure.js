@@ -48,13 +48,14 @@ function inRange(home,anchor,site,cols){
  const dc=home.col-(anchor%cols+(site.cols-1)/2);
  return dr*dr+dc*dc<=site.coverage*site.coverage;
 }
-function summarize(homes,grid,cols){
+function summarize(homes,grid,cols,excludeAnchor=null){
  const byHome=new Map();
  let demand=0,parkSum=0,entertainmentSum=0,covered=0;
  for(const home of homes){
    if(home.demand>0)byHome.set(home.anchor,{...home,park:0,entertainment:0});
  }
  if(byHome.size)grid.forEach((item,anchor)=>{
+   if(anchor===excludeAnchor)return;
    const site=item&&byId.get(item.id);
    if(!site)return;
    const key=site.coverageType;
@@ -84,7 +85,7 @@ function coverageView(byHome,source,cols,{anchor=null,preview=false}={}){
    }
    const hit=inRange(home,anchor,source,cols);
    if(hit)inside++;
-   if(hit&&(preview?source.bonus>current:source.bonus===current))applied.add(home.anchor);
+   if(hit&&(preview?source.bonus>current:source.bonus>=current))applied.add(home.anchor);
    else if(current>0)other.add(home.anchor);
  }
  return {applied,other,inside};
