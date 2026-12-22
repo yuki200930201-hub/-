@@ -3613,14 +3613,14 @@ updatePlacementCoverage(index,b);
 if(b.leisureCost)refreshLeisurePreview(index,b);
 else if(supplyPreview)refreshSupplyPreview(index);
 const result=facilityMove?checkMoveDestination(facilityMove.source,index,b):checkBuildingPlacement(index,b);
-const tint=new THREE.Color(result.valid?0x39c96a:0xff453a);
+const tint=new THREE.Color(facilityMove?.source===index?0x087a24:result.valid?0x39c96a:0xff453a);
 if(placementFootprint){
 placementFootprint.material.color.copy(tint);
 placementFootprint.material.opacity=result.valid?.24:.3;
 }
 if(placementOutline)placementOutline.material.color.copy(tint);
 if(placementGhost){
-if(isRoadFacingFacility(b)||placementDesign)faceEntranceToRoad(placementGhost,index,b);
+if(isRoadFacingFacility(b)||placementDesign||facilityMove?.homeLevel>0)faceEntranceToRoad(placementGhost,index,b);
 placementGhost.traverse(obj=>{
 if(!obj.material)return;
 const materials=Array.isArray(obj.material)?obj.material:[obj.material];
@@ -3646,6 +3646,11 @@ if(shortages&&!facilityMove){
 }
 if(confirm)confirm.disabled=!result.valid||dragging;
 }
+// Render the saved building the same way on the map and while moving it.
+function makePlacedBuilding(item,anchor){
+const pattern=item.id==='tower'?item.towerPattern:item.housePattern;
+return makeBuilding(item.id,item.seed||anchor+1,residentialLevel(item),homeDesignId(item),pattern);
+}
 function startBuildingPlacement(b,source=null,designId=null){
 // Re-selecting a facade keeps the same material roll and placement cursor.
 const reselect=placementDesign&&b?.id===placementBuildingId&&source===null;
@@ -3654,33 +3659,35 @@ const previousIndex=reselect?placementIndex:null,previousSeed=reselect?placement
 clearPlacementPreview();
 if(!b||!scene)return;
 placementBuildingId=b.id;
+const moving=source===null?null:state.grid[source];
 const catalog=homeCatalog(b.id);
-if(catalog){
+if(catalog&&!moving){
   placementDesign=catalog.byId.get(designId)??null;
   if(placementDesign&&catalog.drawPattern)placementPattern=keepPattern??catalog.drawPattern();
 }
-if(source!==null){
+if(moving){
   // Capture the fixed part of the town once, then only project the moving site.
-  facilityMove={source,site:b};
+  facilityMove={source,site:b,homeLevel:RESIDENTIAL_LEVELS[b.id]?residentialLevel(moving):null};
   if(b.leisureCost){
     facilityMove.byHome=TownLeisure.summarize(leisure.byHome.values(),state.grid,MAP_COLS,source).byHome;
   }
-  placementSeed=state.grid[source].seed||source+1;
+  placementSeed=moving.seed||source+1;
   if(meshes[source])meshes[source].visible=false;
 }else placementSeed=previousSeed??(Math.floor(Math.random()*2147483646)+1);
 placementPreview=new THREE.Group();
-// Preview the chosen Lv.1 facade. Confirmation still places the free Lv.0 plot.
+// Only new homes preview the selected Lv.1 facade before placing a Lv.0 plot.
 const previewLevel=RESIDENTIAL_LEVELS[b.id]&&!placementDesign?0:1;
-placementGhost=makeBuilding(b.id,placementSeed,previewLevel,placementDesign?.id,placementPattern);
-placementGhost.scale.set(1.3,(isRoadFacingFacility(b)||placementDesign)?1:1.3,1.3);
+placementGhost=moving?makePlacedBuilding(moving,source):makeBuilding(b.id,placementSeed,previewLevel,placementDesign?.id,placementPattern);
+const homeModel=!!placementDesign||facilityMove?.homeLevel>0;
+placementGhost.scale.set(1.3,(moving||isRoadFacingFacility(b)||placementDesign)?1:1.3,1.3);
 placementGhost.traverse(obj=>{
 if(!obj.material)return;
 const materials=Array.isArray(obj.material)?obj.material:[obj.material];
 materials.forEach(material=>{
 // The conservatory glass must remain see-through over the tinted preview.
-const glass=placementDesign&&material.transparent&&material.opacity<.78;
+const glass=homeModel&&material.transparent&&material.opacity<.78;
 material.transparent=true;
-if(!glass){material.opacity=placementDesign ? .78 : .64;material.depthWrite=Boolean(placementDesign);}
+if(!glass){material.opacity=homeModel ? .78 : .64;material.depthWrite=homeModel;}
 });
 });
 const width=b.cols*CELL_SPACING,depth=b.rows*CELL_SPACING;
@@ -3705,14 +3712,17 @@ const hint=document.getElementById('placementGestureHint');
 if(hint)hint.hidden=false;
 const panel=document.getElementById('placementControls');
 panel.classList.add('open');panel.setAttribute('aria-hidden','false');
-document.getElementById('placementTitle').textContent=b.emoji+' '+(placementDesign ? placementDesign.name+(placementPattern?' '+placementPattern:'') : b.name)+(facilityMove?'を移動':'を配置');
-document.getElementById('changeHouseDesign').hidden=!placementDesign;
 const capacityKey=infrastructureCapacityKey(b);
+const moveLevel=facilityMove?.homeLevel??(moving&&capacityKey?infrastructureLevel(moving):null);
+const label=placementDesign?placementDesign.name+(placementPattern?' '+placementPattern:''):b.name;
+const suffix=moveLevel===0?'の建設予定地':moveLevel?' Lv.'+moveLevel:'';
+document.getElementById('placementTitle').textContent=b.emoji+' '+label+(moving?suffix+'を移動':'を配置');
+document.getElementById('changeHouseDesign').hidden=!placementDesign;
 const range=document.getElementById('placementRange');
 if(capacityKey&&b.coverage){
   supplyPreview=createSupplyPreview(b,source);
 }else if(capacityKey){
-range.textContent='供給範囲：マップ全域 ／ 供給能力：'+b[capacityKey];
+range.textContent='供給範囲：マップ全域 ／ 供給能力：'+infrastructureCapacity(b,capacityKey,moveLevel??1);
 range.hidden=false;
 }
 document.getElementById('cancelPlacement').setAttribute('aria-label',facilityMove?'移動をキャンセル':'建築選択をキャンセル');
@@ -7903,9 +7913,7 @@ if(meshes[i]&&(!item||item.id==='occupied'||item.id==='road')){meshes[i].dispose
 state.grid.forEach((item,i)=>{
 if(!item||item.id==='occupied'||meshes[i])return;
 const id=item.id,p=tiles[i];
-const designId=homeDesignId(item);
-const pattern=id==='tower'?item.towerPattern:item.housePattern;
-const m=id==='road'?makeRoad(i):makeBuilding(id,item.seed||i+1,residentialLevel(item),designId,pattern);
+const m=id==='road'?makeRoad(i):makePlacedBuilding(item,i);
 const spec=BUILDINGS.find(b=>b.id===id);const offset=id==='road'?0:(spec.cols-1)*CELL_SPACING/2;
 if(roadFacingBuildings.has(id)&&residentialLevel(item)>0)faceEntranceToRoad(m,i,spec);
 m.position.set(p.x+offset,.08,p.z+(id==='road'?0:(spec.rows-1)*CELL_SPACING/2));
@@ -8453,10 +8461,9 @@ for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++){
   if(state.grid[index]&&resolveAnchor(index)!==source)return {valid:false,reason:'移動先が他の建物や道路と重なっているよ'};
 }
 if(!hasAdjacentRoad(i,b))return {valid:false,reason:'移動先の建物の外周にも道路をつなげてね'};
-return {valid:true,reason:'✓でここに移動（無料）'};
+return {valid:true,reason:'✓でここに移動（無料・人口はそのまま）'};
 }
 function attemptMove(i){
-if(!Number.isInteger(state.moveSource)){
 const anchor=resolveAnchor(i);
 if(anchor<0){toast('移動したい建物をタップしてね');return;}
 const item=state.grid[anchor];
@@ -8464,22 +8471,8 @@ const b=BUILDINGS.find(x=>x.id===item.id);
 if(!b){toast('道路は移動できないよ。建物を選んでね');return;}
 state.moveSource=anchor;
 updateMoveHighlight();
-if(b.coverage&&(b.leisureCost||infrastructureCapacityKey(b))){
-  if(document.getElementById('gameMenu').classList.contains('open'))setMenuOpen(false);
-  startBuildingPlacement(b,anchor);
-  return;
-}
-toast(b.name+'を選択！移動先をタップしてね');
-document.getElementById('guide').textContent=b.name+'を選択中：移動先をタップしてね。';
-return;
-}
-const source=state.moveSource;
-const item=state.grid[source];
-const b=item&&BUILDINGS.find(x=>x.id===item.id);
-if(!b){state.moveSource=null;updateMoveHighlight();toast('移動する建物が見つからないよ');return;}
-const check=checkMoveDestination(source,i,b);
-if(!check.valid){toast(check.reason);return;}
-showActionConfirm(b.name+'を移動しますか？','この建物を選んだ場所へ移してもいい？','費用・人口は変わらないよ　｜　敷地 '+b.cols+'×'+b.rows,'移動する',()=>moveBuildingTo(source,i,item,b));
+if(document.getElementById('gameMenu').classList.contains('open'))setMenuOpen(false);
+startBuildingPlacement(b,anchor);
 }
 function place(i){
 if(!state.selected){toast('まずツールを選んでね！');return;}
