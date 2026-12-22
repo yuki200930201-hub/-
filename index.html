@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=mayor-missions-20261222">
+<link rel="stylesheet" href="style.css?v=towers-20261222">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -180,7 +180,7 @@
     </div>
   </div>
   <div id="houseChoices"></div>
-  <p class="house-picker-note">敷地は2×2マス。どの家も費用・人口・需要は同じで、決まったパターンをLv.5まで引き継ぐよ。</p>
+  <p id="housePickerNote" class="house-picker-note">敷地は2×2マス。どの家も費用・人口・需要は同じで、決まったパターンをLv.5まで引き継ぐよ。</p>
 </dialog>
 <dialog id="studyDialog" class="hud-dialog" aria-labelledby="studyTitle">
   <div class="hud-dialog-heading"><h2 id="studyTitle">学習記録</h2><form method="dialog"><button type="submit" class="close-menu" aria-label="閉じる" autofocus>×</button></form></div>
@@ -547,6 +547,7 @@
 <script src="house-designs.js?v=patterns-20261222"></script>
 <script src="mayor-missions.js?v=mayor-missions-20261222"></script>
 <script src="mayor-dialog.js?v=mayor-missions-20261222"></script>
-<script src="game.js?v=patterns-20261222"></script>
+<script src="tower-designs.js?v=towers-20261222"></script>
+<script src="game.js?v=towers-20261222"></script>
 </body>
 </html>

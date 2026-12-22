@@ -572,6 +572,7 @@ button.secondary{background:#e9eff4;color:#536273}
 .house-choice{position:relative;display:flex;flex-direction:column;min-width:0;align-items:center;justify-content:flex-end;gap:5px;border-radius:15px;border:2px solid #ece3cf;padding:8px 5px 11px;background:linear-gradient(#fff8e8,#fffdf8);color:#34483d;box-shadow:0 2px 0 #d9c9ac55}
 .house-choice .house-number{position:absolute;top:5px;left:8px;color:#85612d;font-size:12px;font-weight:800;line-height:1.4}
 .house-picture{display:block;width:100%;aspect-ratio:6/5;background:url('house-previews.webp?v=house-designs-20261222') no-repeat;background-size:500% 1000%;filter:drop-shadow(0 3px 3px #543d162b)}
+.house-picture.tower-picture{background-image:url('tower-previews.webp?v=towers-20261222')}
 .house-choice strong{display:block;line-height:1.4;font-size:14px;font-weight:800;overflow-wrap:anywhere}
 .house-choice[aria-pressed=true]{border-color:#258759;background:#e8f7e6}
 .house-choice[aria-pressed=true]::after{content:"✓";position:absolute;top:5px;right:5px;width:23px;line-height:23px;color:#fff;background:#237a50;border-radius:100%;font-weight:800}

@@ -2964,7 +2964,7 @@ const MAP_DRAG_THRESHOLD=10;
 let previewGesture=null;
 let pendingAction=null;
 let placementPreview=null,placementGhost=null,placementFootprint=null,placementOutline=null,placementCoverage=null,placementIndex=null,placementBuildingId=null,placementSeed=null;
-let placementHouseDesign=null,placementHousePattern=null;
+let placementDesign=null,placementHousePattern=null;
 let roadPreviewGroup=null,roadPreviewGeometry=null,roadPreviewMaterial=null,roadPreviewCells=new Set(),roadPreviewLastIndex=null;
 let policeCoverageVisible=true,policeCoverageGroup=null;
 let healthCoverageVisible=true,healthCoverageGroup=null;
@@ -3465,7 +3465,7 @@ materials.forEach(material=>material.dispose());
 });
 }
 placementPreview=null;placementGhost=null;placementFootprint=null;placementOutline=null;placementCoverage=null;placementIndex=null;placementBuildingId=null;placementSeed=null;
-placementHouseDesign=null;placementHousePattern=null;
+placementDesign=null;placementHousePattern=null;
 document.getElementById('changeHouseDesign').hidden=true;
 syncCameraGestureMode();
 const hint=document.getElementById('placementGestureHint');
@@ -3522,7 +3522,7 @@ placementFootprint.material.opacity=result.valid?.24:.3;
 }
 if(placementOutline)placementOutline.material.color.copy(tint);
 if(placementGhost){
-if(isRoadFacingFacility(b)||placementHouseDesign)faceEntranceToRoad(placementGhost,index,b);
+if(isRoadFacingFacility(b)||placementDesign)faceEntranceToRoad(placementGhost,index,b);
 placementGhost.traverse(obj=>{
 if(!obj.material)return;
 const materials=Array.isArray(obj.material)?obj.material:[obj.material];
@@ -3549,16 +3549,18 @@ if(shortages&&!facilityMove){
 if(confirm)confirm.disabled=!result.valid||dragging;
 }
 function startBuildingPlacement(b,source=null,designId=null){
-// Changing a house's appearance does not re-roll its materials or move the cursor.
-const reselect=b?.id==='house'&&placementBuildingId==='house'&&source===null;
-const keepPattern=reselect&&placementHouseDesign?.id===designId ? placementHousePattern : null;
+// Re-selecting a facade keeps the same material roll and placement cursor.
+const reselect=placementDesign&&b?.id===placementBuildingId&&source===null;
+const keepPattern=reselect&&placementDesign?.id===designId ? placementHousePattern : null;
 const previousIndex=reselect?placementIndex:null,previousSeed=reselect?placementSeed:null;
 clearPlacementPreview();
 if(!b||!scene)return;
 placementBuildingId=b.id;
-if(b.id==='house'){
-  placementHouseDesign=TownHouses.byId.get(designId)??null;
-  if(placementHouseDesign)placementHousePattern=keepPattern??TownHouses.drawPattern();
+if(b.id==='tower'){
+  placementDesign=TownTowers.byId.get(designId)??null;
+}else if(b.id==='house'){
+  placementDesign=TownHouses.byId.get(designId)??null;
+  if(placementDesign)placementHousePattern=keepPattern??TownHouses.drawPattern();
 }
 if(source!==null){
   // Capture the fixed part of the town once, then only project the moving site.
@@ -3571,14 +3573,14 @@ if(source!==null){
 }else placementSeed=previousSeed??(Math.floor(Math.random()*2147483646)+1);
 placementPreview=new THREE.Group();
 // Preview the chosen Lv.1 facade. Confirmation still places the free Lv.0 plot.
-const previewLevel=RESIDENTIAL_LEVELS[b.id]&&!placementHouseDesign?0:1;
-placementGhost=makeBuilding(b.id,placementSeed,previewLevel,placementHouseDesign?.id,placementHousePattern);
-placementGhost.scale.set(1.3,(isRoadFacingFacility(b)||placementHouseDesign)?1:1.3,1.3);
+const previewLevel=RESIDENTIAL_LEVELS[b.id]&&!placementDesign?0:1;
+placementGhost=makeBuilding(b.id,placementSeed,previewLevel,placementDesign?.id,placementHousePattern);
+placementGhost.scale.set(1.3,(isRoadFacingFacility(b)||placementDesign)?1:1.3,1.3);
 placementGhost.traverse(obj=>{
 if(!obj.material)return;
 const materials=Array.isArray(obj.material)?obj.material:[obj.material];
 materials.forEach(material=>{
-material.transparent=true;material.opacity=placementHouseDesign ? .78 : .64;material.depthWrite=Boolean(placementHouseDesign);
+material.transparent=true;material.opacity=placementDesign ? .78 : .64;material.depthWrite=Boolean(placementDesign);
 });
 });
 const width=b.cols*CELL_SPACING,depth=b.rows*CELL_SPACING;
@@ -3603,8 +3605,8 @@ const hint=document.getElementById('placementGestureHint');
 if(hint)hint.hidden=false;
 const panel=document.getElementById('placementControls');
 panel.classList.add('open');panel.setAttribute('aria-hidden','false');
-document.getElementById('placementTitle').textContent=b.emoji+' '+(placementHouseDesign ? placementHouseDesign.name+' '+placementHousePattern : b.name)+(facilityMove?'を移動':'を配置');
-document.getElementById('changeHouseDesign').hidden=!placementHouseDesign;
+document.getElementById('placementTitle').textContent=b.emoji+' '+(placementDesign ? placementDesign.name+(placementHousePattern?' '+placementHousePattern:'') : b.name)+(facilityMove?'を移動':'を配置');
+document.getElementById('changeHouseDesign').hidden=!placementDesign;
 const capacityKey=infrastructureCapacityKey(b);
 const range=document.getElementById('placementRange');
 if(capacityKey&&b.coverage){
@@ -3637,7 +3639,7 @@ if(!b||!Number.isInteger(placementIndex)){toast('建てたい場所をタップ�
 const check=checkBuildingPlacement(placementIndex,b);
 if(!check.valid){updatePlacementPreview(placementIndex);toast(check.reason);return;}
 const anchor=placementIndex;
-if(!buildBuildingAt(anchor,b,placementSeed,placementHouseDesign?.id,placementHousePattern))return;
+if(!buildBuildingAt(anchor,b,placementSeed,placementDesign?.id,placementHousePattern))return;
 // End building selection only after successful construction.
 clearPlacementPreview();
 state.selected=null;
@@ -3991,6 +3993,7 @@ const normalizedId=legacyPowerIds[id]||id;
 if(!BUILDINGS.some(b=>b.id===normalizedId))return null;
 const seed=item&&typeof item==='object'&&Number.isFinite(item.seed)?item.seed:Math.floor(Math.random()*2147483646)+1;
 const cell={id:normalizedId,seed};
+if(normalizedId==='tower'&&TownTowers.byId.has(item.towerDesign))cell.towerDesign=item.towerDesign;
 if(normalizedId==='house'&&TownHouses.byId.has(item.houseDesign)){
   cell.houseDesign=item.houseDesign;
   if(TownHouses.patterns.includes(item.housePattern))cell.housePattern=item.housePattern;
@@ -4161,22 +4164,30 @@ function selectBuildTool(b,designId=null){
   updateToolStatus();
   setMenuOpen(false);
 }
-function openHousePicker(){
-  const b=BUILDINGS.find(spec=>spec.id==='house');
+function openHousePicker(type='house'){
+  const b=BUILDINGS.find(spec=>spec.id===type);
+  const tower=type==='tower',catalog=tower?TownTowers:TownHouses;
   const dialog=document.getElementById('housePicker');
   if(dialog.open||!starterGuideAllowsTool(b.id)||state.level<requiredConstructionLevel(b))return;
+  document.getElementById('housePickerTitle').textContent=(tower?'ビル':'家')+'の種類を選ぼう';
+  document.getElementById('housePickerHint').textContent=tower
+    ?'見本のレベルを切り替えて、建てたいビルをタップしよう。選んだ種類のままLv.5まで成長するよ。'
+    :'種類を選ぶと、5パターンからランダムに1つ決まるよ。配置前に地図で見てみよう！';
+  document.getElementById('housePickerNote').textContent=tower
+    ?'敷地は2×2マス。どのビルも費用・人口・需要は同じ。建設予定地（Lv.0）からスタートするよ。'
+    :'敷地は2×2マス。どの家も費用・人口・需要は同じで、決まったパターンをLv.5まで引き継ぐよ。';
   const choices=document.getElementById('houseChoices'),levels=document.getElementById('houseLevels');
   // The five-by-ten atlas is rendered from the game models. No extra WebGL contexts.
-  const samples=TownHouses.designs.map((design,index)=>{
+  const samples=catalog.designs.map((design,index)=>{
     const card=document.createElement('button');
     card.type='button';
     card.className='house-choice';
     card.dataset.design=design.id;
-    card.setAttribute('aria-pressed',String(placementHouseDesign===design));
+    card.setAttribute('aria-pressed',String(placementDesign===design));
     const number=document.createElement('span'),picture=document.createElement('span'),name=document.createElement('strong');
     number.className='house-number';
     number.textContent=String(index+1).padStart(2,'0');
-    picture.className='house-picture';
+    picture.className=tower?'house-picture tower-picture':'house-picture';
     picture.setAttribute('aria-hidden','true');
     name.textContent=design.name;
     card.append(number,picture,name);
@@ -4195,7 +4206,7 @@ function openHousePicker(){
       picture.style.backgroundPosition=(index%5*25)+'% '+(row*100/9)+'%';
     });
   }
-  const buttons=RESIDENTIAL_LEVELS.house.map((_,index)=>{
+  const buttons=RESIDENTIAL_LEVELS[type].map((_,index)=>{
     const button=document.createElement('button');
     button.type='button';
     button.textContent='Lv.'+(index+1);
@@ -4243,14 +4254,15 @@ if(b.id==='mayor_residence'){
   label.textContent='ミッション '+(missionCount??0)+' / '+MayorMissions.total;
   btn.appendChild(label);
 }
-if(b.id==='house'){
+if(b.id==='house'||b.id==='tower'){
+  const catalog=b.id==='tower'?TownTowers:TownHouses;
   btn.setAttribute('aria-haspopup','dialog');
   btn.setAttribute('aria-controls','housePicker');
   const label=document.createElement('small');
   label.className='house-picker-link';
-  label.textContent='種類を選ぶ（'+TownHouses.designs.length+'種類）';
+  label.textContent='種類を選ぶ（'+catalog.designs.length+'種類）';
   btn.appendChild(label);
-  btn.addEventListener('click',openHousePicker);
+  btn.addEventListener('click',()=>openHousePicker(b.id));
 }else btn.addEventListener('click',()=>selectBuildTool(b));
 return btn;
 }
@@ -4532,11 +4544,12 @@ function isRoadFacingFacility(b){return Boolean(b.leisureCost||PRODUCTION_FACILI
 const roadFacingBuildings=new Map(BUILDINGS.filter(b=>isRoadFacingFacility(b)||b.id==='house'||b.id==='tower'||b.id==='future_home'||b.id==='eco_tower'||b.id==='mega_tower').map(b=>[b.id,b]));
 const houseShapes=new Map();
 function makeHomeModel(id,level,seed,designId,pattern){
-const design=id==='house' ? TownHouses.byId.get(designId) : null;
+const catalog=id==='house'?TownHouses:id==='tower'?TownTowers:null;
+const design=catalog?.byId.get(designId);
 // Keep the original geometry and seed-based palette for pre-picker saves.
-const variant=design ? design.id+(TownHouses.patterns.includes(pattern)?':'+pattern:'') : Math.floor(seededRandom(seed)()*3);
+const variant=design ? design.id+(id==='house'&&TownHouses.patterns.includes(pattern)?':'+pattern:'') : Math.floor(seededRandom(seed)()*3);
 const key=id+':'+level+':'+variant;
-if(!houseShapes.has(key))houseShapes.set(key,design?TownHouses.geometry(design,level,modelParts(0),pattern):homeGeometry(id,level,variant));
+if(!houseShapes.has(key))houseShapes.set(key,design?catalog.geometry(design,level,modelParts(0),pattern):homeGeometry(id,level,variant));
 const mesh=new THREE.Mesh(houseShapes.get(key),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.82}));
 mesh.userData.sharedHome=true;
 mesh.castShadow=mesh.receiveShadow=true;
@@ -7756,7 +7769,7 @@ if(meshes[i]&&(!item||item.id==='occupied'||item.id==='road')){meshes[i].dispose
 state.grid.forEach((item,i)=>{
 if(!item||item.id==='occupied'||meshes[i])return;
 const id=item.id,p=tiles[i];
-const m=id==='road'?makeRoad(i):makeBuilding(id,item.seed||i+1,residentialLevel(item),item.houseDesign,item.housePattern);
+const m=id==='road'?makeRoad(i):makeBuilding(id,item.seed||i+1,residentialLevel(item),id==='tower'?item.towerDesign:item.houseDesign,item.housePattern);
 const spec=BUILDINGS.find(b=>b.id===id);const offset=id==='road'?0:(spec.cols-1)*CELL_SPACING/2;
 if(roadFacingBuildings.has(id)&&residentialLevel(item)>0)faceEntranceToRoad(m,i,spec);
 m.position.set(p.x+offset,.08,p.z+(id==='road'?0:(spec.rows-1)*CELL_SPACING/2));
@@ -8174,7 +8187,8 @@ const b=BUILDINGS.find(building=>building.id===item.id);
 const level=residentialLevel(item),target=level+1;
 const current=residentialStats(item,b),next=target===1?{...b,playerLevel:requiredConstructionLevel(b)}:RESIDENTIAL_LEVELS[item.id][level];
 const design=item.id==='house'&&TownHouses.byId.get(item.houseDesign);
-const name=design?design.name:b.name;
+const tower=item.id==='tower'&&TownTowers.byId.get(item.towerDesign);
+const name=design?.name??tower?.name??b.name;
 const appearance=design&&TownHouses.resolve(design,item.housePattern);
 const patternLine=appearance?.label?'外観 '+appearance.pattern+'　'+appearance.label:'';
 const title=name+(level===0?'の建設予定地':'')+' Lv.'+level;
@@ -8311,6 +8325,7 @@ updatePlacementPreview(i);
 }
 function buildBuildingAt(i,b,seedOverride,designId,pattern){
 if(state.selected!==b.id){toast('建築ツールを選び直してね');return false;}
+if(b.id==='tower'&&!TownTowers.byId.has(designId)){toast('先にビルの種類を選んでね');return false;}
 if(b.id==='house'&&!TownHouses.byId.has(designId)){toast('先に家のデザインを選んでね');return false;}
 const check=checkBuildingPlacement(i,b);
 if(!check.valid){toast(check.reason);return false;}
@@ -8320,6 +8335,7 @@ for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)footprint.push((row+dr)*
 const cost=constructionCost(b);if(!pay(cost))return false;state.population+=RESIDENTIAL_LEVELS[b.id]?0:b.pop;
 const seed=Number.isInteger(seedOverride)?seedOverride:Math.floor(Math.random()*2147483646)+1;
 state.grid[i]={id:b.id,seed,constructionCost:infiniteResourcesEnabled()?{}:cost};
+if(b.id==='tower')state.grid[i].towerDesign=designId;
 if(b.id==='house'){
   state.grid[i].houseDesign=designId;
   state.grid[i].housePattern=TownHouses.patterns.includes(pattern)?pattern:TownHouses.drawPattern();
@@ -8422,7 +8438,7 @@ document.getElementById('next').disabled=false;update();save(false);renderProduc
 document.getElementById('speak').addEventListener('click',()=>{if(!state.current)return;if(!('speechSynthesis'in window)){toast('このブラウザでは発音機能を使えません');return}speechSynthesis.cancel();const reading=state.current[3];const spoken=reading?reading.replace('___',state.answered?state.current[1]:'blank'):state.current[0];const u=new SpeechSynthesisUtterance(spoken);u.lang='en-US';u.rate=.85;speechSynthesis.speak(u)});
 document.getElementById('next').addEventListener('click',nextQuiz);document.getElementById('save').addEventListener('click',()=>save(true));
 document.getElementById('menuToggle').addEventListener('click',()=>setMenuOpen(!document.getElementById('gameMenu').classList.contains('open')));
-document.getElementById('changeHouseDesign').addEventListener('click',openHousePicker);
+document.getElementById('changeHouseDesign').addEventListener('click',()=>openHousePicker(placementBuildingId));
 const learningMenuToggle=document.getElementById('learningMenuToggle');
 learningMenuToggle.addEventListener('click',()=>{
 const open=learningMenuToggle.getAttribute('aria-expanded')==='false';

@@ -12,6 +12,7 @@ function section(from,to){
   return source.slice(i,j);
 }
 const TownHouses=vm.runInNewContext(read('house-designs.js')+'\nTownHouses');
+const TownTowers=vm.runInNewContext(read('tower-designs.js')+'\nTownTowers');
 const BUILDINGS=['house','tower'].map(id=>({id,cols:2,rows:2,pop:5}));
 const RESIDENTIAL_LEVELS={house:Array(5).fill({}),tower:Array(5).fill({})};
 const noop=()=>{};
@@ -23,16 +24,20 @@ function element(){
     showModal(){this.open=true},close(){this.open=false}
   };
 }
-test('picker previews every level without placing anything, then passes only the chosen design',()=>{
-  const nodes={housePicker:element(),houseChoices:element(),houseLevels:element()};
+function picker(){
+  const nodes={housePickerTitle:element(),housePickerHint:element(),housePickerNote:element(),housePicker:element(),houseChoices:element(),houseLevels:element()};
   const state={selected:null,level:1};
   const calls=[];
   const open=vm.runInNewContext(section('function openHousePicker(','function renderMenu(')+'openHousePicker',{
-    TownHouses,BUILDINGS,RESIDENTIAL_LEVELS,state,placementHouseDesign:null,
+    TownHouses,TownTowers,BUILDINGS,RESIDENTIAL_LEVELS,state,placementDesign:null,
     requiredConstructionLevel:()=>1,starterGuideAllowsTool:()=>true,
     document:{createElement:element,getElementById:id=>nodes[id]},
     selectBuildTool:(b,id)=>calls.push([b.id,id])
   });
+  return {open,nodes,calls};
+}
+test('picker previews every level without placing anything, then passes only the chosen design',()=>{
+  const {open,nodes,calls}=picker();
   assert.equal(TownHouses.byId.size,10);
   open();
   assert.equal(nodes.houseChoices.children.length,10);
@@ -61,7 +66,7 @@ function town(){
     section('function buildBuildingAt(','function demolishAt(')+
     section('function moveBuildingTo(','function checkMoveDestination(')+
     '({state,normalizeCell,buildBuildingAt,moveBuildingTo})',{
-      TownHouses,BUILDINGS,RESIDENTIAL_LEVELS,state,MAP_COLS:16,PRODUCTION_ITEMS:{iron:{}},
+      TownHouses,TownTowers,BUILDINGS,RESIDENTIAL_LEVELS,state,MAP_COLS:16,PRODUCTION_ITEMS:{iron:{}},
       cleanCost:(v,fallback)=>v??fallback,legacyCost:()=>({}),infrastructureCapacityKey:()=>null,
       checkBuildingPlacement:()=>({valid:true}),constructionCost:()=>({}),pay:()=>true,
       infiniteResourcesEnabled:()=>false,refreshTownLevel:()=>1,queueLevelUnlocks:()=>false,
@@ -152,4 +157,66 @@ test('old or malformed pattern data never triggers random selection on load',()=
   }
   assert.equal('housePattern' in normalizeCell({...item,id:'tower',housePattern:'A'}),false);
   assert.equal('housePattern' in normalizeCell({...item,houseDesign:'invalid',housePattern:'D'}),false);
+});
+
+test('tower picker shows 50 previews, passes the selected tower ID, then switches back to houses',()=>{
+  const {open,nodes,calls}=picker();
+  assert.equal(TownTowers.byId.size,10);
+  const positions=new Set();
+  for(const [i,design] of TownTowers.designs.entries()){
+    open('tower');
+    assert.match(nodes.housePickerTitle.textContent,/ビル/);
+    const card=nodes.houseChoices.children[i];
+    assert.equal(card.children[2].textContent,design.name);
+    assert.match(card.children[1].className,/tower-picture/);
+    for(const stage of nodes.houseLevels.children){
+      stage.click();
+      positions.add(card.children[1].style.backgroundPosition);
+    }
+    assert.equal(calls.length,i);
+    card.click();
+    assert.deepEqual(calls[i],['tower',design.id]);
+  }
+  assert.equal(positions.size,50);
+  open('house');
+  assert.match(nodes.housePickerHint.textContent,/ランダム/);
+  assert.doesNotMatch(nodes.houseChoices.children[0].children[1].className,/tower-picture/);
+});
+
+test('tower plots keep their own design across all levels, save/load and relocation',()=>{
+  for(const {id} of TownTowers.designs){
+    const {state,buildBuildingAt,normalizeCell,moveBuildingTo}=town();
+    state.selected='tower';
+    assert.equal(buildBuildingAt(17,BUILDINGS[1],456,id),true);
+    const plot=state.grid[17];
+    assert.equal(plot.residentialLevel,0);
+    assert.equal(state.grid[34].anchor,17);
+    assert.equal(state.population,0);
+    assert.equal(plot.towerDesign,id);
+    assert.equal('houseDesign' in plot||'housePattern' in plot,false);
+    for(let level=0;level<=5;level++){
+      plot.residentialLevel=level;
+      const restored=normalizeCell(JSON.parse(JSON.stringify(plot)));
+      assert.equal(restored.towerDesign,id);
+      assert.equal(restored.residentialLevel,level);
+      assert.equal(restored.seed,456);
+    }
+    moveBuildingTo(17,40,plot,BUILDINGS[1]);
+    assert.equal(state.grid[40].towerDesign,id);
+    assert.equal(state.grid[40].residentialLevel,5);
+  }
+});
+
+test('legacy towers retain their seeds, invalid choices never place a plot or leak to houses',()=>{
+  const {state,buildBuildingAt,normalizeCell}=town();
+  state.selected='tower';
+  for(const key of [undefined,null,'__proto__','red-roof',42]){
+    assert.equal(buildBuildingAt(17,BUILDINGS[1],456,key),false);
+    assert.equal(state.grid[17],undefined);
+    const restored=normalizeCell({id:'tower',towerDesign:key,seed:112,residentialLevel:4});
+    assert.equal('towerDesign' in restored,false);
+    assert.equal(restored.seed,112);
+    assert.equal(restored.residentialLevel,4);
+  }
+  assert.equal('towerDesign' in normalizeCell({id:'house',towerDesign:'marina'}),false);
 });
