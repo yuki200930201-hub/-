@@ -11,11 +11,11 @@ const house=(x,y,demand=10)=>({anchor:at(x,y),row:y+.5,col:x+.5,demand});
 
 test('every facility has its own radius and points in the correct category',()=>{
   const expected={
-    park:[['park',5,1],['flower_bed',3,.5],['playground',5,1.5],['fountain',7,2],
-      ['forest_park',9,2.5],['japanese_garden',10,3],['botanical',12,3.5],['central_park',15,4]],
-    entertainment:[['cafe',4,1],['library',6,1.5],['arcade',7,2],['soccer',8,2.5],['cinema',9,3],
-      ['bowling',10,3.5],['pool',11,4],['stadium',13,4.5],['aquarium',13,5],['zoo',15,5],
-      ['funfair',17,5.5],['theme_park',20,6]]
+    park:[['park',10,1],['flower_bed',6,.5],['playground',10,1.5],['fountain',14,2],
+      ['forest_park',18,2.5],['japanese_garden',20,3],['botanical',24,3.5],['central_park',30,4]],
+    entertainment:[['cafe',8,1],['library',12,1.5],['arcade',14,2],['soccer',16,2.5],['cinema',18,3],
+      ['bowling',20,3.5],['pool',22,4],['stadium',26,4.5],['aquarium',26,5],['zoo',30,5],
+      ['funfair',34,5.5],['theme_park',40,6]]
   };
   assert.equal(L.byId.size,20);
   for(const [key,values] of Object.entries(expected)){
@@ -28,6 +28,23 @@ test('every facility has its own radius and points in the correct category',()=>
       assert.equal(L.summarize([edge],grid,cols)[key],points,id);
       assert.equal(L.summarize([{...edge,row:edge.row+.5}],grid,cols).total,0,id);
     }
+  }
+});
+
+test('a saved theme park reaches a house 40 cells away and clips its overlay at the map edge',()=>{
+  const grid=[],anchor=at(0,0);
+  grid[anchor]={id:'theme_park'};
+  const bonus=L.summarize([house(43,3),house(43,6)],grid,cols);
+  assert.equal(bonus.covered,1);
+  assert.equal(bonus.entertainment,3);
+  assert.equal(tax.cap(1000,100,bonus.total),101.5);
+  const ranks=vm.runInNewContext(section('function forEachCoverageCell(','function calculateDemandSupply(')+
+    "calculateCoverage('entertainment')",
+    {MAP_COLS:cols,MAP_ROWS:cols,TOTAL:cols*cols,state:{grid},BUILDINGS:L.sites});
+  // The 8×8 footprint has its center at (3.5, 3.5). Check for missed cells and row wrap.
+  for(let y=0;y<cols;y++)for(let x=0;x<cols;x++){
+    const inside=(x-3.5)**2+(y-3.5)**2<=40**2;
+    assert.equal(ranks[at(x,y)],inside?3:0);
   }
 });
 
@@ -145,7 +162,7 @@ test('single-site tile overlays exclude other facilities and clip at the map bou
   assert.ok(all[at(40,40)]);
   assert.equal(all[at(70,28)],0);
   assert.equal(one[at(40,40)],0);
-  assert.ok(one[at(3,0)]);
-  assert.equal(one[at(3,1)],0);
+  assert.ok(one[at(6,0)]);
+  assert.equal(one[at(6,1)],0);
   assert.equal(one[at(cols-1,0)],0);
 });
