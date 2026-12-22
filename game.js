@@ -2961,6 +2961,7 @@ const MAP_DRAG_THRESHOLD=10;
 let previewGesture=null;
 let pendingAction=null;
 let placementPreview=null,placementGhost=null,placementFootprint=null,placementOutline=null,placementCoverage=null,placementIndex=null,placementBuildingId=null,placementSeed=null;
+let placementHouseDesign=null;
 let roadPreviewGroup=null,roadPreviewGeometry=null,roadPreviewMaterial=null,roadPreviewCells=new Set(),roadPreviewLastIndex=null;
 let policeCoverageVisible=true,policeCoverageGroup=null;
 let healthCoverageVisible=true,healthCoverageGroup=null;
@@ -3452,7 +3453,7 @@ if(placementPreview&&scene){
 scene.remove(placementPreview);
 placementCoverage?.dispose();
 placementPreview.traverse(obj=>{
-if(obj.geometry)obj.geometry.dispose();
+if(obj.geometry&&!obj.userData.sharedHome)obj.geometry.dispose();
 if(obj.material){
 const materials=Array.isArray(obj.material)?obj.material:[obj.material];
 materials.forEach(material=>material.dispose());
@@ -3460,6 +3461,8 @@ materials.forEach(material=>material.dispose());
 });
 }
 placementPreview=null;placementGhost=null;placementFootprint=null;placementOutline=null;placementCoverage=null;placementIndex=null;placementBuildingId=null;placementSeed=null;
+placementHouseDesign=null;
+document.getElementById('changeHouseDesign').hidden=true;
 syncCameraGestureMode();
 const hint=document.getElementById('placementGestureHint');
 if(hint)hint.hidden=true;
@@ -3515,7 +3518,7 @@ placementFootprint.material.opacity=result.valid?.24:.3;
 }
 if(placementOutline)placementOutline.material.color.copy(tint);
 if(placementGhost){
-if(isRoadFacingFacility(b))faceEntranceToRoad(placementGhost,index,b);
+if(isRoadFacingFacility(b)||placementHouseDesign)faceEntranceToRoad(placementGhost,index,b);
 placementGhost.traverse(obj=>{
 if(!obj.material)return;
 const materials=Array.isArray(obj.material)?obj.material:[obj.material];
@@ -3541,10 +3544,14 @@ if(shortages&&!facilityMove){
 }
 if(confirm)confirm.disabled=!result.valid||dragging;
 }
-function startBuildingPlacement(b,source=null){
+function startBuildingPlacement(b,source=null,designId=null){
+// Changing a house's appearance does not re-roll its materials or move the cursor.
+const reselect=b?.id==='house'&&placementBuildingId==='house'&&source===null;
+const previousIndex=reselect?placementIndex:null,previousSeed=reselect?placementSeed:null;
 clearPlacementPreview();
 if(!b||!scene)return;
 placementBuildingId=b.id;
+if(b.id==='house')placementHouseDesign=TownHouses.byId.get(designId)??null;
 if(source!==null){
   // Capture the fixed part of the town once, then only project the moving site.
   facilityMove={source,site:b};
@@ -3553,15 +3560,17 @@ if(source!==null){
   }
   placementSeed=state.grid[source].seed||source+1;
   if(meshes[source])meshes[source].visible=false;
-}else placementSeed=Math.floor(Math.random()*2147483646)+1;
+}else placementSeed=previousSeed??(Math.floor(Math.random()*2147483646)+1);
 placementPreview=new THREE.Group();
-placementGhost=makeBuilding(b.id,placementSeed,RESIDENTIAL_LEVELS[b.id]?0:1);
-placementGhost.scale.set(1.3,(isRoadFacingFacility(b))?1:1.3,1.3);
+// Preview the chosen Lv.1 facade. Confirmation still places the free Lv.0 plot.
+const previewLevel=RESIDENTIAL_LEVELS[b.id]&&!placementHouseDesign?0:1;
+placementGhost=makeBuilding(b.id,placementSeed,previewLevel,placementHouseDesign?.id);
+placementGhost.scale.set(1.3,(isRoadFacingFacility(b)||placementHouseDesign)?1:1.3,1.3);
 placementGhost.traverse(obj=>{
 if(!obj.material)return;
 const materials=Array.isArray(obj.material)?obj.material:[obj.material];
 materials.forEach(material=>{
-material.transparent=true;material.opacity=.64;material.depthWrite=false;
+material.transparent=true;material.opacity=placementHouseDesign ? .78 : .64;material.depthWrite=Boolean(placementHouseDesign);
 });
 });
 const width=b.cols*CELL_SPACING,depth=b.rows*CELL_SPACING;
@@ -3586,7 +3595,8 @@ const hint=document.getElementById('placementGestureHint');
 if(hint)hint.hidden=false;
 const panel=document.getElementById('placementControls');
 panel.classList.add('open');panel.setAttribute('aria-hidden','false');
-document.getElementById('placementTitle').textContent=b.emoji+' '+b.name+(facilityMove?'を移動':'を配置');
+document.getElementById('placementTitle').textContent=b.emoji+' '+(placementHouseDesign?.name??b.name)+(facilityMove?'を移動':'を配置');
+document.getElementById('changeHouseDesign').hidden=!placementHouseDesign;
 const capacityKey=infrastructureCapacityKey(b);
 const range=document.getElementById('placementRange');
 if(capacityKey&&b.coverage){
@@ -3600,7 +3610,7 @@ document.getElementById('confirmPlacement').setAttribute('aria-label',facilityMo
 document.getElementById('confirmPlacement').disabled=true;
 const col=THREE.MathUtils.clamp(Math.round(((controls?.target.x??0)+MAP_OFFSET_X)/CELL_SPACING),0,MAP_COLS-b.cols);
 const row=THREE.MathUtils.clamp(Math.round(((controls?.target.z??0)+MAP_OFFSET_Z)/CELL_SPACING),0,MAP_ROWS-b.rows);
-updatePlacementPreview(source??(row*MAP_COLS+col));
+updatePlacementPreview(source??previousIndex??(row*MAP_COLS+col));
 }
 function confirmBuildingPlacement(){
 if(facilityMove){
@@ -3619,7 +3629,7 @@ if(!b||!Number.isInteger(placementIndex)){toast('建てたい場所をタップ�
 const check=checkBuildingPlacement(placementIndex,b);
 if(!check.valid){updatePlacementPreview(placementIndex);toast(check.reason);return;}
 const anchor=placementIndex;
-if(!buildBuildingAt(anchor,b,placementSeed))return;
+if(!buildBuildingAt(anchor,b,placementSeed,placementHouseDesign?.id))return;
 // End building selection only after successful construction.
 clearPlacementPreview();
 state.selected=null;
@@ -3641,7 +3651,7 @@ document.getElementById('openTownName').title=name+suffix;
 }
 const starterGuideSteps=[
 {title:'道路を敷こう',instructions:'「建築」で「道路」を選び、地面を長押ししたままドラッグしよう。✓を押すと、何マスかまとめて道路を敷けるよ。',tool:'road'},
-{title:'家の建設予定地を置こう',instructions:'「建築」の「住宅」から「家」を選ぼう。道路の横の空き地をタップして、✓で予定地を置こう。',tool:'house',addRoad:true},
+{title:'家の建設予定地を置こう',instructions:'「建築」→「住宅」→「家」で好きなデザインを選ぼう。道路の横をタップして、✓で予定地を置こう。',tool:'house',addRoad:true},
 {title:'家を建てて街Lv.2へ',instructions:'建設予定地をタップし、詳細で「建設する」を押そう。家が完成すると、人口が増えて街Lv.2になるよ。',mapTarget:'building-site',addRoad:true},
 {title:'工場を建てよう',instructions:'「建築」の「産業」から「工場」を選び、道路の横に置いて✓を押そう。',tool:'factory',addRoad:true},
 {title:'英単語クイズでコインを集めよう',instructions:'工場で「鉄」を選ぼう。英単語クイズに正解して、貯水塔と風力発電所の建設費を集めよう。',mapTarget:'factory',material:'iron'},
@@ -3910,6 +3920,7 @@ const normalizedId=legacyPowerIds[id]||id;
 if(!BUILDINGS.some(b=>b.id===normalizedId))return null;
 const seed=item&&typeof item==='object'&&Number.isFinite(item.seed)?item.seed:Math.floor(Math.random()*2147483646)+1;
 const cell={id:normalizedId,seed};
+if(normalizedId==='house'&&TownHouses.byId.has(item.houseDesign))cell.houseDesign=item.houseDesign;
 const spec=BUILDINGS.find(b=>b.id===normalizedId);cell.constructionCost=cleanCost(item.constructionCost,legacyCost(spec));
 if(infrastructureCapacityKey(spec)&&infrastructureLevel(item)>1)cell.infrastructureLevel=infrastructureLevel(item);
 if(RESIDENTIAL_LEVELS[normalizedId]){
@@ -4060,6 +4071,63 @@ function buildingRangeLabel(b){
   const icon=b.coverageType==='health'?'🩺':b.coverageType==='fire'?'🚒':'🛡️';
   return '<small>'+icon+' 半径 '+b.coverage+'</small>';
 }
+function selectBuildTool(b,designId=null){
+  if(state.level<requiredConstructionLevel(b)||!starterGuideAllowsTool(b.id))return;
+  state.selected=state.selected===b.id&&!designId?null:b.id;
+  state.moveSource=null;
+  updateMoveHighlight();
+  if(state.selected&&b.id!=='road')startBuildingPlacement(b,null,designId);
+  else clearPlacementPreview();
+  document.getElementById('guide').textContent=state.selected?(b.id==='road'?'道路ツール：ドラッグやピンチで視点操作。道路はマスを長押ししてプレビューし、✓で設置してね。':'マスをタップするか、建物のプレビューをドラッグして場所を選んでね。最後に✓で建築。'):'使うツールを選んでね。';
+  updateToolStatus();
+  setMenuOpen(false);
+}
+function openHousePicker(){
+  const b=BUILDINGS.find(spec=>spec.id==='house');
+  const dialog=document.getElementById('housePicker');
+  if(dialog.open||!starterGuideAllowsTool(b.id)||state.level<requiredConstructionLevel(b))return;
+  const choices=document.getElementById('houseChoices'),levels=document.getElementById('houseLevels');
+  // The five-by-ten atlas is rendered from the game models. No extra WebGL contexts.
+  const samples=TownHouses.designs.map((design,index)=>{
+    const card=document.createElement('button');
+    card.type='button';
+    card.className='house-choice';
+    card.dataset.design=design.id;
+    card.setAttribute('aria-pressed',String(placementHouseDesign===design));
+    const number=document.createElement('span'),picture=document.createElement('span'),name=document.createElement('strong');
+    number.className='house-number';
+    number.textContent=String(index+1).padStart(2,'0');
+    picture.className='house-picture';
+    picture.setAttribute('aria-hidden','true');
+    name.textContent=design.name;
+    card.append(number,picture,name);
+    card.addEventListener('click',()=>{
+      if(!dialog.open)return;
+      dialog.close();
+      selectBuildTool(b,design.id);
+    });
+    return {card,picture};
+  });
+  choices.replaceChildren(...samples.map(sample=>sample.card));
+  function previewStage(stage){
+    for(const [i,button] of buttons.entries())button.setAttribute('aria-pressed',String(i===stage));
+    samples.forEach(({picture},index)=>{
+      const row=stage*2+Math.floor(index/5);
+      picture.style.backgroundPosition=(index%5*25)+'% '+(row*100/9)+'%';
+    });
+  }
+  const buttons=RESIDENTIAL_LEVELS.house.map((_,index)=>{
+    const button=document.createElement('button');
+    button.type='button';
+    button.textContent='Lv.'+(index+1);
+    button.addEventListener('click',()=>previewStage(index));
+    return button;
+  });
+  levels.replaceChildren(...buttons);
+  previewStage(0);
+  dialog.showModal();
+  dialog.scrollTop=0;
+}
 function renderMenu(){
 const root=document.getElementById('buildings');root.className='building-menu-content';root.innerHTML='';
 const target=starterGuideSteps[restrictedStarterStep]?.tool;
@@ -4091,15 +4159,15 @@ btn.appendChild(requirement);
 btn.classList.add('new-infra-building');
 const badge=document.createElement('small');badge.className='new-infra-label';badge.textContent='✨ 新しく解放！';btn.appendChild(badge);
 }
-btn.addEventListener('click',()=>{
-if(state.level<requiredConstructionLevel(b)||!starterGuideAllowsTool(b.id))return;
-state.selected=state.selected===b.id?null:b.id;
-state.moveSource=null;updateMoveHighlight();
-if(state.selected&&b.id!=='road')startBuildingPlacement(b);else clearPlacementPreview();
-document.getElementById('guide').textContent=state.selected?(b.id==='road'?'道路ツール：ドラッグやピンチで視点操作。道路はマスを長押ししてプレビューし、✓で設置してね。':'マスをタップするか、建物のプレビューをドラッグして場所を選んでね。最後に✓で建築。'):'使うツールを選んでね。';
-renderMenu.activeCategory=null;
-renderMenu();updateToolStatus();setMenuOpen(false);
-});
+if(b.id==='house'){
+  btn.setAttribute('aria-haspopup','dialog');
+  btn.setAttribute('aria-controls','housePicker');
+  const label=document.createElement('small');
+  label.className='house-picker-link';
+  label.textContent='外観を選ぶ（'+TownHouses.designs.length+'種類）';
+  btn.appendChild(label);
+  btn.addEventListener('click',openHousePicker);
+}else btn.addEventListener('click',()=>selectBuildTool(b));
 return btn;
 }
 if(!active){
@@ -4379,11 +4447,14 @@ const civicIds=new Set(BUILDING_CATEGORIES.find(category=>category.name==='行�
 function isRoadFacingFacility(b){return Boolean(b.leisureCost||PRODUCTION_FACILITIES.has(b.id)||civicIds.has(b.id)||b.powerCapacity||b.healthCapacity||b.policeCapacity||b.fireCapacity||b.waterCapacity||b.sewageCapacity||b.garbageCapacity)}
 const roadFacingBuildings=new Map(BUILDINGS.filter(b=>isRoadFacingFacility(b)||b.id==='house'||b.id==='tower'||b.id==='future_home'||b.id==='eco_tower'||b.id==='mega_tower').map(b=>[b.id,b]));
 const houseShapes=new Map();
-function makeHomeModel(id,level,seed){
-const random=seededRandom(seed),variant=Math.floor(random()*3);
+function makeHomeModel(id,level,seed,designId){
+const design=id==='house' ? TownHouses.byId.get(designId) : null;
+// Keep the original geometry and seed-based palette for pre-picker saves.
+const variant=design?design.id:Math.floor(seededRandom(seed)()*3);
 const key=id+':'+level+':'+variant;
-if(!houseShapes.has(key))houseShapes.set(key,homeGeometry(id,level,variant));
+if(!houseShapes.has(key))houseShapes.set(key,design?TownHouses.geometry(design,level,modelParts(0)):homeGeometry(id,level,variant));
 const mesh=new THREE.Mesh(houseShapes.get(key),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.82}));
+mesh.userData.sharedHome=true;
 mesh.castShadow=mesh.receiveShadow=true;
 // The town's spawn animation scales the parent horizontally by 1.3.
 const unit=CELL_SPACING*roadFacingBuildings.get(id).cols/2;
@@ -7037,7 +7108,7 @@ group.tickFacility(0);
 return group;
 }
 
-function makeBuilding(id,seed,upgradeLevel=1){
+function makeBuilding(id,seed,upgradeLevel=1,designId=null){
 const leisureSite=TownLeisure.byId.get(id);
 if(leisureSite)return TownLeisure.model(leisureSite,seed,CELL_SPACING);
 if(PRODUCTION_FACILITIES.has(id))return makeIndustry(roadFacingBuildings.get(id),seed);
@@ -7068,7 +7139,7 @@ if(roadFacingBuildings.get(id)?.powerCapacity)return makePlant(roadFacingBuildin
 if(id==='mega_tower')return makeMegaTower(upgradeLevel,seed);
 if(id==='eco_tower')return makeEcoTower(upgradeLevel,seed);
 if(roadFacingBuildings.has(id)){
-g.add(makeHomeModel(id,upgradeLevel,seed));
+g.add(makeHomeModel(id,upgradeLevel,seed,designId));
 return g;
 }
 return g;
@@ -7601,7 +7672,7 @@ if(meshes[i]&&(!item||item.id==='occupied'||item.id==='road')){meshes[i].dispose
 state.grid.forEach((item,i)=>{
 if(!item||item.id==='occupied'||meshes[i])return;
 const id=item.id,p=tiles[i];
-const m=id==='road'?makeRoad(i):makeBuilding(id,item.seed||i+1,residentialLevel(item));
+const m=id==='road'?makeRoad(i):makeBuilding(id,item.seed||i+1,residentialLevel(item),item.houseDesign);
 const spec=BUILDINGS.find(b=>b.id===id);const offset=id==='road'?0:(spec.cols-1)*CELL_SPACING/2;
 if(roadFacingBuildings.has(id)&&residentialLevel(item)>0)faceEntranceToRoad(m,i,spec);
 m.position.set(p.x+offset,.08,p.z+(id==='road'?0:(spec.rows-1)*CELL_SPACING/2));
@@ -8017,7 +8088,8 @@ if(!item||!RESIDENTIAL_LEVELS[item.id])return;
 const b=BUILDINGS.find(building=>building.id===item.id);
 const level=residentialLevel(item),target=level+1;
 const current=residentialStats(item,b),next=target===1?{...b,playerLevel:requiredConstructionLevel(b)}:RESIDENTIAL_LEVELS[item.id][level];
-const title=b.name+(level===0?'の建設予定地':'')+' Lv.'+level;
+const name=item.id==='house' ? (TownHouses.byId.get(item.houseDesign)?.name??b.name) : b.name;
+const title=name+(level===0?'の建設予定地':'')+' Lv.'+level;
 const stats='人口 '+current.pop+'人 ／ サービス需要 '+current.serviceDemand;
 const home=leisure.byHome.get(anchor);
 const bonusLine=home?'公園 ＋'+home.park+'点 ／ 娯楽 ＋'+home.entertainment+'点':'';
@@ -8064,7 +8136,7 @@ const oldMesh=meshes[anchor];
 if(oldMesh){
 scene.remove(oldMesh);
 oldMesh.traverse(obj=>{
-if(obj.geometry)obj.geometry.dispose();
+if(obj.geometry&&!obj.userData.sharedHome)obj.geometry.dispose();
 if(obj.material)obj.material.dispose();
 });
 meshes[anchor]=null;
@@ -8148,8 +8220,9 @@ return;
 const b=BUILDINGS.find(x=>x.id===state.selected);if(!b)return;
 updatePlacementPreview(i);
 }
-function buildBuildingAt(i,b,seedOverride){
+function buildBuildingAt(i,b,seedOverride,designId){
 if(state.selected!==b.id){toast('建築ツールを選び直してね');return false;}
+if(b.id==='house'&&!TownHouses.byId.has(designId)){toast('先に家のデザインを選んでね');return false;}
 const check=checkBuildingPlacement(i,b);
 if(!check.valid){toast(check.reason);return false;}
 const row=Math.floor(i/MAP_COLS),col=i%MAP_COLS;
@@ -8158,6 +8231,7 @@ for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)footprint.push((row+dr)*
 const cost=constructionCost(b);if(!pay(cost))return false;state.population+=RESIDENTIAL_LEVELS[b.id]?0:b.pop;
 const seed=Number.isInteger(seedOverride)?seedOverride:Math.floor(Math.random()*2147483646)+1;
 state.grid[i]={id:b.id,seed,constructionCost:infiniteResourcesEnabled()?{}:cost};
+if(b.id==='house')state.grid[i].houseDesign=designId;
 if(RESIDENTIAL_LEVELS[b.id])state.grid[i].residentialLevel=0;
 footprint.slice(1).forEach(index=>{state.grid[index]={id:'occupied',anchor:i};});
 const previousLevel=state.level,lv=refreshTownLevel();
@@ -8253,6 +8327,7 @@ document.getElementById('next').disabled=false;update();save(false);renderProduc
 document.getElementById('speak').addEventListener('click',()=>{if(!state.current)return;if(!('speechSynthesis'in window)){toast('このブラウザでは発音機能を使えません');return}speechSynthesis.cancel();const reading=state.current[3];const spoken=reading?reading.replace('___',state.answered?state.current[1]:'blank'):state.current[0];const u=new SpeechSynthesisUtterance(spoken);u.lang='en-US';u.rate=.85;speechSynthesis.speak(u)});
 document.getElementById('next').addEventListener('click',nextQuiz);document.getElementById('save').addEventListener('click',()=>save(true));
 document.getElementById('menuToggle').addEventListener('click',()=>setMenuOpen(!document.getElementById('gameMenu').classList.contains('open')));
+document.getElementById('changeHouseDesign').addEventListener('click',openHousePicker);
 const learningMenuToggle=document.getElementById('learningMenuToggle');
 learningMenuToggle.addEventListener('click',()=>{
 const open=learningMenuToggle.getAttribute('aria-expanded')==='false';

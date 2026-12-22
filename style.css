@@ -551,3 +551,56 @@ button.secondary{background:#e9eff4;color:#536273}
 .acquisition-notice{background:#eaf7f9;color:#174957;font-size:13px;margin:6px 8px;padding:8px;border-radius:8px}
 .action-confirm-card{max-height:calc(100dvh - 28px);overflow-y:auto}
 #placementShortages:not([hidden]){margin:0 5px}
+
+/* 家の外観の選択。見本は実際に配置するモデルから描画したもの。 */
+.category-buildings .build .house-picker-link{font-weight:800;color:#156846}
+#changeHouseDesign{background:#e3f2ed;color:#1c634a;font-size:12px;line-height:1.2;box-shadow:inset 0 0 0 1px #a8d3bc}
+#housePicker{width:min(940px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 32px);padding:0;overflow:auto;overscroll-behavior:contain;background:#fffefa;border:0}
+#housePicker::backdrop{background:#13273a99}
+#housePicker button{font-family:inherit;cursor:pointer;touch-action:manipulation}
+#housePicker button:focus-visible{outline:3px solid #1884bb;outline-offset:1px}
+.house-picker-head{position:sticky;top:0;z-index:1;background:#fffefa;padding:15px 22px 13px;border-bottom:1px solid #e7e9dc}
+#housePickerTitle{font-size:21px;color:#244d40}
+.house-picker-head .close-menu{width:44px;height:44px;background:#edf1ed}
+#housePickerHint,.house-picker-note{margin:2px 0 0;font-size:13px;line-height:1.55;color:#506461}
+.house-picker-preview,#houseLevels{display:flex;align-items:center;gap:5px}
+.house-picker-preview{margin-top:10px;gap:12px;font-weight:800;font-size:13px;color:#406055}
+#houseLevels{flex:1;max-width:360px}
+#houseLevels button{flex:1;padding:0;min-height:41px;border:0;border-radius:12px;color:#39554b;background:#eaf0e9;font-weight:800;font-size:14px}
+#houseLevels button[aria-pressed=true]{background:#286e55;color:white;box-shadow:0 2px 5px #225f4430}
+#houseChoices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:11px;padding:16px 20px 12px}
+.house-choice{position:relative;display:flex;flex-direction:column;min-width:0;align-items:center;justify-content:flex-end;gap:5px;border-radius:15px;border:2px solid #ece3cf;padding:8px 5px 11px;background:linear-gradient(#fff8e8,#fffdf8);color:#34483d;box-shadow:0 2px 0 #d9c9ac55}
+.house-choice .house-number{position:absolute;top:5px;left:8px;color:#85612d;font-size:12px;font-weight:800;line-height:1.4}
+.house-picture{display:block;width:100%;aspect-ratio:6/5;background:url('house-previews.webp?v=house-designs-20261222') no-repeat;background-size:500% 1000%;filter:drop-shadow(0 3px 3px #543d162b)}
+.house-choice strong{display:block;line-height:1.4;font-size:14px;font-weight:800;overflow-wrap:anywhere}
+.house-choice[aria-pressed=true]{border-color:#258759;background:#e8f7e6}
+.house-choice[aria-pressed=true]::after{content:"✓";position:absolute;top:5px;right:5px;width:23px;line-height:23px;color:#fff;background:#237a50;border-radius:100%;font-weight:800}
+@media(hover:hover){.house-choice:hover{background:#fff3cd;border-color:#e7b346}}
+.house-choice:active{transform:translateY(2px);border-color:#258759}
+.house-picker-note{margin:0;padding:2px 22px 17px;text-align:center}
+@media(max-width:800px){
+  #houseChoices{gap:7px;padding:12px}
+  .house-choice strong{font-size:12px}
+  .house-choice .house-number{font-size:11px;left:6px}
+}
+@media(max-width:670px){
+  #houseChoices{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .house-picker-head{padding:8px 13px 10px}
+  #housePickerTitle{font-size:17px}
+  #housePickerHint,.house-picker-note{font-size:12px}
+  .house-picker-preview{font-size:11px;gap:6px}
+  #houseLevels{gap:3px}
+  #houseLevels button{font-size:12px}
+  .house-choice{padding:10px 2px 8px}
+}
+@media(max-width:460px){
+  #houseChoices{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .house-choice strong{font-size:13px}
+  .house-picture{max-width:140px}
+  .house-picker-preview>span{display:none}
+  #houseLevels{max-width:none}
+}
+@media(max-height:490px){
+  .house-picker-head{position:static;padding:6px 12px}
+  .house-picker-preview{margin-top:4px}
+}

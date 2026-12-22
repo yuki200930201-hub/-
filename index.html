@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=leisure-range-20261222">
+<link rel="stylesheet" href="style.css?v=house-designs-20261222">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -167,6 +167,21 @@
     <button id="openWordBook" class="action" type="button" aria-haspopup="dialog" aria-controls="wordBook">📖 苦手単語帳</button>
   </div>
 </aside>
+<dialog id="housePicker" class="hud-dialog" aria-labelledby="housePickerTitle" aria-describedby="housePickerHint">
+  <div class="house-picker-head">
+    <div class="hud-dialog-heading">
+      <h2 id="housePickerTitle">家のデザインを選ぼう</h2>
+      <form method="dialog"><button class="close-menu" aria-label="選ばずに戻る" autofocus>×</button></form>
+    </div>
+    <p id="housePickerHint">好きな家をタップして配置しよう。どの見本を選んでも、建設はLv.1からだよ。</p>
+    <div class="house-picker-preview">
+      <span>成長イメージ</span>
+      <div id="houseLevels" role="group" aria-label="見本のレベル"></div>
+    </div>
+  </div>
+  <div id="houseChoices"></div>
+  <p class="house-picker-note">敷地は2×2マス。どの家も費用・人口・需要は同じで、選んだ外観をLv.5まで引き継ぐよ。</p>
+</dialog>
 <dialog id="studyDialog" class="hud-dialog" aria-labelledby="studyTitle">
   <div class="hud-dialog-heading"><h2 id="studyTitle">学習記録</h2><form method="dialog"><button type="submit" class="close-menu" aria-label="閉じる" autofocus>×</button></form></div>
   <section class="studyHero">
@@ -464,6 +479,7 @@
   <div class="placement-info"><strong id="placementTitle">建物を配置</strong><span id="placementStatus">建てる場所を選んでね</span><span id="placementRange" class="sub" hidden></span><span id="placementGestureHint" class="sub" hidden>配置変更：マスをタップ、またはプレビューをドラッグ ／ 視点移動：地面をドラッグ</span></div>
     <div id="placementShortages" class="acquisition-shortages" hidden></div>
   <div class="placement-buttons">
+    <button id="changeHouseDesign" type="button" aria-haspopup="dialog" aria-controls="housePicker" hidden>外観<br>変更</button>
     <button id="cancelPlacement" type="button" aria-label="建築選択をキャンセル">✕</button>
     <button id="confirmPlacement" type="button" aria-label="この場所に建築する" disabled>✓</button>
   </div>
@@ -485,6 +501,7 @@
 <script src="reading-levels.js?v=reading-grades-5"></script>
 <script src="town-tax.js?v=leisure-bonus-20261222"></script>
 <script src="leisure.js?v=leisure-move-20261222"></script>
-<script src="game.js?v=service-build-20261222"></script>
+<script src="house-designs.js?v=house-designs-20261222"></script>
+<script src="game.js?v=house-designs-20261222"></script>
 </body>
 </html>
