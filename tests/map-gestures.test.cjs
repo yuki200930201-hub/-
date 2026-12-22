@@ -23,16 +23,17 @@ function map(overrides={}){
   return {canvas,document,window,taps,context};
 }
 
-// Use one tile per test coordinate and trigger the actual long-press timer on demand.
+// Keep adjacent tiles outside the tap tolerance and fire the actual hold timer on demand.
 function roadMap(){
   let timeout=null;
+  const tile=24;
   const state={selected:'road',grid:Array(48).fill(null)};
   const controls={enabled:true},locked=new Set(),saves=[];
   const {canvas,document,window,context}=map({
     state,controls,MAP_COLS:8,TOTAL:48,CELL_SPACING:1,restrictedStarterStep:null,
     setTimeout(fn,ms){assert.equal(ms,380);timeout=fn;return fn;},
     clearTimeout(id){if(id===timeout)timeout=null;},
-    getMapIndexAt:(x,y)=>y*8+x,stopCameraMomentum(){},syncCameraGestureMode(){controls.enabled=true;},
+    getMapIndexAt:(x,y)=>Math.round(y/tile)*8+Math.round(x/tile),stopCameraMomentum(){},syncCameraGestureMode(){controls.enabled=true;},
     starterGuideAllowsTool:()=>true,landCellOpen:i=>i>=0&&i<48&&!locked.has(i),
     scene:{add(){},remove(){}},tiles:state.grid.map((_,i)=>({x:i%8,z:Math.floor(i/8)})),
     THREE:{Group:class{children=new Set();add(mesh){this.children.add(mesh);}remove(mesh){this.children.delete(mesh);}},
@@ -51,10 +52,10 @@ function roadMap(){
     '({get cells(){return roadPreviewCells.keys()},get meshes(){return roadPreviewGroup?.children.size||0},'+
     'start:roadStartPin,goal:roadGoalPin,confirm:confirmRoadPlacement,cancel:disposeRoadPreviewObjects})',
     context);
-  const at=i=>({clientX:i%8,clientY:Math.floor(i/8)});
+  const at=i=>({clientX:i%8*tile,clientY:Math.floor(i/8)*tile});
   const down=i=>canvas.send('pointerdown',at(i));
   function wait(){const fire=timeout;timeout=null;fire?.();}
-  return Object.assign(road,{state,controls,locked,saves,ui:elements,canvas,document,window,down,wait,
+  return Object.assign(road,{state,controls,locked,saves,ui:elements,canvas,document,window,down,wait,at,
     hold(i){down(i);wait();},move:i=>document.send('pointermove',at(i)),up:i=>document.send('pointerup',at(i))});
 }
 
@@ -142,15 +143,44 @@ test('an existing road can be either endpoint and does not increase the new tile
   assert.equal(r.state.grid[20],old);
 });
 
-test('only a new hold on the goal can rewind, including turns, skipped tiles and final pointerup',()=>{
+test('one continuous stroke can rewind a bend and skipped tiles without another hold',()=>{
+  const r=roadMap();
+  r.hold(9);r.move(12);r.move(36);
+  assert.equal(r.meshes,7);
+  r.move(20);
+  assert.deepEqual([...r.cells],[9,10,11,12,20]);
+  assert.equal(r.controls.enabled,false);
+  r.move(10);r.up(18); // keep the shortened preview despite drift
+  assert.equal(r.start.index,9);
+  assert.equal(r.goal.index,10);
+  assert.equal(r.controls.enabled,true);
+  assert.equal(r.meshes,2);
+  assert.equal(r.saves.length,0);
+  r.confirm();
+  assert.deepEqual(r.saves[0].flatMap((v,i)=>v?[i]:[]),[9,10]);
+});
+
+test('an uninterrupted stroke can readjust along the shortened route, without cutting across a corner',()=>{
+  const r=roadMap();
+  r.hold(8);r.move(11);r.move(35);r.move(9);
+  assert.deepEqual([...r.cells],[8,9]);
+  r.move(17); // off the route
+  assert.deepEqual([...r.cells],[8,9]);
+  r.move(27);
+  assert.deepEqual([...r.cells],[8,9,10,11,19,27]);
+  r.up(8);
+  assert.deepEqual([...r.cells],[8]);
+  assert.equal(r.start.index,r.goal.index);
+  assert.equal(r.saves.length,0);
+});
+
+test('after release, the goal can be dragged back immediately, including on final pointerup',()=>{
   const r=roadMap();
   r.hold(9);r.move(12);r.up(36);
   assert.deepEqual([...r.cells],[9,10,11,12,20,28,36]);
-  r.down(36);r.move(20);r.up(20);r.wait();
+  r.down(36);r.up(36);r.wait();
   assert.equal(r.meshes,7);
-  r.hold(36);r.up(36);
-  assert.equal(r.meshes,7);
-  r.hold(36);r.move(20);
+  r.down(36);r.move(20);
   assert.equal(r.meshes,5);
   assert.equal(r.goal.index,20);
   r.move(10);r.up(18); // drift just outside the old route
@@ -159,12 +189,28 @@ test('only a new hold on the goal can rewind, including turns, skipped tiles and
   assert.deepEqual([...r.cells],[9,10]);
   assert.equal(r.meshes,2);
   assert.equal(r.saves.length,0);
-  r.hold(10);r.up(9);
+  r.down(10);r.up(9);
   assert.equal(r.meshes,1);
   assert.equal(r.goal.index,9);
   r.hold(17);r.up(17);
   r.confirm();
   assert.deepEqual(r.saves[0].flatMap((v,i)=>v?[i]:[]),[9,17]);
+});
+
+test('dragging the goal immediately never extends, and a held goal can still extend',()=>{
+  const r=roadMap();
+  r.hold(8);r.up(10);
+  r.down(10);r.move(11);r.wait();r.up(13);
+  assert.deepEqual([...r.cells],[8,9,10]);
+  assert.equal(r.controls.enabled,true);
+  r.hold(10);r.up(13);
+  assert.deepEqual([...r.cells],[8,9,10,11,12,13]);
+  r.down(13);r.move(12);
+  r.canvas.send('pointerdown',{pointerId:2,isPrimary:false});
+  r.up(8);r.wait();
+  assert.equal(r.goal.index,12);
+  assert.equal(r.controls.enabled,true);
+  assert.equal(r.saves.length,0);
 });
 
 test('rewinding a loop keeps the earlier visit to a shared tile and leaves built roads intact',()=>{
@@ -188,15 +234,16 @@ test('rewinding a loop keeps the earlier visit to a shared tile and leaves built
   assert.deepEqual(r.saves[0].flatMap((v,i)=>v?[i]:[]),[8,9,10]);
 });
 
-test('holding the floating goal label never adds the tile beneath it, even if interrupted',()=>{
+test('dragging the floating goal label works immediately, without adding the tile under it',()=>{
   const r=roadMap();
   r.hold(16);r.up(21);
   r.goal.el.hidden=false;
-  r.goal.el.firstElementChild.getBoundingClientRect=()=>({left:4,right:6,top:0,bottom:1});
+  const {clientX,clientY}=r.at(5);
+  r.goal.el.firstElementChild.getBoundingClientRect=()=>({left:clientX-10,right:clientX+10,top:clientY-10,bottom:clientY+10});
   r.hold(5);r.up(5);
   assert.equal(r.goal.index,21);
   assert.equal(r.meshes,6);
-  r.hold(21);r.move(20);r.document.send('pointercancel');r.up(16);
+  r.down(5);r.move(20);r.document.send('pointercancel');r.up(16);
   assert.equal(r.goal.index,20);
   assert.equal(r.meshes,5);
   assert.equal(r.controls.enabled,true);

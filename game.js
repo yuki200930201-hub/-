@@ -3422,7 +3422,7 @@ if(startLabel.textContent!==text){
 }
 roadGoalPin.el.toggleAttribute('data-editing',editing);
 const blocked=roadPreviewLastIndex!==null&&roadPreviewLastIndex!==roadGoalPin.index;
-let message=roadPreviewPath.length<2?'ゴールはドラッグか長押しで指定。':'ゴールを長押しして、来た道をなぞると短くできるよ。';
+let message=roadPreviewPath.length<2?'ゴールはドラッグか長押しで指定。':'そのまま戻るか、ゴールをドラッグして短くできるよ。';
 if(editing)message=roadPreviewPath.length>1?'道をなぞって戻ると、その分だけ取り消せるよ。':'スタートまで戻ったよ。';
 if(blocked)message=landCellOpen(roadPreviewLastIndex)?'建物の上には敷けないよ。':'未解放の土地には敷けないよ。';
 else if(!count)message=roadGoalPin.index!==null?'道路から空きマスまで延ばそう。':'スタートを長押ししよう。';
@@ -3449,12 +3449,22 @@ mesh.renderOrder=5;
 roadPreviewGroup.add(mesh);
 roadPreviewCells.set(index,{mesh,visits:1});
 }
-function shortenRoadPreviewTo(index){
+function shortenRoadPreviewTo(index,gesture){
 // A fast drag can skip several tiles, even around a bend. Rewind the actual path.
+if(!roadPreviewCells.has(index)&&!isRoad(index))return false;
 const target=roadPreviewPath.lastIndexOf(index);
-if(target<0)return false;
+const last=roadPreviewPath.length-1;
+if(target<0||target===last)return false;
+if(!gesture.fromGoal&&!gesture.retracing){
+  // Crossing an earlier street or closing a loop is not a reversal along the tail.
+  const goal=roadPreviewPath[last];
+  const distance=Math.abs(index%MAP_COLS-goal%MAP_COLS)+Math.abs(Math.floor(index/MAP_COLS)-Math.floor(goal/MAP_COLS));
+  if(last-target>distance)return false;
+}
+gesture.retracing??=[];
 while(roadPreviewPath.length>target+1){
   const removed=roadPreviewPath.pop();
+  gesture.retracing.push(removed);
   const planned=roadPreviewCells.get(removed);
   if(!planned)continue;
   planned.visits--;
@@ -8076,24 +8086,38 @@ function hitsRoadGoalPin(x,y){
 }
 function moveRoadGesture(e){
   const gesture=mapPointerDown;
+  if(gesture.fromGoal&&!gesture.moved){
+    // A tap on the label must not edit the unrelated tile underneath it.
+    const threshold=gesture.fromLabel?MAP_DRAG_THRESHOLD:3;
+    if(Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)<=threshold)return;
+    gesture.moved=true;
+    clearTimeout(roadLongPressTimer);
+  }
   const index=getMapIndexAt(e.clientX,e.clientY);
   if(index<0||index===roadPreviewLastIndex)return;
-  if(gesture.fromGoal){
-    // A hold on the floating label must not affect the unrelated tile underneath it.
-    if(gesture.fromLabel&&Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)<=MAP_DRAG_THRESHOLD)return;
-    if(shortenRoadPreviewTo(index)){gesture.retracing=true;return;}
-    // Ignore finger drift beside the route while undoing, including the final release.
-    if(gesture.retracing||gesture.fromLabel)return;
+  if(shortenRoadPreviewTo(index,gesture))return;
+  // A new goal drag can only shorten unless a stationary hold unlocked drawing.
+  if(!roadLongPressTriggered||gesture.fromLabel)return;
+  if(gesture.retracing){
+    // The original stroke can slide forward along the same tiles. Ignore drift off the route.
+    if(gesture.fromGoal)return;
+    const target=gesture.retracing.lastIndexOf(index);
+    if(target<0)return;
+    while(gesture.retracing.length>target)addRoadPreviewCell(gesture.retracing.pop());
+    if(!gesture.retracing.length)gesture.retracing=null;
+    roadPreviewLastIndex=index;
+    updateRoadPreviewStatus(!!gesture.retracing);
+    return;
   }
   extendRoadPlacementPreview(roadPreviewLastIndex,index);
 }
 function endRoadGesture(){
 if(!mapPointerDown?.road)return;
-if(mapPointerDown.fromGoal&&roadPreviewPath.length)updateRoadPreviewStatus();
+const hadControl=roadLongPressTriggered||mapPointerDown.fromGoal;
+if((mapPointerDown.fromGoal||mapPointerDown.retracing)&&roadPreviewPath.length)updateRoadPreviewStatus();
 mapPointerDown=null;
 clearTimeout(roadLongPressTimer);
 roadLongPressTimer=null;
-const hadControl=roadLongPressTriggered;
 roadLongPressTriggered=false;
 if(hadControl)syncCameraGestureMode();
 }
@@ -8116,29 +8140,33 @@ if(placementPreview){
 if((e.button===0||e.button===undefined)&&!previewGesture)beginPreviewGesture(e);
 return;
 }
-// Let OrbitControls see the initial pointer normally. Only a stationary hold claims the gesture.
+// The goal can be grabbed immediately. Elsewhere only a stationary hold takes over from the camera.
 if(cameraPanActive)return;
 if(e.button!==undefined&&e.button!==0){endRoadGesture();return;}
 if(e.isPrimary===false)return;
 endRoadGesture();
 mapPointerDown={x:e.clientX,y:e.clientY,id:e.pointerId,road:state.selected==='road'};
 if(mapPointerDown.road){
+if(roadPreviewPath.length>1){
+  const index=getMapIndexAt(e.clientX,e.clientY);
+  mapPointerDown.fromLabel=index!==roadGoalPin.index&&hitsRoadGoalPin(e.clientX,e.clientY);
+  mapPointerDown.fromGoal=index===roadGoalPin.index||mapPointerDown.fromLabel;
+  if(mapPointerDown.fromGoal){
+    stopCameraMomentum();
+    controls.enabled=false;
+    roadPreviewLastIndex=roadGoalPin.index;
+    updateRoadPreviewStatus(true);
+  }
+}
 roadLongPressTimer=setTimeout(()=>{
 roadLongPressTimer=null;
 if(!mapPointerDown?.road||mapPointerDown.id!==e.pointerId||state.selected!=='road')return;
+if(mapPointerDown.fromGoal){roadLongPressTriggered=true;return;}
 const index=getMapIndexAt(mapPointerDown.x,mapPointerDown.y);
-const canShorten=roadPreviewPath.length>1;
-mapPointerDown.fromLabel=canShorten&&index!==roadGoalPin.index&&hitsRoadGoalPin(mapPointerDown.x,mapPointerDown.y);
-mapPointerDown.fromGoal=canShorten&&(index===roadGoalPin.index||mapPointerDown.fromLabel);
-if(index>=0||mapPointerDown.fromGoal){
+if(index>=0){
 stopCameraMomentum();
 roadLongPressTriggered=true;
 controls.enabled=false;
-if(mapPointerDown.fromGoal){
-  roadPreviewLastIndex=roadGoalPin.index;
-  updateRoadPreviewStatus(true);
-  return;
-}
 // Resume at the marked end, even if the previous drag ended over a building or locked land.
 if(roadGoalPin.index!==null)extendRoadPlacementPreview(roadGoalPin.index,index);
 else beginRoadPlacementPreview(index);
@@ -8162,7 +8190,7 @@ return;
 }
 if(!mapPointerDown||mapPointerDown.id!==e.pointerId)return;
 if(mapPointerDown.road&&state.selected!=='road'){endRoadGesture();return;}
-if(!roadLongPressTriggered){
+if(!roadLongPressTriggered&&!mapPointerDown.fromGoal){
 // Once dragging starts, returning to the original tile must not count as a tap.
 if(Math.hypot(e.clientX-mapPointerDown.x,e.clientY-mapPointerDown.y)>MAP_DRAG_THRESHOLD)cancelMapGesture();
 return;
@@ -8182,7 +8210,7 @@ return;
 if(!mapPointerDown||mapPointerDown.id!==id)return;
 const start=mapPointerDown;
 if(start.road){
-if(roadLongPressTriggered&&state.selected==='road')moveRoadGesture(e);
+if((roadLongPressTriggered||start.fromGoal)&&state.selected==='road')moveRoadGesture(e);
 endRoadGesture();
 return;
 }
@@ -8214,7 +8242,7 @@ previousFrame=now;
 placementGhost?.tickFacility?.(seconds);
 meshes.forEach(m=>{
 if(m?.tickFacility)m.tickFacility(seconds);
-if(m&&m.scale.x<(m.userData.targetScale||1)-.005){const target=m.userData.targetScale||1;m.scale.x+=(target-m.scale.x)*.14;m.scale.y+=(1-m.scale.y)*.14;m.scale.z+=(target-m.scale.z)*.14}});ocean.material.uniforms.time.value=performance.now()*.001;controls.update();renderer.render(scene,camera);positionMayorGift();positionRoadPins();updateStarterGuideCue(roadLongPressTriggered);showStarterFinish()})();
+if(m&&m.scale.x<(m.userData.targetScale||1)-.005){const target=m.userData.targetScale||1;m.scale.x+=(target-m.scale.x)*.14;m.scale.y+=(1-m.scale.y)*.14;m.scale.z+=(target-m.scale.z)*.14}});ocean.material.uniforms.time.value=performance.now()*.001;controls.update();renderer.render(scene,camera);positionMayorGift();positionRoadPins();updateStarterGuideCue(roadLongPressTriggered||mapPointerDown?.fromGoal);showStarterFinish()})();
 }
 // 玄関はローカルの +Z。Y軸の正回転順に、敷地の各辺に接する道路を数える。
 function roadContacts(i,b){
