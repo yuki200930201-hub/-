@@ -220,3 +220,78 @@ test('legacy towers retain their seeds, invalid choices never place a plot or le
   }
   assert.equal('towerDesign' in normalizeCell({id:'house',towerDesign:'marina'}),false);
 });
+
+test('tower choices use five equal random intervals and keep the letter from preview to Lv.5',()=>{
+  let roll;
+  const draw=vm.runInNewContext(read('tower-designs.js')+'\nTownTowers.drawPattern',{Math:{floor:Math.floor,random:()=>roll}});
+  for(const [i,p] of [...'ABCDE'].entries()){
+    for(const offset of [0,.5,.999999]){
+      roll=(i+offset)/5;
+      assert.equal(draw(),p);
+    }
+    for(const design of TownTowers.designs){
+      const {state,buildBuildingAt,normalizeCell,moveBuildingTo}=town();
+      state.selected='tower';
+      assert.ok(buildBuildingAt(17,BUILDINGS[1],456,design.id,p));
+      for(let level=0;level<=5;level++){
+        state.grid[17].residentialLevel=level;
+        const saved=JSON.stringify(state.grid[17]);
+        const plot=state.grid[17]=normalizeCell(JSON.parse(saved));
+        assert.equal(plot.towerDesign,design.id);
+        assert.equal(plot.towerPattern,p);
+        assert.equal(plot.residentialLevel,level);
+        assert.equal(plot.seed,456);
+        assert.ok(!('housePattern' in plot));
+      }
+      moveBuildingTo(17,40,state.grid[17],BUILDINGS[1]);
+      assert.equal(normalizeCell(state.grid[40]).towerPattern,p);
+    }
+  }
+});
+test('legacy tower saves keep their original appearance and unrelated patterns are ignored',()=>{
+  const {normalizeCell}=town();
+  const base=TownTowers.byId.get('cube');
+  const item={id:'tower',seed:17,towerDesign:base.id,housePattern:'A',residentialLevel:4};
+  for(const towerPattern of [undefined,null,'X','a',1,{},['B'],'__proto__']){
+    const cell=normalizeCell({...item,towerPattern});
+    assert.equal(cell.towerDesign,base.id);
+    assert.equal(cell.seed,17);
+    assert.ok(!('housePattern' in cell||'towerPattern' in cell));
+    assert.equal(TownTowers.resolve(base,towerPattern),base);
+  }
+  assert.ok(!('towerPattern' in normalizeCell({...item,towerDesign:'unknown',towerPattern:'E'})));
+  assert.ok(!('towerPattern' in normalizeCell({...item,id:'house',towerPattern:'B'})));
+});
+test('all 250 tower models have distinct shapes, increasing heights and named patterns',()=>{
+  // Record primitive dimensions and positions without requiring WebGL or a local Three.js install.
+  class Primitive{constructor(...args){this.args=args}}
+  const THREE={CylinderGeometry:class Cylinder extends Primitive{},ConeGeometry:class Cone extends Primitive{},SphereGeometry:class Sphere extends Primitive{}};
+  const towers=vm.runInNewContext(read('tower-designs.js')+'\nTownTowers',{THREE});
+  const models=new Set();
+  for(const d of towers.designs){
+    const labels=new Set();
+    for(const pattern of towers.patterns){
+      const style=towers.resolve(d,pattern);
+      assert.equal(style.pattern,pattern);
+      assert.ok(style.label);
+      labels.add(style.label);
+      let height=0;
+      for(let level=1;level<=5;level++){
+        const calls=[];
+        const record=(kind,n)=>(...args)=>calls.push([kind,...args.slice(0,n)]);
+        const parts={
+          cube:{},part:(shape,x,y,z,w,h,depth,color,rx=0,rz=0)=>calls.push([shape.constructor.name,...(shape.args||[]),x,y,z,w,h,depth,rx,rz]),
+          block:record('block',6),tree:record('tree',4),bush:record('bush',4),flowers:record('flowers',4),finish:()=>calls
+        };
+        const model=towers.geometry(d,level,parts,pattern);
+        assert.ok(model.every(call=>call.slice(1).every(v=>typeof v==='boolean'||Number.isFinite(v))));
+        const top=Math.max(...model.map(call=>call.length===7?call[2]+call[5]:0));
+        assert.ok(top>height,d.id+' '+pattern+' '+level);
+        height=top;
+        models.add(JSON.stringify(model));
+      }
+    }
+    assert.equal(labels.size,5);
+  }
+  assert.equal(models.size,250);
+});

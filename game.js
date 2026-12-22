@@ -2964,7 +2964,7 @@ const MAP_DRAG_THRESHOLD=10;
 let previewGesture=null;
 let pendingAction=null;
 let placementPreview=null,placementGhost=null,placementFootprint=null,placementOutline=null,placementCoverage=null,placementIndex=null,placementBuildingId=null,placementSeed=null;
-let placementDesign=null,placementHousePattern=null;
+let placementDesign=null,placementPattern=null;
 let roadPreviewGroup=null,roadPreviewGeometry=null,roadPreviewMaterial=null,roadPreviewCells=new Set(),roadPreviewLastIndex=null;
 let policeCoverageVisible=true,policeCoverageGroup=null;
 let healthCoverageVisible=true,healthCoverageGroup=null;
@@ -3465,7 +3465,7 @@ materials.forEach(material=>material.dispose());
 });
 }
 placementPreview=null;placementGhost=null;placementFootprint=null;placementOutline=null;placementCoverage=null;placementIndex=null;placementBuildingId=null;placementSeed=null;
-placementDesign=null;placementHousePattern=null;
+placementDesign=null;placementPattern=null;
 document.getElementById('changeHouseDesign').hidden=true;
 syncCameraGestureMode();
 const hint=document.getElementById('placementGestureHint');
@@ -3551,16 +3551,15 @@ if(confirm)confirm.disabled=!result.valid||dragging;
 function startBuildingPlacement(b,source=null,designId=null){
 // Re-selecting a facade keeps the same material roll and placement cursor.
 const reselect=placementDesign&&b?.id===placementBuildingId&&source===null;
-const keepPattern=reselect&&placementDesign?.id===designId ? placementHousePattern : null;
+const keepPattern=reselect&&placementDesign?.id===designId ? placementPattern : null;
 const previousIndex=reselect?placementIndex:null,previousSeed=reselect?placementSeed:null;
 clearPlacementPreview();
 if(!b||!scene)return;
 placementBuildingId=b.id;
-if(b.id==='tower'){
-  placementDesign=TownTowers.byId.get(designId)??null;
-}else if(b.id==='house'){
-  placementDesign=TownHouses.byId.get(designId)??null;
-  if(placementDesign)placementHousePattern=keepPattern??TownHouses.drawPattern();
+if(b.id==='tower'||b.id==='house'){
+  const catalog=b.id==='tower'?TownTowers:TownHouses;
+  placementDesign=catalog.byId.get(designId)??null;
+  if(placementDesign)placementPattern=keepPattern??catalog.drawPattern();
 }
 if(source!==null){
   // Capture the fixed part of the town once, then only project the moving site.
@@ -3574,7 +3573,7 @@ if(source!==null){
 placementPreview=new THREE.Group();
 // Preview the chosen Lv.1 facade. Confirmation still places the free Lv.0 plot.
 const previewLevel=RESIDENTIAL_LEVELS[b.id]&&!placementDesign?0:1;
-placementGhost=makeBuilding(b.id,placementSeed,previewLevel,placementDesign?.id,placementHousePattern);
+placementGhost=makeBuilding(b.id,placementSeed,previewLevel,placementDesign?.id,placementPattern);
 placementGhost.scale.set(1.3,(isRoadFacingFacility(b)||placementDesign)?1:1.3,1.3);
 placementGhost.traverse(obj=>{
 if(!obj.material)return;
@@ -3605,7 +3604,7 @@ const hint=document.getElementById('placementGestureHint');
 if(hint)hint.hidden=false;
 const panel=document.getElementById('placementControls');
 panel.classList.add('open');panel.setAttribute('aria-hidden','false');
-document.getElementById('placementTitle').textContent=b.emoji+' '+(placementDesign ? placementDesign.name+(placementHousePattern?' '+placementHousePattern:'') : b.name)+(facilityMove?'を移動':'を配置');
+document.getElementById('placementTitle').textContent=b.emoji+' '+(placementDesign ? placementDesign.name+(placementPattern?' '+placementPattern:'') : b.name)+(facilityMove?'を移動':'を配置');
 document.getElementById('changeHouseDesign').hidden=!placementDesign;
 const capacityKey=infrastructureCapacityKey(b);
 const range=document.getElementById('placementRange');
@@ -3639,7 +3638,7 @@ if(!b||!Number.isInteger(placementIndex)){toast('建てたい場所をタップ�
 const check=checkBuildingPlacement(placementIndex,b);
 if(!check.valid){updatePlacementPreview(placementIndex);toast(check.reason);return;}
 const anchor=placementIndex;
-if(!buildBuildingAt(anchor,b,placementSeed,placementDesign?.id,placementHousePattern))return;
+if(!buildBuildingAt(anchor,b,placementSeed,placementDesign?.id,placementPattern))return;
 // End building selection only after successful construction.
 clearPlacementPreview();
 state.selected=null;
@@ -3993,7 +3992,10 @@ const normalizedId=legacyPowerIds[id]||id;
 if(!BUILDINGS.some(b=>b.id===normalizedId))return null;
 const seed=item&&typeof item==='object'&&Number.isFinite(item.seed)?item.seed:Math.floor(Math.random()*2147483646)+1;
 const cell={id:normalizedId,seed};
-if(normalizedId==='tower'&&TownTowers.byId.has(item.towerDesign))cell.towerDesign=item.towerDesign;
+if(normalizedId==='tower'&&TownTowers.byId.has(item.towerDesign)){
+  cell.towerDesign=item.towerDesign;
+  if(TownTowers.patterns.includes(item.towerPattern))cell.towerPattern=item.towerPattern;
+}
 if(normalizedId==='house'&&TownHouses.byId.has(item.houseDesign)){
   cell.houseDesign=item.houseDesign;
   if(TownHouses.patterns.includes(item.housePattern))cell.housePattern=item.housePattern;
@@ -4170,11 +4172,9 @@ function openHousePicker(type='house'){
   const dialog=document.getElementById('housePicker');
   if(dialog.open||!starterGuideAllowsTool(b.id)||state.level<requiredConstructionLevel(b))return;
   document.getElementById('housePickerTitle').textContent=(tower?'ビル':'家')+'の種類を選ぼう';
-  document.getElementById('housePickerHint').textContent=tower
-    ?'見本のレベルを切り替えて、建てたいビルをタップしよう。選んだ種類のままLv.5まで成長するよ。'
-    :'種類を選ぶと、5パターンからランダムに1つ決まるよ。配置前に地図で見てみよう！';
+  document.getElementById('housePickerHint').textContent='種類を選ぶと、5パターンからランダムに1つ決まるよ。配置前に地図で見てみよう！';
   document.getElementById('housePickerNote').textContent=tower
-    ?'敷地は2×2マス。どのビルも費用・人口・需要は同じ。建設予定地（Lv.0）からスタートするよ。'
+    ?'画像は成長の一例。Lv.0の予定地からLv.5まで同じ外観パターンが続くよ。どのビルも2×2マスで費用・人口・需要は同じ。'
     :'敷地は2×2マス。どの家も費用・人口・需要は同じで、決まったパターンをLv.5まで引き継ぐよ。';
   const choices=document.getElementById('houseChoices'),levels=document.getElementById('houseLevels');
   // The five-by-ten atlas is rendered from the game models. No extra WebGL contexts.
@@ -4547,7 +4547,7 @@ function makeHomeModel(id,level,seed,designId,pattern){
 const catalog=id==='house'?TownHouses:id==='tower'?TownTowers:null;
 const design=catalog?.byId.get(designId);
 // Keep the original geometry and seed-based palette for pre-picker saves.
-const variant=design ? design.id+(id==='house'&&TownHouses.patterns.includes(pattern)?':'+pattern:'') : Math.floor(seededRandom(seed)()*3);
+const variant=design ? design.id+(catalog.patterns.includes(pattern)?':'+pattern:'') : Math.floor(seededRandom(seed)()*3);
 const key=id+':'+level+':'+variant;
 if(!houseShapes.has(key))houseShapes.set(key,design?catalog.geometry(design,level,modelParts(0),pattern):homeGeometry(id,level,variant));
 const mesh=new THREE.Mesh(houseShapes.get(key),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.82}));
@@ -7769,7 +7769,7 @@ if(meshes[i]&&(!item||item.id==='occupied'||item.id==='road')){meshes[i].dispose
 state.grid.forEach((item,i)=>{
 if(!item||item.id==='occupied'||meshes[i])return;
 const id=item.id,p=tiles[i];
-const m=id==='road'?makeRoad(i):makeBuilding(id,item.seed||i+1,residentialLevel(item),id==='tower'?item.towerDesign:item.houseDesign,item.housePattern);
+const m=id==='road'?makeRoad(i):makeBuilding(id,item.seed||i+1,residentialLevel(item),id==='tower'?item.towerDesign:item.houseDesign,id==='tower'?item.towerPattern:item.housePattern);
 const spec=BUILDINGS.find(b=>b.id===id);const offset=id==='road'?0:(spec.cols-1)*CELL_SPACING/2;
 if(roadFacingBuildings.has(id)&&residentialLevel(item)>0)faceEntranceToRoad(m,i,spec);
 m.position.set(p.x+offset,.08,p.z+(id==='road'?0:(spec.rows-1)*CELL_SPACING/2));
@@ -8189,7 +8189,7 @@ const current=residentialStats(item,b),next=target===1?{...b,playerLevel:require
 const design=item.id==='house'&&TownHouses.byId.get(item.houseDesign);
 const tower=item.id==='tower'&&TownTowers.byId.get(item.towerDesign);
 const name=design?.name??tower?.name??b.name;
-const appearance=design&&TownHouses.resolve(design,item.housePattern);
+const appearance=tower?TownTowers.resolve(tower,item.towerPattern):design&&TownHouses.resolve(design,item.housePattern);
 const patternLine=appearance?.label?'外観 '+appearance.pattern+'　'+appearance.label:'';
 const title=name+(level===0?'の建設予定地':'')+' Lv.'+level;
 const stats='人口 '+current.pop+'人 ／ サービス需要 '+current.serviceDemand;
@@ -8335,7 +8335,10 @@ for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)footprint.push((row+dr)*
 const cost=constructionCost(b);if(!pay(cost))return false;state.population+=RESIDENTIAL_LEVELS[b.id]?0:b.pop;
 const seed=Number.isInteger(seedOverride)?seedOverride:Math.floor(Math.random()*2147483646)+1;
 state.grid[i]={id:b.id,seed,constructionCost:infiniteResourcesEnabled()?{}:cost};
-if(b.id==='tower')state.grid[i].towerDesign=designId;
+if(b.id==='tower'){
+  state.grid[i].towerDesign=designId;
+  state.grid[i].towerPattern=TownTowers.patterns.includes(pattern)?pattern:TownTowers.drawPattern();
+}
 if(b.id==='house'){
   state.grid[i].houseDesign=designId;
   state.grid[i].housePattern=TownHouses.patterns.includes(pattern)?pattern:TownHouses.drawPattern();
