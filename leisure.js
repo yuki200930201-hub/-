@@ -71,13 +71,23 @@ function summarize(homes,grid,cols){
  return {byHome,covered,park:demand?parkSum/demand:0,
    entertainment:demand?entertainmentSum/demand:0,total:demand?(parkSum+entertainmentSum)/demand:0};
 }
-function countInRange(byHome,anchor,site,cols,improvementsOnly=false){
- let count=0;
+// A category shows all its beneficiaries. An installed site can share first
+// place, while a placement only improves a home if it beats its current best.
+function coverageView(byHome,source,cols,{anchor=null,preview=false}={}){
+ const applied=new Set(),other=new Set();
+ let inside=0;
  for(const home of byHome.values()){
-   if(improvementsOnly&&home[site.coverageType]>=site.bonus)continue;
-   if(inRange(home,anchor,site,cols))count++;
+   const current=home[source.coverageType];
+   if(anchor===null){
+     if(current>0)applied.add(home.anchor);
+     continue;
+   }
+   const hit=inRange(home,anchor,source,cols);
+   if(hit)inside++;
+   if(hit&&(preview?source.bonus>current:source.bonus===current))applied.add(home.anchor);
+   else if(current>0)other.add(home.anchor);
  }
- return count;
+ return {applied,other,inside};
 }
 function model(b,seed,spacing){
  const T=THREE,root=new T.Group(),site=new T.Group(),id=b.id;
@@ -489,5 +499,5 @@ function model(b,seed,spacing){
  root.disposeLeisure=()=>site.traverse(obj=>{obj.geometry?.dispose();obj.material?.dispose()});
  return root;
 }
-return {sites,ids,categories,byId,summarize,countInRange,model};
+return {sites,ids,categories,byId,summarize,coverageView,model};
 })();

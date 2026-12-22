@@ -47,8 +47,9 @@ test('maximum within each category, additive across categories, demand weighting
   assert.equal(s.entertainment,1.25);
   assert.equal(s.total,2);
   assert.equal(tax.cap(1000,100,s.total),101);
-  assert.equal(L.countInRange(s.byHome,at(29,32),L.byId.get('park'),cols,true),0);
-  assert.equal(L.countInRange(s.byHome,at(29,32),L.byId.get('central_park'),cols,true),1);
+  const preview=id=>L.coverageView(s.byHome,L.byId.get(id),cols,{anchor:at(29,32),preview:true});
+  assert.equal(preview('park').applied.size,0);
+  assert.equal(preview('central_park').applied.size,1);
   grid[at(33,30)]=null;
   grid[at(84,80)]={id:'japanese_garden'};
   assert.equal(sum().total,3.75);
@@ -86,4 +87,65 @@ test('game uses actual residential levels and keeps the infrastructure score and
   assert.equal(api().bonus.total,2);
   state.grid[at(72,76)]={id:'mega_tower',residentialLevel:5};
   assert.equal(api().bonus.total,200/420);
+});
+
+test('category, individual site and placement use the same radius for all 20 sites',()=>{
+  for(const site of L.sites){
+    const group=L.categories.find(c=>c.coverageType===site.coverageType);
+    const anchor=at(30,30),grid=[];
+    grid[anchor]={id:site.id};
+    const edge={anchor:1,demand:10,row:30+(site.rows-1)/2,col:30+(site.cols-1)/2+site.coverage};
+    const homes=[edge,{...edge,anchor:2,row:edge.row+.5},{...edge,anchor:3,demand:0}];
+    const {byHome}=L.summarize(homes,grid,cols);
+    const category=L.coverageView(byHome,group,cols);
+    const installed=L.coverageView(byHome,site,cols,{anchor});
+    assert.deepEqual([...category.applied],[1],site.id);
+    assert.deepEqual([...installed.applied],[1],site.id);
+    assert.equal(installed.inside,1);
+    const before=L.summarize(homes,[],cols).byHome;
+    const preview=i=>L.coverageView(before,site,cols,{anchor:i,preview:true});
+    assert.deepEqual([...preview(anchor).applied],[1],site.id);
+    assert.equal(preview(anchor-1).applied.size,0);
+    assert.equal(before.get(1)[site.coverageType],0);
+  }
+});
+
+test('only the selected category counts, equal best is highlighted but does not improve a home twice',()=>{
+  const grid=[],near=house(34,31),far=house(55,31),empty=house(78,31);
+  const park=at(30,30),strong=at(36,30),tie=at(34,26);
+  grid[park]={id:'park'};
+  grid[strong]={id:'playground'};
+  grid[tie]={id:'playground'};
+  grid[at(51,31)]={id:'park'};
+  grid[at(75,31)]={id:'cafe'};
+  const {byHome}=L.summarize([near,far,empty],grid,cols);
+  const category=type=>L.coverageView(byHome,L.categories.find(c=>c.coverageType===type),cols);
+  assert.deepEqual([...category('park').applied],[near.anchor,far.anchor]);
+  assert.deepEqual([...category('entertainment').applied],[empty.anchor]);
+  const inspect=(anchor,preview=false)=>L.coverageView(byHome,L.byId.get(grid[anchor].id),cols,{anchor,preview});
+  assert.equal(inspect(park).inside,1);
+  assert.equal(inspect(park).applied.size,0);
+  assert.deepEqual([...inspect(park).other],[near.anchor,far.anchor]);
+  for(const i of [strong,tie]){
+    assert.deepEqual([...inspect(i).applied],[near.anchor]);
+    assert.deepEqual([...inspect(i).other],[far.anchor]);
+    assert.equal(inspect(i,true).applied.size,0);
+  }
+  assert.equal(L.coverageView(new Map(),L.byId.get('park'),cols,{anchor:0}).inside,0);
+});
+
+test('single-site tile overlays exclude other facilities and clip at the map boundary',()=>{
+  const grid=[];
+  grid[0]={id:'flower_bed'};
+  grid[at(40,40)]={id:'park'};
+  grid[at(70,28)]={id:'soccer'};
+  const overlay=vm.runInNewContext(section('function forEachCoverageCell(','function calculateDemandSupply(')+'calculateCoverage',
+    {MAP_ROWS:cols,MAP_COLS:cols,TOTAL:cols*cols,BUILDINGS:L.sites,state:{grid}});
+  const all=overlay('park'),one=overlay('park',0);
+  assert.ok(all[at(40,40)]);
+  assert.equal(all[at(70,28)],0);
+  assert.equal(one[at(40,40)],0);
+  assert.ok(one[at(3,0)]);
+  assert.equal(one[at(3,1)],0);
+  assert.equal(one[at(cols-1,0)],0);
 });

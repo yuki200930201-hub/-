@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=leisure-bonus-20261222">
+<link rel="stylesheet" href="style.css?v=leisure-range-20261222">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -452,6 +452,14 @@
   </div>
 </div>
 <div class="map-controls">
+<section id="leisureDetails" aria-labelledby="leisureTitle" hidden>
+  <div class="placement-info" aria-live="polite">
+    <strong id="leisureTitle"></strong>
+    <span id="leisureCounts"></span>
+    <span id="leisureKey"></span>
+  </div>
+  <button type="button" id="closeLeisureDetails" class="action secondary">閉じる</button>
+</section>
 <div id="placementControls" aria-live="polite" aria-hidden="true">
   <div class="placement-info"><strong id="placementTitle">建物を配置</strong><span id="placementStatus">建てる場所を選んでね</span><span id="placementRange" class="sub" hidden></span><span id="placementGestureHint" class="sub" hidden>配置変更：マスをタップ、またはプレビューをドラッグ ／ 視点移動：地面をドラッグ</span></div>
     <div id="placementShortages" class="acquisition-shortages" hidden></div>
@@ -476,7 +484,7 @@
 <script src="reading-bank.js?v=reading-bank-1"></script>
 <script src="reading-levels.js?v=reading-grades-5"></script>
 <script src="town-tax.js?v=leisure-bonus-20261222"></script>
-<script src="leisure.js?v=leisure-bonus-20261222"></script>
-<script src="game.js?v=leisure-bonus-20261222"></script>
+<script src="leisure.js?v=leisure-range-20261222"></script>
+<script src="game.js?v=leisure-range-20261222"></script>
 </body>
 </html>

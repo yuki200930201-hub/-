@@ -204,8 +204,8 @@ button.secondary{background:#e9eff4;color:#536273}
 .build.move-tool.selected{border-color:#3498c9;background:#e1f5ff;box-shadow:0 0 0 2px #3498c933}
 
 /* 建物のドラッグ配置プレビュー */
-#placementControls{width:min(510px,calc(100vw - 28px));display:none;align-items:center;gap:12px;padding:10px 12px;border:1px solid #ffffffd9;border-radius:18px;background:#ffffffed;backdrop-filter:blur(12px);box-shadow:0 8px 28px #24384b38;pointer-events:auto}
-#placementControls.open{display:flex}
+#placementControls,#leisureDetails{width:min(510px,calc(100vw - 28px));display:none;align-items:center;gap:12px;padding:10px 12px;border:1px solid #ffffffd9;border-radius:18px;background:#ffffffed;backdrop-filter:blur(12px);box-shadow:0 8px 28px #24384b38;pointer-events:auto}
+#placementControls.open,#leisureDetails:not([hidden]){display:flex}
 .placement-info{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
 #placementTitle{color:#31475b;font-size:14px;font-weight:900;line-height:1.3}
 #placementStatus{color:#617387;font-size:11px;font-weight:800;line-height:1.35}
@@ -268,7 +268,19 @@ button.secondary{background:#e9eff4;color:#536273}
 .leisure-scores strong{font-size:13px;color:#11663f}
 .leisure-summary p{margin:4px 0 0;color:#465b67;font-size:11px}
 .leisure-summary #bonusHomes,.leisure-summary.tax-summary p{font-size:12px}
-.leisure-menu-note{margin:6px 7px;color:#30664f;font-size:11px;line-height:1.55}
+.leisure-menu-note{margin:7px 0 10px;padding:9px 10px;border-radius:12px;background:#ecf7f1;color:#30664f;font-size:11px;line-height:1.55}
+.leisure-menu-note strong{font-size:13px;font-variant-numeric:tabular-nums}
+.leisure-range-toggle{float:right;min-height:38px;margin-left:4px;border:1px solid #9ccab4;border-radius:10px;color:#30664f;background:white;font:inherit;font-weight:800;cursor:pointer}
+.leisure-range-toggle[aria-pressed="true"]{background:#217452;color:white;border-color:#217452}
+.leisure-legend{display:flex;flex-wrap:wrap;gap:2px 12px;margin:3px 0;color:#394e60;font-size:11px;font-weight:800;line-height:1.5}
+.leisure-legend>span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.leisure-legend>span::before{content:"";width:10px;height:10px;border-radius:50%;box-shadow:inset 0 0 0 1px #1725363d}
+.leisure-key-lime::before{background:#9acd32}
+.leisure-key-blue::before{background:#2993ff}
+.leisure-key-red::before{background:#ff3333}
+#leisureTitle{color:#31475b;font-size:14px;line-height:1.45}
+#leisureCounts{color:#39576b;font-size:12px;font-weight:700;line-height:1.5}
+#closeLeisureDetails{min-height:44px;flex:none}
 .category-buildings .build .leisure-effect{color:#176b49;font-weight:800}
 #placementRange:not([hidden]){color:#176b49;font-weight:800}
 @media(max-width:355px){.leisure-scores{grid-template-columns:1fr}}

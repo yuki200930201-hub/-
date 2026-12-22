@@ -2965,7 +2965,8 @@ let roadPreviewGroup=null,roadPreviewGeometry=null,roadPreviewMaterial=null,road
 let policeCoverageVisible=true,policeCoverageGroup=null;
 let healthCoverageVisible=true,healthCoverageGroup=null;
 let fireCoverageVisible=true,fireCoverageGroup=null;
-let leisureCoverageGroup=null;
+let leisureCoverageGroup=null,inspectedLeisureAnchor=null;
+const leisureRangesHidden=new Set();
 let waterIndicatorsGroup=null,powerIndicatorsGroup=null,garbageIndicatorsGroup=null,sewageIndicatorsGroup=null;
 function toast(s){const el=document.getElementById('toast');el.textContent=s;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),1900)}
 function showActionConfirm(title,message,details,confirmLabel,onConfirm,icon='🏗️',cost=null){
@@ -2995,6 +2996,7 @@ closeActionConfirm();
 if(action)action();
 }
 function setSideMenuOpen(menu,toggle,open){
+if(open)closeLeisureDetails();
 menu.classList.toggle('open',open);
 menu.setAttribute('aria-hidden',String(!open));
 menu.inert=!open;
@@ -3496,12 +3498,7 @@ const worldZ=tile.z+(b.rows-1)*CELL_SPACING/2;
 placementPreview.position.set(worldX,.08,worldZ);
 placementPreview.visible=true;
 updatePlacementCoverage(index,b);
-if(b.leisureCost){
-  const range=document.getElementById('placementRange');
-  const improved=TownLeisure.countInRange(leisure.byHome,index,b,MAP_COLS,true);
-  range.hidden=false;
-  range.textContent=leisureEffect(b)+' ／ 効果が上がる住宅 '+improved+'軒';
-}
+if(b.leisureCost)refreshLeisurePreview(index,b);
 const result=checkBuildingPlacement(index,b);
 const tint=new THREE.Color(result.valid?0x39c96a:0xff453a);
 if(placementFootprint){
@@ -3968,6 +3965,7 @@ if(raw!==null)applyTownSave(JSON.parse(raw));
 // アカウントの街とゲストの街を切り替える。既存のセーブ移行処理を共有する。
 function refreshSwitchedTown(){
 factoryDecks.clear();
+closeLeisureDetails();
 clearPlacementPreview();closeActionConfirm();setFactoryQuizOpen(false);
 starterFinishPending=false;
 starterGuideOpen=state.starterGuide==='active';
@@ -3992,6 +3990,41 @@ function buildingCount(id){return state.grid.filter(x=>x&&x.id===id).length}
 function isAtBuildingLimit(b){return buildingCount(b.id)>=getBuildingLimit(b)}
 function leisureEffect(b){
   return '半径'+b.coverage+'マス・＋'+b.bonus+'点';
+}
+function leisureLegend(applied,other){
+  const key=document.createElement('span');
+  key.className='leisure-legend';
+  for(const [color,label] of [['lime',applied],['blue',other],['red','未適用']]){
+    if(!label)continue;
+    const item=document.createElement('span');
+    item.className='leisure-key-'+color;
+    item.textContent=label;
+    key.appendChild(item);
+  }
+  return key;
+}
+function leisureMenuInfo(group){
+  const note=document.createElement('div'),summary=document.createElement('strong');
+  const toggle=document.createElement('button');
+  note.className='leisure-menu-note';
+  summary.id='leisureCoverageSummary';
+  toggle.type='button';
+  toggle.className='leisure-range-toggle';
+  function updateToggle(){
+    const visible=!leisureRangesHidden.has(group.coverageType);
+    toggle.setAttribute('aria-pressed',String(visible));
+    toggle.textContent='効果範囲 '+(visible?'ON':'OFF');
+  }
+  updateToggle();
+  toggle.addEventListener('click',()=>{
+    const key=group.coverageType;
+    if(leisureRangesHidden.has(key))leisureRangesHidden.delete(key);
+    else leisureRangesHidden.add(key);
+    updateToggle();
+    refreshResidentialServiceStatus();
+  });
+  note.append(toggle,summary,leisureLegend('適用中'),'住宅ごとに'+group.name+'の最高点を適用。公園と娯楽は合計されるよ。');
+  return note;
 }
 function buildingRangeLabel(b){
   if(b.leisureCost)return '<small class="leisure-effect">'+leisureEffect(b)+'</small>';
@@ -4066,12 +4099,7 @@ const back=document.createElement('button');back.type='button';back.className='c
 back.addEventListener('click',()=>{state.infraGuideFocus=[];renderMenu.activeCategory=null;renderMenu();});
 const heading=document.createElement('div');heading.className='category-detail-heading';heading.innerHTML='<span>'+active.emoji+'</span><strong>'+active.name+'</strong><small>'+active.ids.length+'種類</small>';
 top.append(back,heading);root.appendChild(top);
-if(active.coverageType){
-  const note=document.createElement('p');
-  note.className='leisure-menu-note';
-  note.textContent='住宅ごとに'+active.name+'の最高点を適用。公園と娯楽の効果は合計されるよ。';
-  root.appendChild(note);
-}
+if(active.coverageType)root.appendChild(leisureMenuInfo(active));
 if(active.ids.some(id=>state.infraGuideFocus.includes(id))){
 const notice=document.createElement('p');notice.className='sub infra-guide-notice';notice.textContent='✨ 新しく解放された施設を確認しよう。建てたい場合は施設を選んでね。';root.appendChild(notice);
 }
@@ -7047,9 +7075,9 @@ if(Math.hypot(row-centerRow,col-centerCol)<=radius)visit(row,col);
 }
 }
 }
-function calculateCoverage(type){
+function calculateCoverage(type,onlyAnchor=null){
 const ranks=Array(TOTAL).fill(0);
-state.grid.forEach((item,anchor)=>{
+function addFacility(item,anchor){
 if(!item||item.id==='occupied')return;
 const facility=BUILDINGS.find(b=>b.id===item.id&&b.coverage&&b.coverageType===type);
 if(!facility)return;
@@ -7057,7 +7085,9 @@ forEachCoverageCell(anchor,facility,(row,col)=>{
 const index=row*MAP_COLS+col;
 ranks[index]=Math.max(ranks[index],facility.coverageRank);
 });
-});
+}
+if(onlyAnchor===null)state.grid.forEach(addFacility);
+else addFacility(state.grid[onlyAnchor],onlyAnchor);
 return ranks;
 }
 function calculateDemandSupply(capacityKey,coverageType){
@@ -7297,17 +7327,18 @@ new THREE.MeshBasicMaterial({color:0xe6ff80,transparent:true,opacity:.66,depthWr
 return infrastructureCoverageMaterials;
 }
 let installedCoverageGeometry=null;
-function refreshCoverageOverlay(previous,type,category,visible,height,renderOrder){
+function refreshCoverageOverlay(previous,type,category,visible,height,renderOrder,onlyAnchor=null){
 if(!scene||!tiles.length)return previous;
 if(previous){
 scene.remove(previous);
 previous.children.forEach(mesh=>mesh.dispose());
 }
 const menu=document.getElementById('gameMenu');
-if(!visible||!menu.classList.contains('open')||renderMenu.activeCategory!==category)return null;
+const categoryOpen=menu.classList.contains('open')&&renderMenu.activeCategory===category;
+if(!visible||(onlyAnchor===null&&!categoryOpen))return null;
 const materials=coverageMaterials();
 const cellsByRank=materials.map(()=>[]);
-calculateCoverage(type).forEach((rank,index)=>{if(rank)cellsByRank[rank].push(index);});
+calculateCoverage(type,onlyAnchor).forEach((rank,index)=>{if(rank)cellsByRank[rank].push(index);});
 installedCoverageGeometry??=new THREE.PlaneGeometry(CELL_SIZE*.96,CELL_SIZE*.96).rotateX(-Math.PI/2);
 const group=new THREE.Group(),matrix=new THREE.Matrix4();
 for(let rank=1;rank<materials.length;rank++){
@@ -7370,13 +7401,86 @@ moveFootprint.instanceMatrix.needsUpdate=true;
 setBuildingMoveTint(meshes[source],true);
 }
 
-function refreshResidentialServiceStatus(){
-const group=TownLeisure.categories.find(c=>c.name===renderMenu.activeCategory);
-if(group||leisureCoverageGroup){
-  leisureCoverageGroup=refreshCoverageOverlay(leisureCoverageGroup,group?.coverageType,group?.name,Boolean(group),.078,3);
+const suppliedColor=new THREE.Color(0x9acd32);
+const unsuppliedColor=new THREE.Color(0xff3333);
+const otherLeisureColor=new THREE.Color(0x2993ff);
+function tintHome(mesh,color){
+  if(!mesh||(mesh.userData.serviceTint??null)===color)return;
+  mesh.userData.serviceTint=color;
+  mesh.traverse(obj=>{
+    if(!obj.material)return;
+    const materials=Array.isArray(obj.material)?obj.material:[obj.material];
+    for(const material of materials){
+      if(!material.color)continue;
+      const original=material.userData.serviceStatusOriginalColor??=material.color.clone();
+      material.color.copy(original);
+      if(color)material.color.lerp(color,.72);
+    }
+  });
 }
+function tintLeisureHomes({applied,other}){
+  // During a drag only visit completed homes, never rebuild the city's supply or tax.
+  for(const anchor of leisure.byHome.keys()){
+    tintHome(meshes[anchor],applied.has(anchor)?suppliedColor:other.has(anchor)?otherLeisureColor:unsuppliedColor);
+  }
+}
+function refreshLeisurePreview(anchor,site){
+  const view=TownLeisure.coverageView(leisure.byHome,site,MAP_COLS,{anchor,preview:true});
+  if(!renderMenu.activeCategory)tintLeisureHomes(view);
+  const range=document.getElementById('placementRange');
+  range.hidden=false;
+  const line=leisureEffect(site)+' ／ 効果が上がる住宅 '+view.applied.size+'軒';
+  if(range.firstChild?.textContent!==line){
+    range.textContent=line;
+    range.appendChild(leisureLegend('効果アップ','適用済み'));
+  }
+}
+function closeLeisureDetails(){
+  if(inspectedLeisureAnchor===null)return;
+  inspectedLeisureAnchor=null;
+  document.getElementById('leisureDetails').hidden=true;
+  refreshResidentialServiceStatus();
+}
+function showLeisureDetails(anchor,site){
+  if(document.getElementById('gameMenu').classList.contains('open'))setMenuOpen(false);
+  else setLearningMenuOpen(false);
+  inspectedLeisureAnchor=anchor;
+  const panel=document.getElementById('leisureDetails');
+  document.getElementById('leisureTitle').textContent=site.emoji+' '+site.name+'　'+leisureEffect(site);
+  const other=site.coverageType==='park'?'他の公園':'他の娯楽';
+  document.getElementById('leisureKey').replaceChildren(leisureLegend('この施設',other));
+  panel.hidden=false;
+  refreshResidentialServiceStatus();
+  document.getElementById('closeLeisureDetails').focus({preventScroll:true});
+}
+function refreshResidentialServiceStatus(){
 const menu=document.getElementById('gameMenu');
 let category=menu&&menu.classList.contains('open')?renderMenu.activeCategory:null;
+const group=TownLeisure.categories.find(c=>c.name===category);
+const inspected=inspectedLeisureAnchor===null?null:TownLeisure.byId.get(state.grid[inspectedLeisureAnchor]?.id);
+const preview=TownLeisure.byId.get(placementBuildingId);
+// A menu category takes priority until returning to the active preview.
+if(placementCoverage)placementCoverage.visible=!category||!(group||preview);
+if(group||inspected||leisureCoverageGroup){
+  const type=(inspected||group)?.coverageType;
+  const visible=Boolean(inspected||group&&!leisureRangesHidden.has(type));
+  leisureCoverageGroup=refreshCoverageOverlay(leisureCoverageGroup,type,group?.name,visible,.078,3,inspectedLeisureAnchor);
+}
+if(group||inspected){
+  const view=TownLeisure.coverageView(leisure.byHome,inspected||group,MAP_COLS,{anchor:inspectedLeisureAnchor});
+  tintLeisureHomes(view);
+  if(inspected){
+    document.getElementById('leisureCounts').textContent='範囲内の住宅 '+view.inside+'軒 ／ この施設が最高点の住宅 '+view.applied.size+'軒（同点含む）';
+  }else{
+    const summary=document.getElementById('leisureCoverageSummary');
+    if(summary)summary.textContent='適用中の住宅 '+view.applied.size+' / '+leisure.byHome.size+'軒';
+  }
+  return;
+}
+if(!category&&preview&&Number.isInteger(placementIndex)){
+  refreshLeisurePreview(placementIndex,preview);
+  return;
+}
 // 建築ツール選択中は施設IDから対象カテゴリを判断し、メニューを閉じても色を維持する。
 if(!category&&state.selected){
 const selectedBuilding=BUILDINGS.find(building=>building.id===state.selected);
@@ -7401,28 +7505,11 @@ else if(category==='発電')supply=calculatePowerSupply();
 const capacityKey=INFRA_CATEGORY_CAPACITY[category];
 if(capacityKey&&!infrastructureUnlocked(capacityKey))supply=null;
 const served=supply?supply.servedAnchors:null;
-const suppliedColor=new THREE.Color(0x9acd32);
-const unsuppliedColor=new THREE.Color(0xff3333);
 meshes.forEach((mesh,anchor)=>{
 if(!mesh)return;
 const item=state.grid[anchor];
 if(!item||!RESIDENTIAL_LEVELS[item.id]||residentialLevel(item)===0)return;
-mesh.traverse(obj=>{
-if(!obj.material)return;
-const materials=Array.isArray(obj.material)?obj.material:[obj.material];
-materials.forEach(material=>{
-if(!material.color)return;
-if(!material.userData.serviceStatusOriginalColor){
-material.userData.serviceStatusOriginalColor=material.color.clone();
-}
-const original=material.userData.serviceStatusOriginalColor;
-if(!served){
-material.color.copy(original);
-return;
-}
-material.color.copy(original).lerp(served.has(anchor)?suppliedColor:unsuppliedColor,.72);
-});
-});
+tintHome(mesh,!served?null:served.has(anchor)?suppliedColor:unsuppliedColor);
 });
 }
 function sync(){
@@ -7554,6 +7641,11 @@ return;
 if(!state.selected){
 const anchor=resolveAnchor(index);
 const item=state.grid[anchor];
+if(inspectedLeisureAnchor!==null){
+  const same=anchor===inspectedLeisureAnchor;
+  closeLeisureDetails();
+  if(same||(!item&&landCellOpen(index))||item?.id==='road')return;
+}
 if(restrictedStarterStep!==null){
 const target=starterGuideSteps[restrictedStarterStep].mapTarget;
 if(target==='building-site'&&item&&RESIDENTIAL_LEVELS[item.id]&&residentialLevel(item)===0)showResidentialDetails(anchor);
@@ -7563,13 +7655,7 @@ return;
 if(!landCellOpen(index)){openLandDialog(landMap.plotAt(index));return;}
 if(item?.id==='town_office'){openTownTax(anchor);return;}
 const facility=TownLeisure.byId.get(item?.id);
-if(facility){
-  const count=TownLeisure.countInRange(leisure.byHome,anchor,facility,MAP_COLS);
-  showActionConfirm(facility.name,leisureEffect(facility),
-    '範囲内の住宅 '+count+'軒\n住宅ごとに、公園と娯楽からそれぞれ最も高い点を使うよ。','',null,facility.emoji);
-  document.getElementById('cancelAction').focus();
-  return;
-}
+if(facility){showLeisureDetails(anchor,facility);return;}
 if(item?.id==='trade_center'){
 openTradeCenter(anchor);
 return;
@@ -8279,6 +8365,7 @@ document.getElementById('fireCoverageToggle').addEventListener('click',()=>{fire
 // タッチ操作を優先して拾い、キーボード操作のclickもサポートする。
 document.addEventListener('pointerup',handleCancelToolInput,true);
 document.addEventListener('click',e=>{if(e.detail===0)handleCancelToolInput(e)},true);
+document.getElementById('closeLeisureDetails').addEventListener('click',closeLeisureDetails);
 document.getElementById('cancelAction').addEventListener('click',closeActionConfirm);
 document.getElementById('cancelPlacement').addEventListener('click',cancelSelectedTool);
 document.getElementById('confirmPlacement').addEventListener('click',()=>{if(state.selected==='road')confirmRoadPlacement();else confirmBuildingPlacement();});
@@ -8291,7 +8378,7 @@ productionConfirmDialog?.addEventListener('cancel',e=>{e.preventDefault();closeP
 productionConfirmDialog?.addEventListener('close',()=>{if(!productionConfirmDialog.open)pendingProduction=null;});
 document.getElementById('closeFactoryQuiz').addEventListener('click',()=>setFactoryQuizOpen(false));
 document.getElementById('factoryQuizPanel').addEventListener('click',e=>{if(e.target.id==='factoryQuizPanel')setFactoryQuizOpen(false)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('.hud-dialog[open]')){closeActionConfirm();setMenuOpen(false);setFactoryQuizOpen(false)}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('.hud-dialog[open]')){closeLeisureDetails();closeActionConfirm();setMenuOpen(false);setFactoryQuizOpen(false)}});
 document.getElementById('reset').addEventListener('click',()=>{if(!confirm(townCloud?.active()?'アカウントの街を最初からにしますか？ クラウドにも反映されます。':'ゲストの街とセーブデータを最初からにする？'))return;saveWritable=true;applyTownSave(JSON.parse(blankTownSnapshot()));refreshSwitchedTown();save(false);toast('新しい街をスタート！')});
 bindTradeCenter();bindLandExpansion();
 rebuildLandMask();load();starterGuideOpen=state.starterGuide==='active';update();init3D();save(false);
