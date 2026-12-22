@@ -8,7 +8,7 @@ const MAP_COLS=20,MAX=400;
 const INFRA_UNLOCK_LEVELS={wind_plant:2,koban:4};
 const INFRA_CATEGORY_UNLOCK_LEVELS={powerCapacity:2,policeCapacity:12};
 const BUILDINGS=[{id:'wind_plant',powerCapacity:30,coin:4,cols:2,rows:2},
- {id:'koban',policeCapacity:100,coverage:8,coverageType:'police',coin:2,cols:1,rows:1},
+ {id:'koban',policeCapacity:100,coverage:8,coverageType:'police',coverageType:'police',coin:2,cols:1,rows:1},
  {id:'tower',serviceDemand:40,cols:2,rows:2}];
 const RESIDENTIAL_LEVELS={},PRODUCTION_ITEMS={};
 const legacyCost=()=>({}),cleanCost=(value,fallback)=>value??fallback;
@@ -22,7 +22,7 @@ slice('const MAX_INFRASTRUCTURE_LEVEL=','// 最初に建てられる施設')+
 slice('function normalizeCell(','function putMigratedCell(')+
 slice('function calculateDemandSupply(','function calculateWaterSupply(')+
 slice('function upgradeInfrastructure(','function checkResidentialUpgrade(')+
-`({state,normalizeCell,upgradeInfrastructure,calculateDemandSupply,infrastructureLevel,setSave(v){saveAllowed=v}})`);
+`({state,normalizeCell,upgradeInfrastructure,calculateDemandSupply,collectSupply,allocateSupply,infrastructureLevel,setSave(v){saveAllowed=v}})`);
 test('upgrading raises actual allocation capacity and saves independently of the design seed',()=>{
  const item=game.normalizeCell({id:'wind_farm',seed:11});
  assert.equal(game.infrastructureLevel(item),1);
@@ -54,4 +54,38 @@ test('locked or unaffordable upgrades do not change state, and a failed save rol
  assert.equal(game.upgradeInfrastructure(44,item,2),false);
  assert.equal(game.state.coin,3);
  assert.equal(item.infrastructureLevel,undefined);
+});
+
+test('move previews reset capacity, respect upgrades and remove the source without changing the town',()=>{
+ const grid=game.state.grid=Array(400).fill(null);
+ grid[385]={id:'koban'};
+ for(const i of [206,208,210,367])grid[i]={id:'tower'};
+ const snapshot=game.collectSupply('policeCapacity');
+ const before=JSON.stringify(grid);
+ const preview=i=>game.allocateSupply(snapshot,'police',385,i);
+ assert.deepEqual([...preview(204).servedByMoved],[206,208]);
+ assert.deepEqual([...preview(385).servedByMoved],[367]);
+ assert.equal(preview(204).servedDemand,80);
+ assert.equal(JSON.stringify(grid),before);
+ grid[385].infrastructureLevel=3;
+ const upgraded=game.allocateSupply(game.collectSupply('policeCapacity'),'police',385,204);
+ assert.equal(upgraded.servedByMoved.size,3);
+ grid[204]=grid[385];grid[385]=null;
+ const actual=game.calculateDemandSupply('policeCapacity','police');
+ assert.deepEqual(actual.servedAnchors,upgraded.servedAnchors);
+ assert.equal(actual.servedDemand,120);
+});
+
+test('equidistant providers use destination order and a second provider picks up excess demand',()=>{
+ const grid=game.state.grid=Array(400).fill(null);
+ grid[385]={id:'koban'};grid[213]={id:'koban'};
+ grid[208]={id:'tower'};
+ const preview=()=>game.allocateSupply(game.collectSupply('policeCapacity'),'police',385,204);
+ assert.equal(preview().servedByMoved.has(208),true);
+ grid[205]={id:'tower'};grid[245]={id:'tower'};
+ const projected=preview();
+ assert.equal(projected.servedByMoved.has(208),false);
+ assert.equal(projected.servedAnchors.has(208),true);
+ grid[204]=grid[385];grid[385]=null;
+ assert.deepEqual(game.calculateDemandSupply('policeCapacity','police').servedAnchors,projected.servedAnchors);
 });

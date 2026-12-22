@@ -2965,7 +2965,7 @@ let roadPreviewGroup=null,roadPreviewGeometry=null,roadPreviewMaterial=null,road
 let policeCoverageVisible=true,policeCoverageGroup=null;
 let healthCoverageVisible=true,healthCoverageGroup=null;
 let fireCoverageVisible=true,fireCoverageGroup=null;
-let leisureMove=null;
+let facilityMove=null;
 let leisureCoverageGroup=null,inspectedLeisureAnchor=null;
 const leisureRangesHidden=new Set();
 let waterIndicatorsGroup=null,powerIndicatorsGroup=null,garbageIndicatorsGroup=null,sewageIndicatorsGroup=null;
@@ -3441,10 +3441,10 @@ return {valid:true,reason:RESIDENTIAL_LEVELS[b.id]?'✓を押して建設予定�
 }
 function clearPlacementPreview(){
 cancelPreviewGesture(false);
-if(leisureMove){
-  const mesh=meshes[leisureMove.source];
+if(facilityMove){
+  const mesh=meshes[facilityMove.source];
   if(mesh)mesh.visible=true;
-  leisureMove=null;
+  facilityMove=null;
 }
 disposeRoadPreviewObjects();
 if(placementPreview&&scene){
@@ -3505,7 +3505,8 @@ placementPreview.position.set(worldX,.08,worldZ);
 placementPreview.visible=true;
 updatePlacementCoverage(index,b);
 if(b.leisureCost)refreshLeisurePreview(index,b);
-const result=leisureMove?checkMoveDestination(leisureMove.source,index,b):checkBuildingPlacement(index,b);
+else if(facilityMove?.supply)refreshSupplyPreview(index);
+const result=facilityMove?checkMoveDestination(facilityMove.source,index,b):checkBuildingPlacement(index,b);
 const tint=new THREE.Color(result.valid?0x39c96a:0xff453a);
 if(placementFootprint){
 placementFootprint.material.color.copy(tint);
@@ -3530,7 +3531,7 @@ const confirm=document.getElementById('confirmPlacement');
 const dragging=Boolean(previewGesture?.grabbed&&previewGesture.moved);
 if(statusText)statusText.textContent=dragging?'建物を移動中…':result.reason;
 const shortages=document.getElementById('placementShortages');
-if(shortages&&!leisureMove){
+if(shortages&&!facilityMove){
   const cost=constructionCost(b);
   if(!canPay(cost)){
     const key=JSON.stringify(Object.entries(cost).map(([id,n])=>[id,n,resourceCount(id),state.level]));
@@ -3544,9 +3545,13 @@ clearPlacementPreview();
 if(!b||!scene)return;
 placementBuildingId=b.id;
 if(source!==null){
-  // Remove this site once for the entire drag. The real grid and tax stay intact.
-  const remaining=TownLeisure.summarize(leisure.byHome.values(),state.grid,MAP_COLS,source);
-  leisureMove={source,byHome:remaining.byHome};
+  // Capture the fixed part of the town once, then only project the moving site.
+  facilityMove={source,site:b};
+  if(b.leisureCost){
+    facilityMove.byHome=TownLeisure.summarize(leisure.byHome.values(),state.grid,MAP_COLS,source).byHome;
+  }else{
+    facilityMove.supply=collectSupply(infrastructureCapacityKey(b));
+  }
   placementSeed=state.grid[source].seed||source+1;
   if(meshes[source])meshes[source].visible=false;
 }else placementSeed=Math.floor(Math.random()*2147483646)+1;
@@ -3582,25 +3587,25 @@ const hint=document.getElementById('placementGestureHint');
 if(hint)hint.hidden=false;
 const panel=document.getElementById('placementControls');
 panel.classList.add('open');panel.setAttribute('aria-hidden','false');
-document.getElementById('placementTitle').textContent=b.emoji+' '+b.name+(leisureMove?'を移動':'を配置');
+document.getElementById('placementTitle').textContent=b.emoji+' '+b.name+(facilityMove?'を移動':'を配置');
 const capacityKey=Object.values(INFRA_CATEGORY_CAPACITY).find(key=>b[key]);
 const range=document.getElementById('placementRange');
 if(capacityKey){
 range.textContent=(b.coverage?'効果範囲：半径'+b.coverage+'マス':'供給範囲：マップ全域')+' ／ 供給能力：'+b[capacityKey];
 range.hidden=false;
 }
-document.getElementById('cancelPlacement').setAttribute('aria-label',leisureMove?'移動をキャンセル':'建築選択をキャンセル');
-document.getElementById('confirmPlacement').setAttribute('aria-label',leisureMove?'この場所に移動する':'この場所に建築する');
+document.getElementById('cancelPlacement').setAttribute('aria-label',facilityMove?'移動をキャンセル':'建築選択をキャンセル');
+document.getElementById('confirmPlacement').setAttribute('aria-label',facilityMove?'この場所に移動する':'この場所に建築する');
 document.getElementById('confirmPlacement').disabled=true;
 const col=THREE.MathUtils.clamp(Math.round(((controls?.target.x??0)+MAP_OFFSET_X)/CELL_SPACING),0,MAP_COLS-b.cols);
 const row=THREE.MathUtils.clamp(Math.round(((controls?.target.z??0)+MAP_OFFSET_Z)/CELL_SPACING),0,MAP_ROWS-b.rows);
 updatePlacementPreview(source??(row*MAP_COLS+col));
 }
 function confirmBuildingPlacement(){
-if(leisureMove){
-  const {source}=leisureMove,destination=placementIndex;
-  const item=state.grid[source],site=TownLeisure.byId.get(item?.id);
-  if(previewGesture?.grabbed||state.selected!=='move'||source!==state.moveSource||site?.id!==placementBuildingId)return;
+if(facilityMove){
+  const {source}=facilityMove,destination=placementIndex;
+  const item=state.grid[source],site=facilityMove.site;
+  if(previewGesture?.grabbed||state.selected!=='move'||source!==state.moveSource||item?.id!==site.id||site.id!==placementBuildingId)return;
   const result=checkMoveDestination(source,destination,site);
   if(!result.valid){updatePlacementPreview(destination);toast(result.reason);return;}
   clearPlacementPreview();
@@ -4013,10 +4018,10 @@ function isAtBuildingLimit(b){return buildingCount(b.id)>=getBuildingLimit(b)}
 function leisureEffect(b){
   return '半径'+b.coverage+'マス・＋'+b.bonus+'点';
 }
-function leisureLegend(applied,other){
+function coverageLegend(applied,other,missing='未適用'){
   const key=document.createElement('span');
   key.className='leisure-legend';
-  for(const [color,label] of [['lime',applied],['blue',other],['red','未適用']]){
+  for(const [color,label] of [['lime',applied],['blue',other],['red',missing]]){
     if(!label)continue;
     const item=document.createElement('span');
     item.className='leisure-key-'+color;
@@ -4045,7 +4050,7 @@ function leisureMenuInfo(group){
     updateToggle();
     refreshResidentialServiceStatus();
   });
-  note.append(toggle,summary,leisureLegend('適用中'),'住宅ごとに'+group.name+'の最高点を適用。公園と娯楽は合計されるよ。');
+  note.append(toggle,summary,coverageLegend('適用中'),'住宅ごとに'+group.name+'の最高点を適用。公園と娯楽は合計されるよ。');
   return note;
 }
 function buildingRangeLabel(b){
@@ -7113,6 +7118,9 @@ else addFacility(state.grid[onlyAnchor],onlyAnchor);
 return ranks;
 }
 function calculateDemandSupply(capacityKey,coverageType){
+return allocateSupply(collectSupply(capacityKey),coverageType);
+}
+function collectSupply(capacityKey){
 const facilities=[],homes=[];
 state.grid.forEach((item,anchor)=>{
 if(!item||item.id==='occupied')return;
@@ -7120,31 +7128,46 @@ const building=BUILDINGS.find(b=>b.id===item.id);if(!building)return;
 const row=Math.floor(anchor/MAP_COLS),col=anchor%MAP_COLS,centerRow=row+(building.rows-1)/2,centerCol=col+(building.cols-1)/2;
 if(building[capacityKey]){
 const capacity=infrastructureCapacity(building,capacityKey,infrastructureLevel(item));
-facilities.push({row:centerRow,col:centerCol,capacity,coverage:building.coverage||null,coverageType:building.coverageType||null,remaining:capacity});
+facilities.push({anchor,row:centerRow,col:centerCol,capacity,coverage:building.coverage||null,coverageType:building.coverageType||null});
 }
 if(building.serviceDemand){
 const demand=residentialStats(item,building).serviceDemand;
 if(demand>0)homes.push({anchor,row:centerRow,col:centerCol,demand});
 }
 });
+return {facilities,homes};
+}
+function allocateSupply(snapshot,coverageType,source=null,destination=null){
+const {homes}=snapshot;
+// Keep the source ID for the legend, but break distance ties in the new grid order.
+const facilities=snapshot.facilities.map(f=>{
+  const point={...f,remaining:f.capacity,order:f.anchor};
+  if(f.anchor===source){
+    point.row+=Math.floor(destination/MAP_COLS)-Math.floor(source/MAP_COLS);
+    point.col+=destination%MAP_COLS-source%MAP_COLS;
+    point.order=destination;
+  }
+  return point;
+});
 const capacity=facilities.reduce((sum,facility)=>sum+facility.capacity,0);
 const totalDemand=homes.reduce((sum,home)=>sum+home.demand,0);
 const orderedHomes=homes.map(home=>{
-const candidates=facilities.map((facility,index)=>({index,distance:Math.hypot(home.row-facility.row,home.col-facility.col),facility}))
+const candidates=facilities.map(facility=>({distance:Math.hypot(home.row-facility.row,home.col-facility.col),facility}))
 .filter(candidate=>!coverageType||(candidate.facility.coverageType===coverageType&&candidate.distance<=candidate.facility.coverage))
-.sort((a,b)=>a.distance-b.distance||a.index-b.index);
+.sort((a,b)=>a.distance-b.distance||a.facility.order-b.facility.order);
 return {...home,candidates,nearestDistance:candidates.length?candidates[0].distance:Infinity};
 }).sort((a,b)=>a.nearestDistance-b.nearestDistance||a.anchor-b.anchor);
-const servedAnchors=new Set();let servedDemand=0;
+const servedAnchors=new Set(),servedByMoved=new Set();let servedDemand=0;
 orderedHomes.forEach(home=>{
 for(const candidate of home.candidates){
-const facility=facilities[candidate.index];
+const facility=candidate.facility;
 if(facility.remaining>=home.demand){
+if(facility.anchor===source)servedByMoved.add(home.anchor);
 facility.remaining-=home.demand;servedAnchors.add(home.anchor);servedDemand+=home.demand;break;
 }
 }
 });
-return {servedDemand,totalDemand,capacity,servedAnchors,servedHomes:servedAnchors.size,totalHomes:homes.length,homes};
+return {servedDemand,totalDemand,capacity,servedAnchors,servedByMoved,servedHomes:servedAnchors.size,totalHomes:homes.length,homes};
 }
 function calculateWaterSupply(){return calculateDemandSupply('waterCapacity',null)}
 function calculatePowerSupply(){return calculateDemandSupply('powerCapacity',null)}
@@ -7425,7 +7448,7 @@ setBuildingMoveTint(meshes[source],true);
 
 const suppliedColor=new THREE.Color(0x9acd32);
 const unsuppliedColor=new THREE.Color(0xff3333);
-const otherLeisureColor=new THREE.Color(0x2993ff);
+const otherFacilityColor=new THREE.Color(0x2993ff);
 function tintHome(mesh,color){
   if(!mesh||(mesh.userData.serviceTint??null)===color)return;
   mesh.userData.serviceTint=color;
@@ -7443,18 +7466,35 @@ function tintHome(mesh,color){
 function tintLeisureHomes({applied,other}){
   // During a drag only visit completed homes, never rebuild the city's supply or tax.
   for(const anchor of leisure.byHome.keys()){
-    tintHome(meshes[anchor],applied.has(anchor)?suppliedColor:other.has(anchor)?otherLeisureColor:unsuppliedColor);
+    tintHome(meshes[anchor],applied.has(anchor)?suppliedColor:other.has(anchor)?otherFacilityColor:unsuppliedColor);
+  }
+}
+function refreshSupplyPreview(destination){
+  const {source,site,supply}=facilityMove;
+  const {homes,servedAnchors,servedByMoved}=allocateSupply(supply,site.coverageType,source,destination);
+  if(!renderMenu.activeCategory){
+    for(const {anchor} of homes){
+      tintHome(meshes[anchor],servedByMoved.has(anchor)?suppliedColor:servedAnchors.has(anchor)?otherFacilityColor:unsuppliedColor);
+    }
+  }
+  const range=document.getElementById('placementRange');
+  const capacity=infrastructureCapacity(site,infrastructureCapacityKey(site),infrastructureLevel(state.grid[source]));
+  const line='半径'+site.coverage+'マス・供給能力 '+capacity+' ／ この施設から '+servedByMoved.size+'軒 ／ 全体 '+servedAnchors.size+' / '+homes.length+'軒';
+  range.hidden=false;
+  if(range.firstChild?.textContent!==line){
+    range.textContent=line;
+    range.appendChild(coverageLegend('この施設','他の施設','未供給'));
   }
 }
 function refreshLeisurePreview(anchor,site){
-  const view=TownLeisure.coverageView(leisureMove?.byHome??leisure.byHome,site,MAP_COLS,{anchor,preview:!leisureMove});
+  const view=TownLeisure.coverageView(facilityMove?.byHome??leisure.byHome,site,MAP_COLS,{anchor,preview:!facilityMove});
   if(!renderMenu.activeCategory)tintLeisureHomes(view);
   const range=document.getElementById('placementRange');
   range.hidden=false;
-  const line=leisureEffect(site)+(leisureMove?' ／ この施設が効く住宅 ':' ／ 効果が上がる住宅 ')+view.applied.size+'軒';
+  const line=leisureEffect(site)+(facilityMove?' ／ この施設が効く住宅 ':' ／ 効果が上がる住宅 ')+view.applied.size+'軒';
   if(range.firstChild?.textContent!==line){
     range.textContent=line;
-    range.appendChild(leisureMove?leisureLegend('この施設','他の施設'):leisureLegend('効果アップ','適用済み'));
+    range.appendChild(facilityMove?coverageLegend('この施設','他の施設'):coverageLegend('効果アップ','適用済み'));
   }
 }
 function closeLeisureDetails(){
@@ -7470,7 +7510,7 @@ function showLeisureDetails(anchor,site){
   const panel=document.getElementById('leisureDetails');
   document.getElementById('leisureTitle').textContent=site.emoji+' '+site.name+'　'+leisureEffect(site);
   const other=site.coverageType==='park'?'他の公園':'他の娯楽';
-  document.getElementById('leisureKey').replaceChildren(leisureLegend('この施設',other));
+  document.getElementById('leisureKey').replaceChildren(coverageLegend('この施設',other));
   panel.hidden=false;
   refreshResidentialServiceStatus();
   document.getElementById('closeLeisureDetails').focus({preventScroll:true});
@@ -7482,7 +7522,7 @@ const group=TownLeisure.categories.find(c=>c.name===category);
 const inspected=inspectedLeisureAnchor===null?null:TownLeisure.byId.get(state.grid[inspectedLeisureAnchor]?.id);
 const preview=TownLeisure.byId.get(placementBuildingId);
 // A menu category takes priority until returning to the active preview.
-if(placementCoverage)placementCoverage.visible=!category||!(group||preview);
+if(placementCoverage)placementCoverage.visible=!category||!(group||preview||facilityMove);
 if(group||inspected||leisureCoverageGroup){
   const type=(inspected||group)?.coverageType;
   const visible=Boolean(inspected||group&&!leisureRangesHidden.has(type));
@@ -7497,6 +7537,10 @@ if(group||inspected){
     const summary=document.getElementById('leisureCoverageSummary');
     if(summary)summary.textContent='適用中の住宅 '+view.applied.size+' / '+leisure.byHome.size+'軒';
   }
+  return;
+}
+if(!category&&facilityMove?.supply&&Number.isInteger(placementIndex)){
+  refreshSupplyPreview(placementIndex);
   return;
 }
 if(!category&&preview&&Number.isInteger(placementIndex)){
@@ -7657,7 +7701,7 @@ function handleMapTap(clientX,clientY){
 const index=getMapIndexAt(clientX,clientY);
 if(index<0){toast('マップのマスをタップしてね');return;}
 if(placementPreview){
-if(leisureMove||!previewHit(clientX,clientY))updatePlacementPreview(index);
+if(facilityMove||!previewHit(clientX,clientY))updatePlacementPreview(index);
 return;
 }
 if(!state.selected){
@@ -7814,7 +7858,7 @@ const distance=Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y);
 gesture.moved=gesture.moved||distance>MAP_DRAG_THRESHOLD;
 if(gesture.grabbed&&gesture.moved)dragPreviewTo(e,gesture);
 cancelPreviewGesture();
-if(!gesture.moved&&(!gesture.grabbed||leisureMove))handleMapTap(e.clientX,e.clientY);
+if(!gesture.moved&&(!gesture.grabbed||facilityMove))handleMapTap(e.clientX,e.clientY);
 return;
 }
 if(!mapPointerDown||mapPointerDown.id!==id)return;
@@ -8053,7 +8097,7 @@ const b=BUILDINGS.find(x=>x.id===item.id);
 if(!b){toast('道路は移動できないよ。建物を選んでね');return;}
 state.moveSource=anchor;
 updateMoveHighlight();
-if(b.leisureCost){
+if(b.coverage&&(b.leisureCost||infrastructureCapacityKey(b))){
   if(document.getElementById('gameMenu').classList.contains('open'))setMenuOpen(false);
   startBuildingPlacement(b,anchor);
   return;
@@ -8410,7 +8454,7 @@ productionConfirmDialog?.addEventListener('cancel',e=>{e.preventDefault();closeP
 productionConfirmDialog?.addEventListener('close',()=>{if(!productionConfirmDialog.open)pendingProduction=null;});
 document.getElementById('closeFactoryQuiz').addEventListener('click',()=>setFactoryQuizOpen(false));
 document.getElementById('factoryQuizPanel').addEventListener('click',e=>{if(e.target.id==='factoryQuizPanel')setFactoryQuizOpen(false)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('.hud-dialog[open]')){if(leisureMove)cancelSelectedTool();closeLeisureDetails();closeActionConfirm();setMenuOpen(false);setFactoryQuizOpen(false)}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('.hud-dialog[open]')){if(facilityMove)cancelSelectedTool();closeLeisureDetails();closeActionConfirm();setMenuOpen(false);setFactoryQuizOpen(false)}});
 document.getElementById('reset').addEventListener('click',()=>{if(!confirm(townCloud?.active()?'アカウントの街を最初からにしますか？ クラウドにも反映されます。':'ゲストの街とセーブデータを最初からにする？'))return;saveWritable=true;applyTownSave(JSON.parse(blankTownSnapshot()));refreshSwitchedTown();save(false);toast('新しい街をスタート！')});
 bindTradeCenter();bindLandExpansion();
 rebuildLandMask();load();starterGuideOpen=state.starterGuide==='active';update();init3D();save(false);
