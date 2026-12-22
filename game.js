@@ -3677,7 +3677,10 @@ placementGhost.traverse(obj=>{
 if(!obj.material)return;
 const materials=Array.isArray(obj.material)?obj.material:[obj.material];
 materials.forEach(material=>{
-material.transparent=true;material.opacity=placementDesign ? .78 : .64;material.depthWrite=Boolean(placementDesign);
+// The conservatory glass must remain see-through over the tinted preview.
+const glass=placementDesign&&material.transparent&&material.opacity<.78;
+material.transparent=true;
+if(!glass){material.opacity=placementDesign ? .78 : .64;material.depthWrite=Boolean(placementDesign);}
 });
 });
 const width=b.cols*CELL_SPACING,depth=b.rows*CELL_SPACING;
@@ -4091,6 +4094,9 @@ const normalizedId=legacyPowerIds[id]||id;
 if(!BUILDINGS.some(b=>b.id===normalizedId))return null;
 const seed=item&&typeof item==='object'&&Number.isFinite(item.seed)?item.seed:Math.floor(Math.random()*2147483646)+1;
 const cell={id:normalizedId,seed};
+if(normalizedId==='eco_tower'&&TownEcoTowers.byId.has(item.ecoTowerDesign)){
+  cell.ecoTowerDesign=item.ecoTowerDesign;
+}
 if(normalizedId==='future_home'&&TownSmartHomes.byId.has(item.smartHomeDesign)){
   cell.smartHomeDesign=item.smartHomeDesign;
 }
@@ -4272,20 +4278,28 @@ function homeCatalog(type){
   if(type==='house')return TownHouses;
   if(type==='tower')return TownTowers;
   if(type==='future_home')return TownSmartHomes;
+  if(type==='eco_tower')return TownEcoTowers;
   return null;
+}
+function homeDesignId(item){
+  if(item.id==='eco_tower')return item.ecoTowerDesign;
+  if(item.id==='future_home')return item.smartHomeDesign;
+  if(item.id==='tower')return item.towerDesign;
+  if(item.id==='house')return item.houseDesign;
 }
 function openHousePicker(type='house'){
   const catalog=homeCatalog(type);
   if(!catalog)return;
   const b=BUILDINGS.find(spec=>spec.id===type);
-  const tower=type==='tower',smart=type==='future_home';
+  const tower=type==='tower',direct=!catalog.drawPattern;
+  const pictureClass={tower:'tower-picture',future_home:'smart-home-picture',eco_tower:'eco-tower-picture'}[type];
   const dialog=document.getElementById('housePicker');
   if(dialog.open||!starterGuideAllowsTool(b.id)||state.level<requiredConstructionLevel(b))return;
   document.getElementById('housePickerTitle').textContent=b.name+'の種類を選ぼう';
-  document.getElementById('housePickerHint').textContent=smart
+  document.getElementById('housePickerHint').textContent=direct
     ?'レベルを切り替えて成長を見比べよう。建てたい種類をタップすると、地図でLv.1の姿を確認できるよ。'
     :'種類を選ぶと、5パターンからランダムに1つ決まるよ。配置前に地図で見てみよう！';
-  document.getElementById('housePickerNote').textContent=smart
+  document.getElementById('housePickerNote').textContent=direct
     ?'敷地は3×3マス。どの種類も費用・人口・需要は同じ。Lv.0の予定地からLv.5まで選んだ種類を引き継ぐよ。'
     :tower
     ?'画像は成長の一例。Lv.0の予定地からLv.5まで同じ外観パターンが続くよ。どのビルも2×2マスで費用・人口・需要は同じ。'
@@ -4303,7 +4317,7 @@ function openHousePicker(type='house'){
     const number=document.createElement('span'),picture=document.createElement('span'),name=document.createElement('strong');
     number.className='house-number';
     number.textContent=String(index+1).padStart(2,'0');
-    picture.className=smart?'house-picture smart-home-picture':tower?'house-picture tower-picture':'house-picture';
+    picture.className=pictureClass?'house-picture '+pictureClass:'house-picture';
     picture.setAttribute('aria-hidden','true');
     name.textContent=design.name;
     card.append(number,picture,name);
@@ -7350,7 +7364,11 @@ if(roadFacingBuildings.get(id)?.policeCapacity)return makePolice(roadFacingBuild
 if(roadFacingBuildings.get(id)?.healthCapacity)return makeMedical(roadFacingBuildings.get(id),seed);
 if(roadFacingBuildings.get(id)?.powerCapacity)return makePlant(roadFacingBuildings.get(id),seed);
 if(id==='mega_tower')return makeMegaTower(upgradeLevel,seed);
-if(id==='eco_tower')return makeEcoTower(upgradeLevel,seed);
+if(id==='eco_tower'){
+  const design=TownEcoTowers.byId.get(designId);
+  if(!design)return makeEcoTower(upgradeLevel,seed);
+  return TownEcoTowers.model(design,upgradeLevel,seededRandom(seed)()*Math.PI*2,3*CELL_SPACING*.48,facilityPart);
+}
 if(roadFacingBuildings.has(id)){
 g.add(makeHomeModel(id,upgradeLevel,seed,designId,pattern));
 return g;
@@ -7885,7 +7903,7 @@ if(meshes[i]&&(!item||item.id==='occupied'||item.id==='road')){meshes[i].dispose
 state.grid.forEach((item,i)=>{
 if(!item||item.id==='occupied'||meshes[i])return;
 const id=item.id,p=tiles[i];
-const designId=id==='future_home'?item.smartHomeDesign:id==='tower'?item.towerDesign:item.houseDesign;
+const designId=homeDesignId(item);
 const pattern=id==='tower'?item.towerPattern:item.housePattern;
 const m=id==='road'?makeRoad(i):makeBuilding(id,item.seed||i+1,residentialLevel(item),designId,pattern);
 const spec=BUILDINGS.find(b=>b.id===id);const offset=id==='road'?0:(spec.cols-1)*CELL_SPACING/2;
@@ -8347,11 +8365,10 @@ if(!item||!RESIDENTIAL_LEVELS[item.id])return;
 const b=BUILDINGS.find(building=>building.id===item.id);
 const level=residentialLevel(item),target=level+1;
 const current=residentialStats(item,b),next=target===1?{...b,playerLevel:requiredConstructionLevel(b)}:RESIDENTIAL_LEVELS[item.id][level];
-const design=item.id==='house'&&TownHouses.byId.get(item.houseDesign);
-const tower=item.id==='tower'&&TownTowers.byId.get(item.towerDesign);
-const smartHome=item.id==='future_home'&&TownSmartHomes.byId.get(item.smartHomeDesign);
-const name=smartHome?.name??design?.name??tower?.name??b.name;
-const appearance=tower?TownTowers.resolve(tower,item.towerPattern):design&&TownHouses.resolve(design,item.housePattern);
+const catalog=homeCatalog(item.id);
+const design=catalog?.byId.get(homeDesignId(item));
+const name=design?.name??b.name;
+const appearance=design&&catalog.resolve?.(design,item.id==='tower'?item.towerPattern:item.housePattern);
 const patternLine=appearance?.label?'外観 '+appearance.pattern+'　'+appearance.label:'';
 const title=name+(level===0?'の建設予定地':'')+' Lv.'+level;
 const stats='人口 '+current.pop+'人 ／ サービス需要 '+current.serviceDemand;
@@ -8487,6 +8504,7 @@ updatePlacementPreview(i);
 }
 function buildBuildingAt(i,b,seedOverride,designId,pattern){
 if(state.selected!==b.id){toast('建築ツールを選び直してね');return false;}
+if(b.id==='eco_tower'&&!TownEcoTowers.byId.has(designId)){toast('先にエコタワーの種類を選んでね');return false;}
 if(b.id==='future_home'&&!TownSmartHomes.byId.has(designId)){toast('先にスマートハウスの種類を選んでね');return false;}
 if(b.id==='tower'&&!TownTowers.byId.has(designId)){toast('先にビルの種類を選んでね');return false;}
 if(b.id==='house'&&!TownHouses.byId.has(designId)){toast('先に家のデザインを選んでね');return false;}
@@ -8499,6 +8517,7 @@ const cost=constructionCost(b);if(!pay(cost))return false;state.population+=RESI
 const seed=Number.isInteger(seedOverride)?seedOverride:Math.floor(Math.random()*2147483646)+1;
 state.grid[i]={id:b.id,seed,constructionCost:infiniteResourcesEnabled()?{}:cost};
 if(b.id==='future_home')state.grid[i].smartHomeDesign=designId;
+if(b.id==='eco_tower')state.grid[i].ecoTowerDesign=designId;
 if(b.id==='tower'){
   state.grid[i].towerDesign=designId;
   state.grid[i].towerPattern=TownTowers.patterns.includes(pattern)?pattern:TownTowers.drawPattern();

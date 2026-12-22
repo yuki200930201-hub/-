@@ -597,6 +597,7 @@ button.secondary{background:#e9eff4;color:#536273}
 .house-picture{display:block;width:100%;aspect-ratio:6/5;background:url('house-previews.webp?v=house-designs-20261222') no-repeat;background-size:500% 1000%;filter:drop-shadow(0 3px 3px #543d162b)}
 .house-picture.tower-picture{background-image:url('tower-previews.webp?v=tower-patterns-20261222')}
 .house-picture.smart-home-picture{background-image:url('smart-home-previews.webp?v=smart-homes-20261222');background-size:500% 500%}
+.house-picture.eco-tower-picture{background-image:url('eco-tower-previews.webp?v=eco-towers-20261222');background-size:500% 500%}
 .house-choice strong{display:block;line-height:1.4;font-size:14px;font-weight:800;overflow-wrap:anywhere}
 .house-choice[aria-pressed=true]{border-color:#258759;background:#e8f7e6}
 .house-choice[aria-pressed=true]::after{content:"✓";position:absolute;top:5px;right:5px;width:23px;line-height:23px;color:#fff;background:#237a50;border-radius:100%;font-weight:800}

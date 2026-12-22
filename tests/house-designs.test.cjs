@@ -14,10 +14,12 @@ function section(from,to){
 const TownHouses=vm.runInNewContext(read('house-designs.js')+'\nTownHouses');
 const TownTowers=vm.runInNewContext(read('tower-designs.js')+'\nTownTowers');
 const TownSmartHomes=vm.runInNewContext(read('smart-home-designs.js')+'\nTownSmartHomes');
+const TownEcoTowers=vm.runInNewContext(read('eco-tower-designs.js')+'\nTownEcoTowers');
 const BUILDINGS=[
   {id:'house',name:'家',cols:2,rows:2,pop:5},
   {id:'tower',name:'ビル',cols:2,rows:2,pop:25},
-  {id:'future_home',name:'スマートハウス',cols:3,rows:3,pop:100}
+  {id:'future_home',name:'スマートハウス',cols:3,rows:3,pop:100},
+  {id:'eco_tower',name:'エコタワー',cols:3,rows:3,pop:140}
 ];
 const RESIDENTIAL_LEVELS=Object.fromEntries(BUILDINGS.map(({id})=>[id,Array(5).fill({})]));
 const noop=()=>{};
@@ -34,8 +36,8 @@ function picker(){
   const state={selected:null,level:1};
   const calls=[];
   const open=vm.runInNewContext(section('function homeCatalog(','function renderMenu(')+'openHousePicker',{
-    TownHouses,TownTowers,TownSmartHomes,BUILDINGS,RESIDENTIAL_LEVELS,state,placementDesign:null,
-    requiredConstructionLevel:b=>b.id==='future_home'?30:1,starterGuideAllowsTool:()=>true,
+    TownHouses,TownTowers,TownSmartHomes,TownEcoTowers,BUILDINGS,RESIDENTIAL_LEVELS,state,placementDesign:null,
+    requiredConstructionLevel:b=>b.id==='eco_tower'?40:b.id==='future_home'?30:1,starterGuideAllowsTool:()=>true,
     document:{createElement:element,getElementById:id=>nodes[id]},
     selectBuildTool:(b,id)=>calls.push([b.id,id])
   });
@@ -71,7 +73,7 @@ function town(){
     section('function buildBuildingAt(','function demolishAt(')+
     section('function moveBuildingTo(','function checkMoveDestination(')+
     '({state,normalizeCell,buildBuildingAt,moveBuildingTo})',{
-      TownHouses,TownTowers,TownSmartHomes,BUILDINGS,RESIDENTIAL_LEVELS,state,MAP_COLS:16,PRODUCTION_ITEMS:{iron:{}},
+      TownHouses,TownTowers,TownSmartHomes,TownEcoTowers,BUILDINGS,RESIDENTIAL_LEVELS,state,MAP_COLS:16,PRODUCTION_ITEMS:{iron:{}},
       cleanCost:(v,fallback)=>v??fallback,legacyCost:()=>({}),infrastructureCapacityKey:()=>null,
       checkBuildingPlacement:()=>({valid:true}),constructionCost:()=>({}),pay:()=>true,
       infiniteResourcesEnabled:()=>false,refreshTownLevel:()=>1,queueLevelUnlocks:()=>false,
@@ -368,4 +370,71 @@ test('invalid new choices fail and legacy smart homes retain the seed-based mode
     assert.ok(!('smartHomeDesign' in restored||'towerDesign' in restored));
   }
   assert.ok(!('smartHomeDesign' in normalizeCell({id:'house',smartHomeDesign:'garden'})));
+});
+
+test('eco tower preview tiles cover 5 direct choices and 5 stages at town level 40',()=>{
+  const {open,nodes,calls,state}=picker();
+  state.level=39;
+  open('eco_tower');
+  assert.equal(nodes.housePicker.open,false);
+  state.level=40;
+  assert.deepEqual(Array.from(TownEcoTowers.floors),[0,3,5,7,9,11]);
+  assert.deepEqual(Array.from(TownEcoTowers.byId.keys()),['forest','leaf','water','wind','sakura']);
+  assert.equal(TownEcoTowers.drawPattern,undefined);
+  for(const [i,design] of TownEcoTowers.designs.entries()){
+    open('eco_tower');
+    assert.match(nodes.housePickerTitle.textContent,/エコタワー/);
+    assert.doesNotMatch(nodes.housePickerHint.textContent,/ランダム/);
+    assert.match(nodes.housePickerNote.textContent,/3×3/);
+    assert.equal(nodes.houseChoices.children.length,5);
+    assert.equal(nodes.houseLevels.children.length,5);
+    const card=nodes.houseChoices.children[i];
+    assert.equal(card.children[2].textContent,design.name);
+    assert.match(card.children[1].className,/eco-tower-picture/);
+    for(const [j,level] of nodes.houseLevels.children.entries()){
+      level.click();
+      assert.equal(card.children[1].style.backgroundPosition,i*25+'% '+j*25+'%');
+    }
+    assert.equal(calls.length,i);
+    card.click();
+    assert.deepEqual(calls[i],['eco_tower',design.id]);
+  }
+});
+test('eco towers preserve their selected model and cost on all six plot stages and relocation',()=>{
+  for(const {id} of TownEcoTowers.designs){
+    const {state,buildBuildingAt,normalizeCell,moveBuildingTo}=town();
+    state.selected='eco_tower';
+    assert.ok(buildBuildingAt(17,BUILDINGS[3],956,id,'D'));
+    assert.equal(state.grid[17].residentialLevel,0);
+    assert.equal(state.population,0);
+    for(const offset of [1,2,16,17,18,32,33,34])assert.equal(state.grid[17+offset].anchor,17);
+    state.grid[17].nextUpgradeCost={iron:4};
+    for(let level=0;level<=5;level++){
+      state.grid[17].residentialLevel=level;
+      const cell=state.grid[17]=normalizeCell(JSON.parse(JSON.stringify(state.grid[17])));
+      assert.equal(cell.ecoTowerDesign,id);
+      assert.equal(cell.residentialLevel,level);
+      assert.equal(cell.seed,956);
+      assert.equal(cell.nextUpgradeCost.iron,4);
+      assert.ok(!('housePattern' in cell||'towerPattern' in cell||'smartHomeDesign' in cell));
+    }
+    moveBuildingTo(17,72,state.grid[17],BUILDINGS[3]);
+    assert.equal(normalizeCell(state.grid[72]).ecoTowerDesign,id);
+    assert.equal(state.grid[106].anchor,72);
+  }
+});
+test('unknown styles do not create new plots or overwrite legacy eco towers',()=>{
+  const {state,buildBuildingAt,normalizeCell}=town();
+  state.selected='eco_tower';
+  for(const ecoTowerDesign of [null,undefined,0,'ring','__proto__',['forest']]){
+    assert.equal(buildBuildingAt(17,BUILDINGS[3],23,ecoTowerDesign),false);
+    assert.equal(state.grid[17],undefined);
+    for(const residentialLevel of [0,4]){
+      const cell=normalizeCell({id:'eco_tower',residentialLevel,seed:23,ecoTowerDesign,smartHomeDesign:'ring'});
+      assert.equal(cell.seed,23);
+      assert.equal(cell.residentialLevel,residentialLevel);
+      assert.ok(!('ecoTowerDesign' in cell||'smartHomeDesign' in cell));
+    }
+  }
+  assert.ok(!('ecoTowerDesign' in normalizeCell({id:'future_home',ecoTowerDesign:'forest'})));
 });
