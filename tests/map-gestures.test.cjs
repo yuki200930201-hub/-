@@ -7,7 +7,7 @@ const game=fs.readFileSync(require('node:path').join(__dirname,'../game.js'),'ut
 const section=(start,end)=>game.slice(game.indexOf(start),game.indexOf(end,game.indexOf(start)));
 
 // Exercise the game's event listeners without requiring WebGL or real timers.
-function map(){
+function map(overrides={}){
   const events=()=>({
     addEventListener(type,callback){this[type]=callback;},
     send(type,changes={}){this[type]({pointerType:'touch',pointerId:1,isPrimary:true,button:0,clientX:90,clientY:60,...changes});}
@@ -17,11 +17,207 @@ function map(){
   const state={selected:'bulldozer'};
   const context={canvas,document,window,state,placementPreview:null,previewGesture:null,
     mapPointerDown:null,cameraPanActive:false,edgeMouse:null,trackEdgeMouse(){},
-    cancelPreviewGesture(){},handleMapTap:(x,y)=>taps.push([x,y])};
+    cancelPreviewGesture(){},handleMapTap:(x,y)=>taps.push([x,y]),...overrides};
   vm.runInNewContext(game.match(/^const MAP_DRAG_THRESHOLD=.*$/m)[0]+
     section('let roadLongPressTimer=',"window.addEventListener('resize'"),context);
-  return {canvas,document,window,taps};
+  return {canvas,document,window,taps,context};
 }
+
+// Use one tile per test coordinate and trigger the actual long-press timer on demand.
+function roadMap(){
+  let timeout=null;
+  const state={selected:'road',grid:Array(48).fill(null)};
+  const controls={enabled:true},locked=new Set(),saves=[];
+  const {canvas,document,window,context}=map({
+    state,controls,MAP_COLS:8,TOTAL:48,CELL_SPACING:1,restrictedStarterStep:null,
+    setTimeout(fn,ms){assert.equal(ms,380);timeout=fn;return fn;},
+    clearTimeout(id){if(id===timeout)timeout=null;},
+    getMapIndexAt:(x,y)=>y*8+x,stopCameraMomentum(){},syncCameraGestureMode(){controls.enabled=true;},
+    starterGuideAllowsTool:()=>true,landCellOpen:i=>i>=0&&i<48&&!locked.has(i),
+    scene:{add(){},remove(){}},tiles:state.grid.map((_,i)=>({x:i%8,z:Math.floor(i/8)})),
+    THREE:{Group:class{children=new Set();add(mesh){this.children.add(mesh);}remove(mesh){this.children.delete(mesh);}},
+      BoxGeometry:class{dispose(){}},MeshBasicMaterial:class{dispose(){}},
+      Mesh:class{position={set(){}}}},
+    sync(){},update(){},save(){saves.push(state.grid.slice());},toast(){}
+  });
+  const elements={};
+  document.getElementById=id=>elements[id]??={
+    hidden:true,firstElementChild:{},classList:{add(){}},setAttribute(){},toggleAttribute(){}
+  };
+  const road=vm.runInNewContext(
+    section('let roadPreviewGroup=','let policeCoverageVisible=')+
+    game.match(/^function isRoad\(i\).*$/m)[0]+'\n'+
+    section('function disposeRoadPreviewObjects(','function checkBuildingPlacement(')+
+    '({get cells(){return roadPreviewCells.keys()},get meshes(){return roadPreviewGroup?.children.size||0},'+
+    'start:roadStartPin,goal:roadGoalPin,confirm:confirmRoadPlacement,cancel:disposeRoadPreviewObjects})',
+    context);
+  const at=i=>({clientX:i%8,clientY:Math.floor(i/8)});
+  const down=i=>canvas.send('pointerdown',at(i));
+  function wait(){const fire=timeout;timeout=null;fire?.();}
+  return Object.assign(road,{state,controls,locked,saves,ui:elements,canvas,document,window,down,wait,
+    hold(i){down(i);wait();},move:i=>document.send('pointermove',at(i)),up:i=>document.send('pointerup',at(i))});
+}
+
+test('a short tap or early camera drag never sets a road start, a stationary hold previews one tile',()=>{
+  const r=roadMap();
+  r.down(0);r.up(0);r.wait();
+  r.down(0);r.document.send('pointermove',{clientX:15});r.wait();r.up(0);
+  assert.equal(r.start.index,null);
+  assert.equal(r.meshes,0);
+  r.hold(0);
+  assert.equal(r.controls.enabled,false);
+  assert.equal(r.start.index,0);
+  assert.equal(r.goal.index,0);
+  assert.equal(r.start.el.firstElementChild.textContent,'スタート・ゴール');
+  r.up(0);
+  assert.equal(r.controls.enabled,true);
+  assert.equal(r.state.grid[0],null);
+  r.confirm();
+  assert.equal(r.saves.length,1);
+  assert.equal(r.saves[0][0].id,'road');
+  assert.equal(r.start.index,null);
+  assert.equal(r.goal.index,null);
+  assert.ok(r.ui.confirmPlacement.disabled);
+});
+
+test('drag, release and a second hold keep the first endpoint and follow the last tile without saving early',()=>{
+  const r=roadMap();
+  r.hold(9);r.move(11);
+  assert.equal(r.goal.index,11);
+  assert.equal(r.start.el.firstElementChild.textContent,'スタート');
+  r.up(12);
+  assert.equal(r.goal.index,12);
+  r.down(21);r.up(21);r.wait();
+  assert.equal(r.goal.index,12);
+  r.hold(28);r.up(28);
+  assert.equal(r.start.index,9);
+  assert.equal(r.goal.index,28);
+  assert.deepEqual([...r.cells],[9,10,11,12,20,28]);
+  assert.deepEqual(r.saves,[]);
+  assert.ok(r.state.grid.every(cell=>cell===null));
+  r.confirm();r.confirm();
+  assert.equal(r.saves.length,1);
+  assert.deepEqual(r.saves[0].flatMap((v,i)=>v?[i]:[]),[9,10,11,12,20,28]);
+  r.hold(30);r.up(30);
+  assert.equal(r.start.index,30);
+  r.cancel();
+  assert.ok(r.start.el.hidden&&r.goal.el.hidden);
+  assert.equal(r.meshes,0);
+  assert.equal(r.state.grid[30],null);
+});
+
+test('locked plots and buildings cannot anchor roads, and extension resumes at the visible goal',()=>{
+  const r=roadMap();
+  r.locked.add(8);r.state.grid[11]={id:'house'};r.state.grid[12]={id:'occupied'};
+  r.hold(8);r.up(8);
+  assert.equal(r.start.index,null);
+  assert.ok(r.ui.confirmPlacement.disabled);
+  r.hold(9);r.move(12);r.up(12);
+  assert.equal(r.start.index,9);
+  assert.equal(r.goal.index,10);
+  assert.match(r.ui.placementStatus.textContent,/建物/);
+  r.hold(26);r.up(26);
+  assert.deepEqual([...r.cells],[9,10,18,26]);
+  assert.equal(r.goal.index,26);
+  r.locked.add(18);
+  r.confirm();
+  assert.equal(r.state.grid[18],null);
+  assert.equal(r.state.grid[11].id,'house');
+  assert.equal(r.state.grid[12].id,'occupied');
+  assert.equal(r.state.grid[8],null);
+});
+
+test('an existing road can be either endpoint and does not increase the new tile count',()=>{
+  const r=roadMap();
+  const old=r.state.grid[16]=r.state.grid[20]={id:'road'};
+  r.hold(16);r.up(16);
+  assert.ok(r.ui.confirmPlacement.disabled);
+  r.hold(20);r.move(18);r.up(20);
+  assert.equal(r.start.index,16);
+  assert.equal(r.goal.index,20);
+  assert.deepEqual([...r.cells],[17,18,19]);
+  assert.match(r.ui.placementStatus.textContent,/3マス/);
+  r.confirm();
+  assert.equal(r.state.grid[16],old);
+  assert.equal(r.state.grid[20],old);
+});
+
+test('only a new hold on the goal can rewind, including turns, skipped tiles and final pointerup',()=>{
+  const r=roadMap();
+  r.hold(9);r.move(12);r.up(36);
+  assert.deepEqual([...r.cells],[9,10,11,12,20,28,36]);
+  r.down(36);r.move(20);r.up(20);r.wait();
+  assert.equal(r.meshes,7);
+  r.hold(36);r.up(36);
+  assert.equal(r.meshes,7);
+  r.hold(36);r.move(20);
+  assert.equal(r.meshes,5);
+  assert.equal(r.goal.index,20);
+  r.move(10);r.up(18); // drift just outside the old route
+  assert.equal(r.start.index,9);
+  assert.equal(r.goal.index,10);
+  assert.deepEqual([...r.cells],[9,10]);
+  assert.equal(r.meshes,2);
+  assert.equal(r.saves.length,0);
+  r.hold(10);r.up(9);
+  assert.equal(r.meshes,1);
+  assert.equal(r.goal.index,9);
+  r.hold(17);r.up(17);
+  r.confirm();
+  assert.deepEqual(r.saves[0].flatMap((v,i)=>v?[i]:[]),[9,17]);
+});
+
+test('rewinding a loop keeps the earlier visit to a shared tile and leaves built roads intact',()=>{
+  const r=roadMap(),old=r.state.grid[8]={id:'road'};
+  r.hold(8);r.move(11);r.move(19);r.move(18);r.move(10);r.up(2);
+  assert.deepEqual([...r.cells],[9,10,11,19,18,2]);
+  r.hold(2);r.move(10);r.up(18);
+  assert.deepEqual([...r.cells],[9,10,11,19,18]);
+  assert.equal(r.meshes,5);
+  r.hold(18);r.up(8);
+  assert.equal(r.start.index,8);
+  assert.equal(r.goal.index,8);
+  assert.equal(r.meshes,0);
+  assert.equal(r.ui.confirmPlacement.disabled,true);
+  r.confirm();
+  assert.deepEqual(r.saves,[]);
+  assert.equal(r.state.grid[8],old);
+  r.hold(8);r.up(10);
+  r.confirm();
+  assert.equal(r.state.grid[8],old);
+  assert.deepEqual(r.saves[0].flatMap((v,i)=>v?[i]:[]),[8,9,10]);
+});
+
+test('holding the floating goal label never adds the tile beneath it, even if interrupted',()=>{
+  const r=roadMap();
+  r.hold(16);r.up(21);
+  r.goal.el.hidden=false;
+  r.goal.el.firstElementChild.getBoundingClientRect=()=>({left:4,right:6,top:0,bottom:1});
+  r.hold(5);r.up(5);
+  assert.equal(r.goal.index,21);
+  assert.equal(r.meshes,6);
+  r.hold(21);r.move(20);r.document.send('pointercancel');r.up(16);
+  assert.equal(r.goal.index,20);
+  assert.equal(r.meshes,5);
+  assert.equal(r.controls.enabled,true);
+  assert.equal(r.saves.length,0);
+});
+
+test('a pinch or interrupted drag freezes the existing road preview and returns control to the camera',()=>{
+  for(const stop of [
+    r=>r.canvas.send('pointerdown',{pointerId:2,isPrimary:false}),
+    r=>r.document.send('pointercancel'),
+    r=>r.window.send('blur')
+  ]){
+    const r=roadMap();
+    r.hold(32);r.move(34);stop(r);r.up(37);
+    assert.equal(r.controls.enabled,true);
+    assert.equal(r.start.index,32);
+    assert.equal(r.goal.index,34);
+    assert.deepEqual([...r.cells],[32,33,34]);
+    assert.equal(r.saves.length,0);
+  }
+});
 
 test('pinch with the first finger stationary never triggers the demolition tool',()=>{
   const {canvas,document,taps}=map();

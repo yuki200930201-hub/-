@@ -2965,7 +2965,11 @@ let previewGesture=null;
 let pendingAction=null;
 let placementPreview=null,placementGhost=null,placementFootprint=null,placementOutline=null,placementCoverage=null,placementIndex=null,placementBuildingId=null,placementSeed=null;
 let placementDesign=null,placementPattern=null;
-let roadPreviewGroup=null,roadPreviewGeometry=null,roadPreviewMaterial=null,roadPreviewCells=new Set(),roadPreviewLastIndex=null;
+let roadPreviewGroup=null,roadPreviewGeometry=null,roadPreviewMaterial=null,roadPreviewLastIndex=null;
+// Keep traversal order (including crossings and existing roads) separate from the new tiles to build.
+const roadPreviewPath=[],roadPreviewCells=new Map();
+const roadStartPin={el:document.getElementById('roadStartPin'),get index(){return roadPreviewPath[0]??null;}};
+const roadGoalPin={el:document.getElementById('roadGoalPin'),get index(){return roadPreviewPath[roadPreviewPath.length-1]??null;}};
 let policeCoverageVisible=true,policeCoverageGroup=null;
 let healthCoverageVisible=true,healthCoverageGroup=null;
 let fireCoverageVisible=true,fireCoverageGroup=null;
@@ -3155,7 +3159,7 @@ function updateToolStatus(){
 const el=document.getElementById('toolStatus');
 const text=document.getElementById('toolStatusText');
 const labels={road:'道路',park:'公園',house:'家',cafe:'カフェ',tower:'ビル',factory:'工場',...Object.fromEntries(PRODUCTION_STORES.map(({id,name})=>[id,name])),town_office:'町役場',city_hall:'市役所',mayor_residence:'市長の邸宅',storage_center:'貯蔵センター',bank:'銀行',trade_center:'貿易センター',water_tower:'貯水塔',water_tank:'貯水槽',pumping_station:'ポンプ場',garbage_site:'ゴミ集積所',incinerator:'ゴミ焼却場',recycling_plant:'リサイクル工場',small_fire_station:'小さな消防署',fire_station:'消防署',central_fire_station:'中央消防署',small_sewer_pipe:'小型下水パイプ',sewer_pipe:'下水パイプ',large_sewage_plant:'大型下水処理施設',solar_plant:'太陽光発電',wind_plant:'風力発電所',large_wind_plant:'大型風力発電所',oil_plant:'石油発電所',coal_plant:'石炭発電所',nuclear_plant:'原子力発電所',fusion_plant:'核融合発電所',bulldozer:'撤去',move:'移動'};
-text.textContent=state.selected?'選択中：'+(labels[state.selected]||BUILDINGS.find(b=>b.id===state.selected)?.name||state.selected)+(state.selected==='road'?' ｜ 長押ししてドラッグ':' ｜ マップをタップしてね'):'';
+text.textContent=state.selected?'選択中：'+(labels[state.selected]||BUILDINGS.find(b=>b.id===state.selected)?.name||state.selected)+(state.selected==='road'?' ｜ スタートを長押し':' ｜ マップをタップしてね'):'';
 el.classList.toggle('show',!!state.selected);
 }
 function cancelSelectedTool(){
@@ -3347,22 +3351,91 @@ if(!gesture?.grabbed)return;
 syncCameraGestureMode();
 if(refresh&&gesture.moved&&placementPreview?.visible)updatePlacementPreview(placementIndex);
 }
+// Keep the two ends on the map even when the player rotates, pans or zooms between holds.
+function projectRoadPin(pin,width,height){
+  const tile=tiles[pin.index];
+  pin.point??=new THREE.Vector3();
+  const p=pin.point.set(tile.x,.16,tile.z).project(camera);
+  if(Math.abs(p.x)>1||Math.abs(p.y)>1||Math.abs(p.z)>1)return false;
+  pin.x=Math.round((1+p.x)*width/2);
+  pin.y=Math.round((1-p.y)*height/2);
+  return true;
+}
+function drawRoadPin(pin,visible,below,stagger){
+  const el=pin.el;
+  if(!visible){if(!el.hidden)el.hidden=true;return;}
+  if(!el.hidden&&pin.left===pin.x&&pin.top===pin.y&&pin.below===below&&pin.stagger===stagger)return;
+  pin.left=pin.x;pin.top=pin.y;pin.below=below;pin.stagger=stagger;
+  el.style.setProperty('--x',pin.x+'px');
+  el.style.setProperty('--y',pin.y+'px');
+  el.style.setProperty('--stem',stagger?'56px':'24px');
+  el.toggleAttribute('data-below',below);
+  el.hidden=false;
+}
+function positionRoadPins(){
+  const a=roadStartPin,b=roadGoalPin;
+  if(a.index===null)return;
+  const {clientWidth:w,clientHeight:h}=renderer.domElement;
+  const showStart=projectRoadPin(a,w,h);
+  const showGoal=a.index!==b.index&&projectRoadPin(b,w,h);
+  let top=document.getElementById('gameHud').getBoundingClientRect().bottom+54;
+  if(!starterGuidePanel.hidden){
+    const guide=starterGuidePanel.getBoundingClientRect();
+    if((showStart&&a.x<guide.right+64)||(showGoal&&b.x<guide.right+33))top=Math.max(top,guide.bottom+54);
+  }
+  let startBelow=a.y<top,goalBelow=b.y<top,staggerStart=false,staggerGoal=false;
+  // Separate labels on adjacent tiles. Keep the dots centered on their actual tiles.
+  if(showStart&&showGoal&&Math.abs(a.x-b.x)<92&&Math.abs(a.y-b.y)<62){
+    const startLower=a.y>=b.y;
+    if(Math.min(a.y,b.y)<top){
+      startBelow=goalBelow=true;
+      staggerStart=startLower;staggerGoal=!startLower;
+    }else if(Math.max(a.y,b.y)>document.getElementById('placementControls').getBoundingClientRect().top-54){
+      startBelow=goalBelow=false;
+      staggerStart=!startLower;staggerGoal=startLower;
+    }else{
+      startBelow=startLower;goalBelow=!startLower;
+    }
+  }
+  drawRoadPin(a,showStart,startBelow,staggerStart);
+  drawRoadPin(b,showGoal,goalBelow,staggerGoal);
+}
 function disposeRoadPreviewObjects(){
 if(roadPreviewGroup&&scene)scene.remove(roadPreviewGroup);
 if(roadPreviewGeometry)roadPreviewGeometry.dispose();
 if(roadPreviewMaterial)roadPreviewMaterial.dispose();
 roadPreviewGroup=null;roadPreviewGeometry=null;roadPreviewMaterial=null;
-roadPreviewCells.clear();roadPreviewLastIndex=null;
+roadPreviewCells.clear();roadPreviewPath.length=0;roadPreviewLastIndex=null;
+roadStartPin.el.hidden=roadGoalPin.el.hidden=true;
+roadGoalPin.el.toggleAttribute('data-editing',false);
 }
-function updateRoadPreviewStatus(){
+function updateRoadPreviewStatus(editing=false){
 const count=roadPreviewCells.size;
 const status=document.getElementById('placementStatus');
 const confirm=document.getElementById('confirmPlacement');
-if(status)status.textContent=count+'マスの道路をプレビュー中。✓でまとめて設置できるよ。';
+const same=roadStartPin.index!==null&&roadStartPin.index===roadGoalPin.index;
+const startLabel=roadStartPin.el.firstElementChild;
+const text=same?'スタート・ゴール':'スタート';
+if(startLabel.textContent!==text){
+  startLabel.textContent=text;
+  roadStartPin.el.toggleAttribute('data-both',same);
+}
+roadGoalPin.el.toggleAttribute('data-editing',editing);
+const blocked=roadPreviewLastIndex!==null&&roadPreviewLastIndex!==roadGoalPin.index;
+let message=roadPreviewPath.length<2?'ゴールはドラッグか長押しで指定。':'ゴールを長押しして、来た道をなぞると短くできるよ。';
+if(editing)message=roadPreviewPath.length>1?'道をなぞって戻ると、その分だけ取り消せるよ。':'スタートまで戻ったよ。';
+if(blocked)message=landCellOpen(roadPreviewLastIndex)?'建物の上には敷けないよ。':'未解放の土地には敷けないよ。';
+else if(!count)message=roadGoalPin.index!==null?'道路から空きマスまで延ばそう。':'スタートを長押ししよう。';
+if(status)status.textContent=(count?count+'マスを✓で設置。':'')+message;
 if(confirm)confirm.disabled=count===0;
 }
 function addRoadPreviewCell(index){
-if(!landCellOpen(index)||state.grid[index]||roadPreviewCells.has(index))return;
+// Existing roads are valid connection points, but never count them as new roads.
+if(!landCellOpen(index)||(state.grid[index]&&!isRoad(index))||index===roadGoalPin.index)return;
+roadPreviewPath.push(index);
+if(state.grid[index])return;
+const planned=roadPreviewCells.get(index);
+if(planned){planned.visits++;return;}
 if(!roadPreviewGroup){
 roadPreviewGroup=new THREE.Group();
 roadPreviewGeometry=new THREE.BoxGeometry(CELL_SPACING,.14,CELL_SPACING);
@@ -3374,7 +3447,24 @@ const tile=tiles[index];
 mesh.position.set(tile.x,.085,tile.z);
 mesh.renderOrder=5;
 roadPreviewGroup.add(mesh);
-roadPreviewCells.add(index);
+roadPreviewCells.set(index,{mesh,visits:1});
+}
+function shortenRoadPreviewTo(index){
+// A fast drag can skip several tiles, even around a bend. Rewind the actual path.
+const target=roadPreviewPath.lastIndexOf(index);
+if(target<0)return false;
+while(roadPreviewPath.length>target+1){
+  const removed=roadPreviewPath.pop();
+  const planned=roadPreviewCells.get(removed);
+  if(!planned)continue;
+  planned.visits--;
+  if(planned.visits>0)continue;
+  roadPreviewGroup.remove(planned.mesh);
+  roadPreviewCells.delete(removed);
+}
+roadPreviewLastIndex=index;
+updateRoadPreviewStatus(true);
+return true;
 }
 function beginRoadPlacementPreview(index){
 if(!scene)return;
@@ -3389,8 +3479,7 @@ updateRoadPreviewStatus();
 }
 function extendRoadPlacementPreview(fromIndex,toIndex){
 if(!Number.isInteger(toIndex)||toIndex<0||toIndex>=TOTAL)return;
-if(!roadPreviewGroup)beginRoadPlacementPreview(toIndex);
-if(Number.isInteger(fromIndex)&&fromIndex>=0&&fromIndex<TOTAL){
+if(!Number.isInteger(fromIndex)||fromIndex<0||fromIndex>=TOTAL)return beginRoadPlacementPreview(toIndex);
 let row=Math.floor(fromIndex/MAP_COLS),col=fromIndex%MAP_COLS;
 const targetRow=Math.floor(toIndex/MAP_COLS),targetCol=toIndex%MAP_COLS;
 const rowDistance=targetRow-row,colDistance=targetCol-col;
@@ -3403,13 +3492,12 @@ while(row!==targetRow){row+=stepRow;addRoadPreviewCell(row*MAP_COLS+col);}
 while(row!==targetRow){row+=stepRow;addRoadPreviewCell(row*MAP_COLS+col);}
 while(col!==targetCol){col+=stepCol;addRoadPreviewCell(row*MAP_COLS+col);}
 }
-}else addRoadPreviewCell(toIndex);
 roadPreviewLastIndex=toIndex;
 updateRoadPreviewStatus();
 }
 function confirmRoadPlacement(){
 if(state.selected!=='road'||roadPreviewCells.size===0||!starterGuideAllowsTool('road'))return;
-const cells=Array.from(roadPreviewCells).filter(index=>landCellOpen(index)&&!state.grid[index]);
+const cells=Array.from(roadPreviewCells.keys()).filter(index=>landCellOpen(index)&&!state.grid[index]);
 if(!cells.length){toast('設置できる空きマスがないよ');disposeRoadPreviewObjects();updateRoadPreviewStatus();return;}
 const guided=restrictedStarterStep!==null;
 cells.forEach(index=>{state.grid[index]={id:'road'};});
@@ -3423,7 +3511,7 @@ return;
 document.getElementById('placementControls').classList.add('open');
 document.getElementById('placementControls').setAttribute('aria-hidden','false');
 document.getElementById('placementTitle').textContent='🛣️ 道路を配置';
-document.getElementById('placementStatus').textContent=cells.length+'マスに道路を設置したよ。次も長押ししてドラッグできるよ。';
+document.getElementById('placementStatus').textContent=cells.length+'マスに道路を設置したよ。次のスタートを長押ししよう。';
 document.getElementById('confirmPlacement').disabled=true;
 document.getElementById('confirmPlacement').setAttribute('aria-label','道路プレビューがありません');
 toast('🛣️ '+cells.length+'マスに道路を敷いたよ！');
@@ -3659,7 +3747,7 @@ document.getElementById('townNameSuffix').textContent=suffix;
 document.getElementById('openTownName').title=name+suffix;
 }
 const starterGuideSteps=[
-{title:'道路を敷こう',instructions:'「建築」で「道路」を選び、地面を長押ししたままドラッグしよう。✓を押すと、何マスかまとめて道路を敷けるよ。',tool:'road'},
+{title:'道路を敷こう',instructions:'「建築」で「道路」を選び、スタートを長押ししよう。ゴールまでドラッグして、✓を押すと道路を敷けるよ。',tool:'road'},
 {title:'家の建設予定地を置こう',instructions:'「建築」→「住宅」→「家」で好きなデザインを選ぼう。道路の横をタップして、✓で予定地を置こう。',tool:'house',addRoad:true},
 {title:'家を建てて街Lv.2へ',instructions:'建設予定地をタップし、詳細で「建設する」を押そう。家が完成すると、人口が増えて街Lv.2になるよ。',mapTarget:'building-site',addRoad:true},
 {title:'工場を建てよう',instructions:'「建築」の「産業」から「工場」を選び、道路の横に置いて✓を押そう。',tool:'factory',addRoad:true},
@@ -3848,7 +3936,7 @@ if(document.elementFromPoint(x,y)!==canvas){hideStarterGuideMarkers();return;}
 shadeAroundStarterTarget({left:x-20,top:y-20,right:x+20,bottom:y+20},true);
 positionStarterGuideCue(x,y,label,y<80,true);
 }
-function updateStarterGuideCue(){
+function updateStarterGuideCue(drawingRoad){
 if(restrictedStarterStep===null)return;
 if(document.querySelector('dialog[open]'))return pointToStarterControl(null);
 const step=starterGuideSteps[restrictedStarterStep];
@@ -3864,9 +3952,10 @@ if(byId('gameMenu').classList.contains('open')){
 const button=document.querySelector('#buildings .starter-guide-target');
 return button?pointToStarterControl(button):pointToStarterControl(byId('closeMenu'),'地図に戻る');
 }
+if(drawingRoad)return pointToStarterControl(null);
 if(byId('placementControls').classList.contains('open')&&!byId('confirmPlacement').disabled)return pointToStarterControl(byId('confirmPlacement'),'ここで設置');
 if(cameraPanActive&&!placementPreview&&(state.selected==='road'||step.mapTarget))return pointToStarterControl(byId('cameraPanToggle'),'視点移動を解除');
-if(state.selected==='road')return pointToStarterMap('road','地面を長押し');
+if(state.selected==='road')return pointToStarterMap('road','スタートを長押し');
 if(placementPreview?.visible){
 if(previewGesture?.grabbed)return pointToStarterControl(null);
 const building=BUILDINGS.find(item=>item.id===placementBuildingId);
@@ -4165,7 +4254,7 @@ function selectBuildTool(b,designId=null){
   updateMoveHighlight();
   if(state.selected&&b.id!=='road')startBuildingPlacement(b,null,designId);
   else clearPlacementPreview();
-  document.getElementById('guide').textContent=state.selected?(b.id==='road'?'道路ツール：ドラッグやピンチで視点操作。道路はマスを長押ししてプレビューし、✓で設置してね。':'マスをタップするか、建物のプレビューをドラッグして場所を選んでね。最後に✓で建築。'):'使うツールを選んでね。';
+  document.getElementById('guide').textContent=state.selected?(b.id==='road'?'道路ツール：ドラッグやピンチで視点操作。スタートを長押ししてゴールまでドラッグし、✓で設置してね。':'マスをタップするか、建物のプレビューをドラッグして場所を選んでね。最後に✓で建築。'):'使うツールを選んでね。';
   updateToolStatus();
   setMenuOpen(false);
 }
@@ -7979,8 +8068,28 @@ if(index>=0&&index!==placementIndex)updatePlacementPreview(index);
 }
 let roadLongPressTimer=null;
 let roadLongPressTriggered=false;
+function hitsRoadGoalPin(x,y){
+  const pin=roadGoalPin.index===roadStartPin.index?roadStartPin:roadGoalPin;
+  if(pin.el.hidden)return false;
+  const rect=pin.el.firstElementChild.getBoundingClientRect();
+  return (x>=rect.left&&x<=rect.right&&y>=rect.top&&y<=rect.bottom)||Math.hypot(x-pin.x,y-pin.y)<=6;
+}
+function moveRoadGesture(e){
+  const gesture=mapPointerDown;
+  const index=getMapIndexAt(e.clientX,e.clientY);
+  if(index<0||index===roadPreviewLastIndex)return;
+  if(gesture.fromGoal){
+    // A hold on the floating label must not affect the unrelated tile underneath it.
+    if(gesture.fromLabel&&Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)<=MAP_DRAG_THRESHOLD)return;
+    if(shortenRoadPreviewTo(index)){gesture.retracing=true;return;}
+    // Ignore finger drift beside the route while undoing, including the final release.
+    if(gesture.retracing||gesture.fromLabel)return;
+  }
+  extendRoadPlacementPreview(roadPreviewLastIndex,index);
+}
 function endRoadGesture(){
 if(!mapPointerDown?.road)return;
+if(mapPointerDown.fromGoal&&roadPreviewPath.length)updateRoadPreviewStatus();
 mapPointerDown=null;
 clearTimeout(roadLongPressTimer);
 roadLongPressTimer=null;
@@ -8018,11 +8127,20 @@ roadLongPressTimer=setTimeout(()=>{
 roadLongPressTimer=null;
 if(!mapPointerDown?.road||mapPointerDown.id!==e.pointerId||state.selected!=='road')return;
 const index=getMapIndexAt(mapPointerDown.x,mapPointerDown.y);
-if(index>=0){
+const canShorten=roadPreviewPath.length>1;
+mapPointerDown.fromLabel=canShorten&&index!==roadGoalPin.index&&hitsRoadGoalPin(mapPointerDown.x,mapPointerDown.y);
+mapPointerDown.fromGoal=canShorten&&(index===roadGoalPin.index||mapPointerDown.fromLabel);
+if(index>=0||mapPointerDown.fromGoal){
 stopCameraMomentum();
 roadLongPressTriggered=true;
 controls.enabled=false;
-if(Number.isInteger(roadPreviewLastIndex))extendRoadPlacementPreview(roadPreviewLastIndex,index);
+if(mapPointerDown.fromGoal){
+  roadPreviewLastIndex=roadGoalPin.index;
+  updateRoadPreviewStatus(true);
+  return;
+}
+// Resume at the marked end, even if the previous drag ended over a building or locked land.
+if(roadGoalPin.index!==null)extendRoadPlacementPreview(roadGoalPin.index,index);
 else beginRoadPlacementPreview(index);
 }
 },380);
@@ -8049,8 +8167,7 @@ if(!roadLongPressTriggered){
 if(Math.hypot(e.clientX-mapPointerDown.x,e.clientY-mapPointerDown.y)>MAP_DRAG_THRESHOLD)cancelMapGesture();
 return;
 }
-const index=getMapIndexAt(e.clientX,e.clientY);
-if(index>=0&&index!==roadPreviewLastIndex)extendRoadPlacementPreview(roadPreviewLastIndex,index);
+moveRoadGesture(e);
 },true);
 function finishMapGesture(e,id){
 if(previewGesture&&previewGesture.id===id){
@@ -8065,10 +8182,7 @@ return;
 if(!mapPointerDown||mapPointerDown.id!==id)return;
 const start=mapPointerDown;
 if(start.road){
-if(roadLongPressTriggered&&state.selected==='road'){
-const index=getMapIndexAt(e.clientX,e.clientY);
-if(index>=0&&index!==roadPreviewLastIndex)extendRoadPlacementPreview(roadPreviewLastIndex,index);
-}
+if(roadLongPressTriggered&&state.selected==='road')moveRoadGesture(e);
 endRoadGesture();
 return;
 }
@@ -8100,7 +8214,7 @@ previousFrame=now;
 placementGhost?.tickFacility?.(seconds);
 meshes.forEach(m=>{
 if(m?.tickFacility)m.tickFacility(seconds);
-if(m&&m.scale.x<(m.userData.targetScale||1)-.005){const target=m.userData.targetScale||1;m.scale.x+=(target-m.scale.x)*.14;m.scale.y+=(1-m.scale.y)*.14;m.scale.z+=(target-m.scale.z)*.14}});ocean.material.uniforms.time.value=performance.now()*.001;controls.update();renderer.render(scene,camera);positionMayorGift();updateStarterGuideCue();showStarterFinish()})();
+if(m&&m.scale.x<(m.userData.targetScale||1)-.005){const target=m.userData.targetScale||1;m.scale.x+=(target-m.scale.x)*.14;m.scale.y+=(1-m.scale.y)*.14;m.scale.z+=(target-m.scale.z)*.14}});ocean.material.uniforms.time.value=performance.now()*.001;controls.update();renderer.render(scene,camera);positionMayorGift();positionRoadPins();updateStarterGuideCue(roadLongPressTriggered);showStarterFinish()})();
 }
 // 玄関はローカルの +Z。Y軸の正回転順に、敷地の各辺に接する道路を数える。
 function roadContacts(i,b){

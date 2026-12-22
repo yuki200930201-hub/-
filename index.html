@@ -9,10 +9,12 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=smart-homes-20261222">
+<link rel="stylesheet" href="style.css?v=road-endpoints-20261222">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
+<div id="roadStartPin" class="road-pin" aria-hidden="true" hidden><span>スタート</span></div>
+<div id="roadGoalPin" class="road-pin" aria-hidden="true" hidden><span>ゴール</span></div>
 <header id="gameHud">
   <button id="openTownName" class="brand hud-button" type="button" aria-label="街の名前を変更" aria-describedby="townNameLabel" aria-haspopup="dialog" aria-controls="townNameDialog">
     <span aria-hidden="true">🏙️</span><span id="townNameLabel" class="town-name-label"><span id="townNameText" dir="auto">English Town 3D</span><span id="townNameSuffix"></span></span><span class="brand-subtitle" aria-hidden="true">英語で街づくり</span><span class="brand-edit" aria-hidden="true">✎</span>
@@ -47,7 +49,7 @@
   </div>
   <section id="constructionMenu" class="menu-section">
     <h2>🏗️ 街づくり</h2>
-    <p class="sub">建物はマスをタップするか、プレビューをドラッグして場所を選び、✓で建築しよう。道路はマスを長押ししてプレビューを出し、✓で設置しよう。</p>
+    <p class="sub">建物はマスをタップするか、プレビューをドラッグして場所を選び、✓で建築しよう。道路は長押しでスタートを決め、ドラッグか次の長押しでゴールを決めよう。✓で設置できるよ。</p>
     <div id="buildings" class="building-menu-content"></div>
     <div id="guide" class="sub guide">使うツールを選んでね。</div>
     <div class="actions"><button id="openStarterGuide" class="action secondary" type="button" aria-controls="starterGuide">チュートリアル</button></div>
@@ -549,6 +551,6 @@
 <script src="mayor-dialog.js?v=mayor-missions-20261222"></script>
 <script src="tower-designs.js?v=tower-patterns-20261222"></script>
 <script src="smart-home-designs.js?v=smart-homes-20261222"></script>
-<script src="game.js?v=smart-homes-20261222"></script>
+<script src="game.js?v=road-endpoints-20261222"></script>
 </body>
 </html>

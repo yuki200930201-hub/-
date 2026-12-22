@@ -203,6 +203,29 @@ button.secondary{background:#e9eff4;color:#536273}
 .build.move-tool{border-style:solid;border-color:#b8d9e9;background:#f0f9ff}
 .build.move-tool.selected{border-color:#3498c9;background:#e1f5ff;box-shadow:0 0 0 2px #3498c933}
 
+/* 道路の両端。中心の点はマスに固定し、ラベルだけを画面内にずらす。 */
+.road-pin{
+  --pin:#006c55;--stem:24px;--width:78px;
+  position:fixed;z-index:3;left:var(--x);top:var(--y);pointer-events:none;
+  user-select:none;-webkit-user-select:none;filter:drop-shadow(0 2px 3px #16303c66);
+}
+#roadGoalPin{--pin:#b6430a;--width:66px}
+#roadGoalPin[data-editing] span{box-shadow:0 0 0 3px #ffda55}
+#roadStartPin[data-both]{--width:128px}
+.road-pin::before,.road-pin::after{content:"";position:absolute;background:var(--pin);border:2px solid white}
+.road-pin::before{bottom:0;left:-3px;width:2px;height:var(--stem);border-block:0}
+.road-pin::after{left:-6px;top:-6px;width:8px;height:8px;border-radius:50%}
+.road-pin span{
+  position:absolute;bottom:var(--stem);width:var(--width);height:26px;
+  left:clamp(5px - var(--x),var(--width) / -2,100vw - var(--x) - var(--width) - 5px);
+  display:flex;align-items:center;justify-content:center;gap:5px;border-radius:10px;
+  background:var(--pin);border:2px solid white;color:white;font-size:12px;font-weight:800;white-space:nowrap;
+}
+.road-pin[data-below]::before{top:0;bottom:auto}
+.road-pin[data-below] span{top:var(--stem);bottom:auto}
+.road-pin span::before{content:"";width:10px;height:10px;flex:none;background:white;clip-path:polygon(12% 0,100% 50%,12% 100%)}
+#roadGoalPin span::before{clip-path:none;width:12px;height:9px;background:conic-gradient(#fff 25%,#492613 0 50%,#fff 0 75%,#492613 0) 0 0 / 6px 6px}
+
 /* 建物のドラッグ配置プレビュー */
 #placementControls,#leisureDetails{width:min(510px,calc(100vw - 28px));display:none;align-items:center;gap:12px;padding:10px 12px;border:1px solid #ffffffd9;border-radius:18px;background:#ffffffed;backdrop-filter:blur(12px);box-shadow:0 8px 28px #24384b38;pointer-events:auto}
 #placementControls.open,#leisureDetails:not([hidden]){display:flex}
