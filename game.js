@@ -2965,7 +2965,7 @@ let roadPreviewGroup=null,roadPreviewGeometry=null,roadPreviewMaterial=null,road
 let policeCoverageVisible=true,policeCoverageGroup=null;
 let healthCoverageVisible=true,healthCoverageGroup=null;
 let fireCoverageVisible=true,fireCoverageGroup=null;
-let facilityMove=null;
+let facilityMove=null,supplyPreview=null;
 let leisureCoverageGroup=null,inspectedLeisureAnchor=null;
 const leisureRangesHidden=new Set();
 let waterIndicatorsGroup=null,powerIndicatorsGroup=null,garbageIndicatorsGroup=null,sewageIndicatorsGroup=null;
@@ -3441,6 +3441,7 @@ return {valid:true,reason:RESIDENTIAL_LEVELS[b.id]?'✓を押して建設予定�
 }
 function clearPlacementPreview(){
 cancelPreviewGesture(false);
+supplyPreview=null;
 if(facilityMove){
   const mesh=meshes[facilityMove.source];
   if(mesh)mesh.visible=true;
@@ -3505,7 +3506,7 @@ placementPreview.position.set(worldX,.08,worldZ);
 placementPreview.visible=true;
 updatePlacementCoverage(index,b);
 if(b.leisureCost)refreshLeisurePreview(index,b);
-else if(facilityMove?.supply)refreshSupplyPreview(index);
+else if(supplyPreview)refreshSupplyPreview(index);
 const result=facilityMove?checkMoveDestination(facilityMove.source,index,b):checkBuildingPlacement(index,b);
 const tint=new THREE.Color(result.valid?0x39c96a:0xff453a);
 if(placementFootprint){
@@ -3549,8 +3550,6 @@ if(source!==null){
   facilityMove={source,site:b};
   if(b.leisureCost){
     facilityMove.byHome=TownLeisure.summarize(leisure.byHome.values(),state.grid,MAP_COLS,source).byHome;
-  }else{
-    facilityMove.supply=collectSupply(infrastructureCapacityKey(b));
   }
   placementSeed=state.grid[source].seed||source+1;
   if(meshes[source])meshes[source].visible=false;
@@ -3588,10 +3587,12 @@ if(hint)hint.hidden=false;
 const panel=document.getElementById('placementControls');
 panel.classList.add('open');panel.setAttribute('aria-hidden','false');
 document.getElementById('placementTitle').textContent=b.emoji+' '+b.name+(facilityMove?'を移動':'を配置');
-const capacityKey=Object.values(INFRA_CATEGORY_CAPACITY).find(key=>b[key]);
+const capacityKey=infrastructureCapacityKey(b);
 const range=document.getElementById('placementRange');
-if(capacityKey){
-range.textContent=(b.coverage?'効果範囲：半径'+b.coverage+'マス':'供給範囲：マップ全域')+' ／ 供給能力：'+b[capacityKey];
+if(capacityKey&&b.coverage){
+  supplyPreview=createSupplyPreview(b,source);
+}else if(capacityKey){
+range.textContent='供給範囲：マップ全域 ／ 供給能力：'+b[capacityKey];
 range.hidden=false;
 }
 document.getElementById('cancelPlacement').setAttribute('aria-label',facilityMove?'移動をキャンセル':'建築選択をキャンセル');
@@ -7137,14 +7138,27 @@ if(demand>0)homes.push({anchor,row:centerRow,col:centerCol,demand});
 });
 return {facilities,homes};
 }
+function createSupplyPreview(site,source=null){
+  const key=infrastructureCapacityKey(site);
+  const supply=collectSupply(key);
+  const level=source===null?1:infrastructureLevel(state.grid[source]);
+  const capacity=infrastructureCapacity(site,key,level);
+  if(source===null){
+    // A new facility has no grid anchor. Store only its center offset until placement.
+    supply.facilities.push({anchor:null,row:(site.rows-1)/2,col:(site.cols-1)/2,
+      capacity,coverage:site.coverage,coverageType:site.coverageType});
+  }
+  return {site,source,supply,capacity};
+}
 function allocateSupply(snapshot,coverageType,source=null,destination=null){
 const {homes}=snapshot;
 // Keep the source ID for the legend, but break distance ties in the new grid order.
 const facilities=snapshot.facilities.map(f=>{
   const point={...f,remaining:f.capacity,order:f.anchor};
-  if(f.anchor===source){
-    point.row+=Math.floor(destination/MAP_COLS)-Math.floor(source/MAP_COLS);
-    point.col+=destination%MAP_COLS-source%MAP_COLS;
+  if(destination!==null&&f.anchor===source){
+    const origin=source??0;
+    point.row+=Math.floor(destination/MAP_COLS)-Math.floor(origin/MAP_COLS);
+    point.col+=destination%MAP_COLS-origin%MAP_COLS;
     point.order=destination;
   }
   return point;
@@ -7157,17 +7171,17 @@ const candidates=facilities.map(facility=>({distance:Math.hypot(home.row-facilit
 .sort((a,b)=>a.distance-b.distance||a.facility.order-b.facility.order);
 return {...home,candidates,nearestDistance:candidates.length?candidates[0].distance:Infinity};
 }).sort((a,b)=>a.nearestDistance-b.nearestDistance||a.anchor-b.anchor);
-const servedAnchors=new Set(),servedByMoved=new Set();let servedDemand=0;
+const servedAnchors=new Set(),servedBySelected=new Set();let servedDemand=0;
 orderedHomes.forEach(home=>{
 for(const candidate of home.candidates){
 const facility=candidate.facility;
 if(facility.remaining>=home.demand){
-if(facility.anchor===source)servedByMoved.add(home.anchor);
+if(facility.anchor===source)servedBySelected.add(home.anchor);
 facility.remaining-=home.demand;servedAnchors.add(home.anchor);servedDemand+=home.demand;break;
 }
 }
 });
-return {servedDemand,totalDemand,capacity,servedAnchors,servedByMoved,servedHomes:servedAnchors.size,totalHomes:homes.length,homes};
+return {servedDemand,totalDemand,capacity,servedAnchors,servedBySelected,servedHomes:servedAnchors.size,totalHomes:homes.length,homes};
 }
 function calculateWaterSupply(){return calculateDemandSupply('waterCapacity',null)}
 function calculatePowerSupply(){return calculateDemandSupply('powerCapacity',null)}
@@ -7470,16 +7484,15 @@ function tintLeisureHomes({applied,other}){
   }
 }
 function refreshSupplyPreview(destination){
-  const {source,site,supply}=facilityMove;
-  const {homes,servedAnchors,servedByMoved}=allocateSupply(supply,site.coverageType,source,destination);
+  const {source,site,supply,capacity}=supplyPreview;
+  const {homes,servedAnchors,servedBySelected}=allocateSupply(supply,site.coverageType,source,destination);
   if(!renderMenu.activeCategory){
     for(const {anchor} of homes){
-      tintHome(meshes[anchor],servedByMoved.has(anchor)?suppliedColor:servedAnchors.has(anchor)?otherFacilityColor:unsuppliedColor);
+      tintHome(meshes[anchor],servedBySelected.has(anchor)?suppliedColor:servedAnchors.has(anchor)?otherFacilityColor:unsuppliedColor);
     }
   }
   const range=document.getElementById('placementRange');
-  const capacity=infrastructureCapacity(site,infrastructureCapacityKey(site),infrastructureLevel(state.grid[source]));
-  const line='半径'+site.coverage+'マス・供給能力 '+capacity+' ／ この施設から '+servedByMoved.size+'軒 ／ 全体 '+servedAnchors.size+' / '+homes.length+'軒';
+  const line='半径'+site.coverage+'マス・供給能力 '+capacity+' ／ この施設から '+servedBySelected.size+'軒 ／ 全体 '+servedAnchors.size+' / '+homes.length+'軒';
   range.hidden=false;
   if(range.firstChild?.textContent!==line){
     range.textContent=line;
@@ -7522,7 +7535,7 @@ const group=TownLeisure.categories.find(c=>c.name===category);
 const inspected=inspectedLeisureAnchor===null?null:TownLeisure.byId.get(state.grid[inspectedLeisureAnchor]?.id);
 const preview=TownLeisure.byId.get(placementBuildingId);
 // A menu category takes priority until returning to the active preview.
-if(placementCoverage)placementCoverage.visible=!category||!(group||preview||facilityMove);
+if(placementCoverage)placementCoverage.visible=!category||!(group||preview||facilityMove||supplyPreview);
 if(group||inspected||leisureCoverageGroup){
   const type=(inspected||group)?.coverageType;
   const visible=Boolean(inspected||group&&!leisureRangesHidden.has(type));
@@ -7539,7 +7552,7 @@ if(group||inspected){
   }
   return;
 }
-if(!category&&facilityMove?.supply&&Number.isInteger(placementIndex)){
+if(!category&&supplyPreview&&Number.isInteger(placementIndex)){
   refreshSupplyPreview(placementIndex);
   return;
 }
@@ -8454,7 +8467,7 @@ productionConfirmDialog?.addEventListener('cancel',e=>{e.preventDefault();closeP
 productionConfirmDialog?.addEventListener('close',()=>{if(!productionConfirmDialog.open)pendingProduction=null;});
 document.getElementById('closeFactoryQuiz').addEventListener('click',()=>setFactoryQuizOpen(false));
 document.getElementById('factoryQuizPanel').addEventListener('click',e=>{if(e.target.id==='factoryQuizPanel')setFactoryQuizOpen(false)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('.hud-dialog[open]')){if(facilityMove)cancelSelectedTool();closeLeisureDetails();closeActionConfirm();setMenuOpen(false);setFactoryQuizOpen(false)}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('.hud-dialog[open]')){if(facilityMove||supplyPreview)cancelSelectedTool();closeLeisureDetails();closeActionConfirm();setMenuOpen(false);setFactoryQuizOpen(false)}});
 document.getElementById('reset').addEventListener('click',()=>{if(!confirm(townCloud?.active()?'アカウントの街を最初からにしますか？ クラウドにも反映されます。':'ゲストの街とセーブデータを最初からにする？'))return;saveWritable=true;applyTownSave(JSON.parse(blankTownSnapshot()));refreshSwitchedTown();save(false);toast('新しい街をスタート！')});
 bindTradeCenter();bindLandExpansion();
 rebuildLandMask();load();starterGuideOpen=state.starterGuide==='active';update();init3D();save(false);
