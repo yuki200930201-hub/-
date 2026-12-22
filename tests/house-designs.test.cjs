@@ -102,3 +102,54 @@ test('no implicit selection, old or invalid styles retain the original seed, tow
   }
   assert.equal('houseDesign' in normalizeCell({id:'tower',houseDesign:'coast'}),false);
 });
+
+test('each family has five distinct, equally sized draw intervals, independent of materials',()=>{
+  let roll;
+  const draw=vm.runInNewContext(read('house-designs.js')+'\nTownHouses.drawPattern',{Math:{floor:Math.floor,random:()=>roll}});
+  for(const design of TownHouses.designs){
+    const names=new Set();
+    for(const [i,pattern] of [...'ABCDE'].entries()){
+      for(const offset of [0,.5,.999999]){
+        roll=(i+offset)/5;
+        assert.equal(draw(),pattern);
+      }
+      const style=TownHouses.resolve(design,pattern);
+      assert.equal(style.id,design.id);
+      assert.equal(style.pattern,pattern);
+      assert.ok(style.shape&&style.label);
+      names.add(style.label);
+    }
+    assert.equal(names.size,5);
+  }
+});
+test('the preview pattern persists on the free lot, all upgrades, move and reload',()=>{
+  for(const {id} of TownHouses.designs)for(const pattern of 'ABCDE'){
+    const {state,buildBuildingAt,normalizeCell,moveBuildingTo}=town();
+    assert.ok(buildBuildingAt(17,BUILDINGS[0],456,id,pattern));
+    for(let l=0;l<=5;l++){
+      const item=state.grid[17];
+      assert.equal(item.housePattern,pattern);
+      item.residentialLevel=l;
+      state.grid[17]=normalizeCell(JSON.parse(JSON.stringify(item)));
+      assert.equal(state.grid[17].housePattern,pattern);
+    }
+    moveBuildingTo(17,40,state.grid[17],BUILDINGS[0]);
+    const moved=normalizeCell(state.grid[40]);
+    assert.equal(moved.housePattern,pattern);
+    assert.equal(moved.houseDesign,id);
+    assert.equal(moved.seed,456);
+  }
+});
+test('old or malformed pattern data never triggers random selection on load',()=>{
+  const {normalizeCell}=town();
+  const item={id:'house',houseDesign:'log',residentialLevel:3,seed:27};
+  for(const housePattern of [undefined,null,0,'a','F','__proto__',{},['B']]){
+    const restored=normalizeCell({...item,housePattern});
+    assert.equal(restored.houseDesign,'log');
+    assert.equal('housePattern' in restored,false);
+    const base=TownHouses.byId.get('log');
+    assert.equal(TownHouses.resolve(base,housePattern),base);
+  }
+  assert.equal('housePattern' in normalizeCell({...item,id:'tower',housePattern:'A'}),false);
+  assert.equal('housePattern' in normalizeCell({...item,houseDesign:'invalid',housePattern:'D'}),false);
+});
