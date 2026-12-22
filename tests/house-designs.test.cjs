@@ -13,8 +13,13 @@ function section(from,to){
 }
 const TownHouses=vm.runInNewContext(read('house-designs.js')+'\nTownHouses');
 const TownTowers=vm.runInNewContext(read('tower-designs.js')+'\nTownTowers');
-const BUILDINGS=['house','tower'].map(id=>({id,cols:2,rows:2,pop:5}));
-const RESIDENTIAL_LEVELS={house:Array(5).fill({}),tower:Array(5).fill({})};
+const TownSmartHomes=vm.runInNewContext(read('smart-home-designs.js')+'\nTownSmartHomes');
+const BUILDINGS=[
+  {id:'house',name:'家',cols:2,rows:2,pop:5},
+  {id:'tower',name:'ビル',cols:2,rows:2,pop:25},
+  {id:'future_home',name:'スマートハウス',cols:3,rows:3,pop:100}
+];
+const RESIDENTIAL_LEVELS=Object.fromEntries(BUILDINGS.map(({id})=>[id,Array(5).fill({})]));
 const noop=()=>{};
 function element(){
   return {
@@ -28,13 +33,13 @@ function picker(){
   const nodes={housePickerTitle:element(),housePickerHint:element(),housePickerNote:element(),housePicker:element(),houseChoices:element(),houseLevels:element()};
   const state={selected:null,level:1};
   const calls=[];
-  const open=vm.runInNewContext(section('function openHousePicker(','function renderMenu(')+'openHousePicker',{
-    TownHouses,TownTowers,BUILDINGS,RESIDENTIAL_LEVELS,state,placementDesign:null,
-    requiredConstructionLevel:()=>1,starterGuideAllowsTool:()=>true,
+  const open=vm.runInNewContext(section('function homeCatalog(','function renderMenu(')+'openHousePicker',{
+    TownHouses,TownTowers,TownSmartHomes,BUILDINGS,RESIDENTIAL_LEVELS,state,placementDesign:null,
+    requiredConstructionLevel:b=>b.id==='future_home'?30:1,starterGuideAllowsTool:()=>true,
     document:{createElement:element,getElementById:id=>nodes[id]},
     selectBuildTool:(b,id)=>calls.push([b.id,id])
   });
-  return {open,nodes,calls};
+  return {open,nodes,calls,state};
 }
 test('picker previews every level without placing anything, then passes only the chosen design',()=>{
   const {open,nodes,calls}=picker();
@@ -66,7 +71,7 @@ function town(){
     section('function buildBuildingAt(','function demolishAt(')+
     section('function moveBuildingTo(','function checkMoveDestination(')+
     '({state,normalizeCell,buildBuildingAt,moveBuildingTo})',{
-      TownHouses,TownTowers,BUILDINGS,RESIDENTIAL_LEVELS,state,MAP_COLS:16,PRODUCTION_ITEMS:{iron:{}},
+      TownHouses,TownTowers,TownSmartHomes,BUILDINGS,RESIDENTIAL_LEVELS,state,MAP_COLS:16,PRODUCTION_ITEMS:{iron:{}},
       cleanCost:(v,fallback)=>v??fallback,legacyCost:()=>({}),infrastructureCapacityKey:()=>null,
       checkBuildingPlacement:()=>({valid:true}),constructionCost:()=>({}),pay:()=>true,
       infiniteResourcesEnabled:()=>false,refreshTownLevel:()=>1,queueLevelUnlocks:()=>false,
@@ -294,4 +299,73 @@ test('all 250 tower models have distinct shapes, increasing heights and named pa
     assert.equal(labels.size,5);
   }
   assert.equal(models.size,250);
+});
+
+test('smart homes unlock at Lv.30 with five direct choices and 25 correctly mapped previews',()=>{
+  const {open,nodes,calls,state}=picker();
+  state.level=29;
+  open('future_home');
+  assert.equal(nodes.housePicker.open,false);
+  state.level=30;
+  assert.deepEqual(Array.from(TownSmartHomes.floors),[0,2,3,5,7,8]);
+  assert.equal(TownSmartHomes.byId.size,5);
+  assert.equal(TownSmartHomes.drawPattern,undefined);
+  for(const [i,d] of TownSmartHomes.designs.entries()){
+    open('future_home');
+    assert.match(nodes.housePickerTitle.textContent,/スマートハウス/);
+    assert.doesNotMatch(nodes.housePickerHint.textContent,/ランダム/);
+    assert.match(nodes.housePickerNote.textContent,/3×3/);
+    assert.equal(nodes.houseChoices.children.length,5);
+    assert.equal(nodes.houseLevels.children.length,5);
+    const card=nodes.houseChoices.children[i];
+    assert.equal(card.children[2].textContent,d.name);
+    assert.match(card.children[1].className,/smart-home-picture/);
+    for(const [j,level] of nodes.houseLevels.children.entries()){
+      level.click();
+      assert.equal(card.children[1].style.backgroundPosition,i*25+'% '+j*25+'%');
+    }
+    assert.equal(calls.length,i);
+    card.click();
+    assert.deepEqual(calls[i],['future_home',d.id]);
+  }
+  open('tower');
+  assert.match(nodes.housePickerHint.textContent,/ランダム/);
+  assert.equal(nodes.houseChoices.children.length,10);
+});
+
+test('smart home lots keep the chosen ID and material seed through levels 0–5, saves and moves',()=>{
+  for(const {id} of TownSmartHomes.designs){
+    const {state,buildBuildingAt,normalizeCell,moveBuildingTo}=town();
+    state.selected='future_home';
+    assert.ok(buildBuildingAt(17,BUILDINGS[2],347,id,'B'));
+    assert.equal(state.grid[17].residentialLevel,0);
+    assert.equal(state.population,0);
+    for(const offset of [1,2,16,17,18,32,33,34])assert.equal(state.grid[17+offset].anchor,17);
+    for(let level=0;level<=5;level++){
+      state.grid[17].residentialLevel=level;
+      const plot=state.grid[17]=normalizeCell(JSON.parse(JSON.stringify(state.grid[17])));
+      assert.equal(plot.smartHomeDesign,id);
+      assert.equal(plot.residentialLevel,level);
+      assert.equal(plot.seed,347);
+      assert.ok(!('towerPattern' in plot||'housePattern' in plot||'towerDesign' in plot||'houseDesign' in plot));
+    }
+    moveBuildingTo(17,72,state.grid[17],BUILDINGS[2]);
+    assert.equal(normalizeCell(state.grid[72]).smartHomeDesign,id);
+    assert.equal(state.grid[106].anchor,72);
+  }
+});
+
+test('invalid new choices fail and legacy smart homes retain the seed-based model',()=>{
+  const {state,buildBuildingAt,normalizeCell}=town();
+  state.selected='future_home';
+  const old={id:'future_home',residentialLevel:4,seed:317};
+  for(const smartHomeDesign of [null,undefined,0,'cube','__proto__',['ring']]){
+    assert.equal(buildBuildingAt(17,BUILDINGS[2],317,smartHomeDesign),false);
+    assert.equal(state.grid[17],undefined);
+    const restored=normalizeCell({...old,smartHomeDesign,towerDesign:'cube'});
+    assert.equal(restored.seed,317);
+    assert.equal(restored.residentialLevel,4);
+    assert.ok(!('smartHomeDesign' in restored||'towerDesign' in restored));
+  }
+  assert.ok(!('smartHomeDesign' in normalizeCell({id:'house',smartHomeDesign:'garden'})));
 });
