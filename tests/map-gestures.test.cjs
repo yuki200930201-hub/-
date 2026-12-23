@@ -113,7 +113,7 @@ function roadMap(){
   const controls={enabled:true},locked=new Set(),saves=[];
   const {canvas,document,window,context}=map({
     state,controls,TownRoads,MAP_COLS:8,TOTAL:48,CELL_SPACING:1,restrictedStarterStep:null,
-    setTimeout(fn,ms){assert.equal(ms,380);timeout=fn;return fn;},
+    setTimeout(fn,ms){assert.equal(ms,300);timeout=fn;return fn;},
     clearTimeout(id){if(id===timeout)timeout=null;},
     getMapIndexAt:(x,y)=>Math.round(y/tile)*8+Math.round(x/tile),stopCameraMomentum(){},syncCameraGestureMode(){controls.enabled=true;},
     starterGuideAllowsTool:()=>true,landCellOpen:i=>i>=0&&i<48&&!locked.has(i),

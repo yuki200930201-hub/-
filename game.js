@@ -8201,7 +8201,8 @@ if(index>=0&&index!==placementIndex)updatePlacementPreview(index);
 }
 let roadLongPressTimer=null;
 let roadLongPressTriggered=false;
-const MAP_HOLD_MS=380;
+const ROAD_HOLD_MS=300;
+const BUILDING_MOVE_HOLD_MS=380;
 function heldBuildingAt(x,y){
   // A tall building's roof can project onto a different plot than its base.
   if(!setMapRay(x,y))return -1;
@@ -8322,10 +8323,10 @@ controls.enabled=false;
 if(roadGoalPin.index!==null)extendRoadPlacementPreview(roadGoalPin.index,index);
 else beginRoadPlacementPreview(index);
 }
-},MAP_HOLD_MS);
+},ROAD_HOLD_MS);
 }else if(!state.selected&&restrictedStarterStep===null){
   const press=mapPointerDown;
-  press.holdTimer=setTimeout(()=>beginHeldMove(press),MAP_HOLD_MS);
+  press.holdTimer=setTimeout(()=>beginHeldMove(press),BUILDING_MOVE_HOLD_MS);
 }
 },true);
 // Cancel drawing before OrbitControls handles a pinch; keep any already previewed segments.
