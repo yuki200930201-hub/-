@@ -23,6 +23,87 @@ function map(overrides={}){
   return {canvas,document,window,taps,context};
 }
 
+function buildingMap(){
+  const state={selected:null,grid:[{id:'house'},{id:'occupied',anchor:0},{id:'road'},null]};
+  const roof={visible:true,userData:{cellIndex:0,buildingId:'house'}};
+  let timer=null;
+  const starts=[],positions=[];
+  const m=map({
+    state,restrictedStarterStep:null,facilityMove:null,BUILDINGS:[{id:'house'}],
+    setTimeout(fn,ms){assert.equal(ms,380);timer=fn;return fn;},
+    clearTimeout(id){if(timer===id)timer=null;},
+    meshes:[roof],setMapRay:()=>true,raycaster:{intersectObjects:()=>[]},
+    getMapIndexAt:()=>1,closeLeisureDetails(){},setLearningMenuOpen(){},updateToolStatus(){},
+    attemptMove(anchor){
+      starts.push(anchor);
+      m.context.placementIndex=anchor;
+      m.context.placementPreview={};
+      m.context.facilityMove={source:anchor};
+    },
+    projectToMap:(x,y)=>({x,z:y}),tiles:[{x:10,z:20}],stopCameraMomentum(){},syncCameraGestureMode(){},
+    mapIndexForWorld:p=>p.x-10,updatePlacementPreview:i=>positions.push(i),
+    cancelPreviewGesture(){m.context.previewGesture=null;}
+  });
+  m.document.querySelector=()=>null;
+  vm.runInNewContext(section('function resolveAnchor(','function clearBuilding(')+
+    section('function beginPreviewGesture(','let roadLongPressTimer='),m.context);
+  return {...m,state,starts,positions,wait(){const fn=timer;timer=null;fn?.();}};
+}
+
+test('holding a footprint starts a move and the same finger can drag without an extra tap',()=>{
+  const m=buildingMap();
+  m.canvas.send('pointerdown');
+  assert.equal(m.state.selected,null);
+  m.wait();
+  assert.equal(m.state.selected,'move');
+  assert.deepEqual(m.starts,[0]);
+  assert.ok(m.context.facilityMove.fromHold);
+  assert.ok(m.context.previewGesture.grabbed);
+  m.document.send('pointermove',{clientX:115});
+  m.document.send('pointerup',{clientX:125});
+  assert.deepEqual(m.positions,[0,25,35]);
+  assert.deepEqual(m.taps,[]);
+});
+
+test('a held roof wins over the ground behind it and release does not move the preview',()=>{
+  const m=buildingMap();
+  m.context.getMapIndexAt=()=>2;
+  m.context.raycaster.intersectObjects=([root])=>[{object:{userData:{},parent:root}}];
+  m.canvas.send('pointerdown');
+  m.wait();
+  m.document.send('pointerup');
+  m.canvas.send('click');
+  assert.deepEqual(m.starts,[0]);
+  assert.deepEqual(m.positions,[]);
+  assert.deepEqual(m.taps,[]);
+});
+
+test('short tap stays a tap and camera gestures, interruptions and active tools suppress held moves',()=>{
+  const tap=buildingMap();
+  tap.canvas.send('pointerdown');tap.document.send('pointerup');tap.wait();
+  assert.deepEqual(tap.taps,[[90,60]]);
+  assert.deepEqual(tap.starts,[]);
+  for(const interrupt of [
+    m=>m.document.send('pointermove',{clientX:104}),
+    m=>m.canvas.send('pointerdown',{isPrimary:false,pointerId:2}),
+    m=>m.canvas.send('wheel'),m=>m.document.send('pointercancel'),m=>m.window.send('blur'),
+    m=>{m.context.restrictedStarterStep=0;},m=>{m.state.selected='bulldozer';}
+  ]){
+    const m=buildingMap();
+    m.canvas.send('pointerdown');interrupt(m);m.wait();
+    assert.deepEqual(m.starts,[]);
+  }
+  for(const setup of [
+    m=>{m.context.cameraPanActive=true;},m=>{m.context.restrictedStarterStep=1;},
+    m=>{m.state.selected='bulldozer';},m=>{m.context.getMapIndexAt=()=>2;},
+    m=>{m.context.getMapIndexAt=()=>3;}
+  ]){
+    const m=buildingMap();
+    setup(m);m.canvas.send('pointerdown');m.wait();
+    assert.deepEqual(m.starts,[]);
+  }
+});
+
 // Keep adjacent tiles outside the tap tolerance and fire the actual hold timer on demand.
 function roadMap(){
   let timeout=null;

@@ -3739,6 +3739,8 @@ if(facilityMove){
   if(previewGesture?.grabbed||state.selected!=='move'||source!==state.moveSource||item?.id!==site.id||site.id!==placementBuildingId)return;
   const result=checkMoveDestination(source,destination,site);
   if(!result.valid){updatePlacementPreview(destination);toast(result.reason);return;}
+  // A long press moves one building. The explicit move tool stays selected as before.
+  if(facilityMove.fromHold)state.selected=null;
   clearPlacementPreview();
   moveBuildingTo(source,destination,item,site);
   return;
@@ -8082,10 +8084,10 @@ camera.position.copy(position);controls.target.copy(target);
 controls.update();
 controls.enableDamping=true;
 }
-function beginPreviewGesture(e){
-const gesture={id:e.pointerId,x:e.clientX,y:e.clientY,grabbed:false,moved:false,grabX:0,grabZ:0};
+function beginPreviewGesture(e,fromHold=false){
+const gesture={id:e.pointerId,x:e.clientX,y:e.clientY,fromHold,grabbed:false,moved:false,grabX:0,grabZ:0};
 previewGesture=gesture;
-if(!previewHit(gesture.x,gesture.y))return;
+if(!fromHold&&!previewHit(gesture.x,gesture.y))return;
 const ground=projectToMap(gesture.x,gesture.y);
 if(!ground||!Number.isInteger(placementIndex))return;
 stopCameraMomentum();
@@ -8104,6 +8106,35 @@ if(index>=0&&index!==placementIndex)updatePlacementPreview(index);
 }
 let roadLongPressTimer=null;
 let roadLongPressTriggered=false;
+const MAP_HOLD_MS=380;
+function heldBuildingAt(x,y){
+  // A tall building's roof can project onto a different plot than its base.
+  if(!setMapRay(x,y))return -1;
+  const buildings=meshes.filter(m=>m?.visible&&m.userData.buildingId!=='road');
+  let hit=raycaster.intersectObjects(buildings,true)[0]?.object;
+  while(hit&&!Number.isInteger(hit.userData.cellIndex))hit=hit.parent;
+  return hit?.userData.cellIndex??resolveAnchor(getMapIndexAt(x,y));
+}
+function beginHeldMove(press){
+  if(press!==mapPointerDown||state.selected||placementPreview||cameraPanActive||restrictedStarterStep!==null)return;
+  if(document.hidden||document.querySelector('dialog[open],#factoryQuizPanel.open,#actionConfirm.open'))return;
+  const anchor=heldBuildingAt(press.x,press.y);
+  const item=state.grid[anchor];
+  if(!item||!BUILDINGS.some(b=>b.id===item.id))return;
+  mapPointerDown=null;
+  closeLeisureDetails();
+  setLearningMenuOpen(false);
+  state.selected='move';
+  attemptMove(anchor);
+  facilityMove.fromHold=true;
+  updateToolStatus();
+  beginPreviewGesture({pointerId:press.id,clientX:press.x,clientY:press.y},true);
+}
+function clearMapPress(){
+  endRoadGesture();
+  if(mapPointerDown?.holdTimer!=null)clearTimeout(mapPointerDown.holdTimer);
+  mapPointerDown=null;
+}
 function hitsRoadGoalPin(x,y){
   const pin=roadGoalPin.index===roadStartPin.index?roadStartPin:roadGoalPin;
   if(pin.el.hidden)return false;
@@ -8148,8 +8179,7 @@ roadLongPressTriggered=false;
 if(hadControl)syncCameraGestureMode();
 }
 function cancelMapGesture(){
-endRoadGesture();
-mapPointerDown=null;
+clearMapPress();
 cancelPreviewGesture();
 }
 const cameraPanToggle=document.getElementById('cameraPanToggle');
@@ -8168,9 +8198,9 @@ return;
 }
 // The goal can be grabbed immediately. Elsewhere only a stationary hold takes over from the camera.
 if(cameraPanActive)return;
-if(e.button!==undefined&&e.button!==0){endRoadGesture();return;}
+if(e.button!==undefined&&e.button!==0){clearMapPress();return;}
 if(e.isPrimary===false)return;
-endRoadGesture();
+clearMapPress();
 mapPointerDown={x:e.clientX,y:e.clientY,id:e.pointerId,road:state.selected==='road'};
 if(mapPointerDown.road){
 if(roadPreviewPath.length>1){
@@ -8197,12 +8227,17 @@ controls.enabled=false;
 if(roadGoalPin.index!==null)extendRoadPlacementPreview(roadGoalPin.index,index);
 else beginRoadPlacementPreview(index);
 }
-},380);
+},MAP_HOLD_MS);
+}else if(!state.selected&&restrictedStarterStep===null){
+  const press=mapPointerDown;
+  press.holdTimer=setTimeout(()=>beginHeldMove(press),MAP_HOLD_MS);
 }
 },true);
 // Cancel drawing before OrbitControls handles a pinch; keep any already previewed segments.
 document.addEventListener('touchstart',e=>{if(e.touches.length>1)cancelMapGesture();},{capture:true,passive:true});
-canvas.addEventListener('wheel',()=>{if(!roadLongPressTriggered)endRoadGesture();},{capture:true,passive:true});
+canvas.addEventListener('wheel',()=>{
+  if(!roadLongPressTriggered&&(mapPointerDown?.road||mapPointerDown?.holdTimer!=null))clearMapPress();
+},{capture:true,passive:true});
 document.addEventListener('pointermove',e=>{
 trackEdgeMouse(e);
 const gesture=previewGesture;
@@ -8230,7 +8265,7 @@ const distance=Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y);
 gesture.moved=gesture.moved||distance>MAP_DRAG_THRESHOLD;
 if(gesture.grabbed&&gesture.moved)dragPreviewTo(e,gesture);
 cancelPreviewGesture();
-if(!gesture.moved&&(!gesture.grabbed||facilityMove))handleMapTap(e.clientX,e.clientY);
+if(!gesture.fromHold&&!gesture.moved&&(!gesture.grabbed||facilityMove))handleMapTap(e.clientX,e.clientY);
 return;
 }
 if(!mapPointerDown||mapPointerDown.id!==id)return;
@@ -8240,7 +8275,7 @@ if((roadLongPressTriggered||start.fromGoal)&&state.selected==='road')moveRoadGes
 endRoadGesture();
 return;
 }
-mapPointerDown=null;
+clearMapPress();
 if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>MAP_DRAG_THRESHOLD)return;
 handleMapTap(e.clientX,e.clientY);
 }
