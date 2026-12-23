@@ -446,6 +446,28 @@ button.secondary{background:#e9eff4;color:#536273}
 }
 #starterGuideCue[data-map] #starterGuideCueLabel{bottom:23px}
 #starterGuideCue[data-map][data-below] #starterGuideCueLabel{top:23px;bottom:auto}
+#starterRoadTrail{display:none}
+#starterGuideCue[data-trace] #starterGuideCueLabel::after{left:calc(50% + var(--trace-tip))}
+#starterGuideCue[data-trace] #starterRoadTrail{
+  display:block;position:absolute;right:0;top:0;width:var(--trace-length);
+  transform-origin:right center;transform:rotate(var(--trace-angle));
+  filter:drop-shadow(0 1px 2px #47270b);
+}
+#starterRoadTrail::before{
+  content:"";position:absolute;left:9px;right:28px;top:-3px;height:6px;border-radius:4px;
+  background:repeating-linear-gradient(90deg,#ffe163 0 9px,transparent 9px 15px);
+}
+#starterRoadTrail::after{
+  content:"";position:absolute;right:27px;top:-8px;width:11px;height:11px;
+  border:solid #fff5c0;border-width:5px 5px 0 0;transform:rotate(45deg);
+}
+@media(prefers-reduced-motion:no-preference){
+  #starterRoadTrail::after{animation:starter-road-trace 1.2s ease-out infinite}
+}
+@keyframes starter-road-trace{
+  from{transform:translateX(calc(48px - var(--trace-length))) rotate(45deg)}
+  80%,to{transform:translateX(0) rotate(45deg)}
+}
 
 /* 貿易センター */
 .trade-dialog{width:min(410px,calc(100% - 28px))}

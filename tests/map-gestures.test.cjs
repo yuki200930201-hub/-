@@ -399,6 +399,65 @@ test('the road tutorial points to an unlocked empty tile near a land boundary',(
   assert.equal(candidate,72*288+159);
 });
 
+test('road tutorial suggests a visible straight drag from the actual start and never crosses obstacles',()=>{
+  const canvas={clientWidth:400,clientHeight:600},blocked=new Set(),grid=[];
+  const target=vm.runInNewContext(section('function starterRoadTarget(','function pointToStarterRoad(')+'starterRoadTarget',{
+    MAP_COLS:13,MAP_ROWS:13,innerWidth:400,innerHeight:600,renderer:{domElement:canvas},
+    document:{elementFromPoint:()=>canvas},state:{grid},landCellOpen:i=>!blocked.has(i),
+    projectRoadPin(pin){
+      pin.x=200+(pin.index%13-6)*25;
+      pin.y=300+(Math.floor(pin.index/13)-6)*25;
+      return true;
+    }
+  });
+  const start={index:84,x:200,y:300,below:false};
+  blocked.add(85);
+  grid[83]={id:'house'};
+  assert.equal(target(start).y,425);
+  blocked.add(84+13);
+  assert.equal(target(start).y,175);
+  blocked.add(84-13);
+  assert.equal(target(start),null);
+});
+
+test('the first road cue teaches dragging before highlighting confirmation, even after an early release',()=>{
+  const path=[],cells=new Map(),description={},calls=[];
+  const confirm={id:'confirmPlacement',disabled:false};
+  const ctx={
+    restrictedStarterStep:0,starterGuideSteps:[{tool:'road'}],state:{selected:'road'},
+    roadPreviewPath:path,roadPreviewCells:cells,cameraPanActive:false,
+    document:{querySelector:()=>null,getElementById:id=>{
+      if(id==='starterGuideText')return description;
+      if(id==='confirmPlacement')return confirm;
+      return {classList:{contains:()=>id==='placementControls'&&cells.size>0}};
+    }},
+    pointToStarterMap:(target,label)=>calls.push(label),
+    pointToStarterControl:control=>calls.push(control?.id),
+    pointToStarterRoad:gesture=>calls.push(gesture?'trace':'resume')
+  };
+  const cue=vm.runInNewContext(section('function starterRoadInstruction(','function setStarterGuideOpen(')+'updateStarterGuideCue',ctx);
+  cue(null);
+  assert.equal(calls.pop(),'スタートを長押し');
+  path.push(23);cells.set(23,true);
+  cue({});
+  assert.equal(calls.pop(),'trace');
+  assert.match(description.textContent,/押したまま.*なぞ/);
+  cue(null);
+  assert.equal(calls.pop(),'resume');
+  assert.match(description.textContent,/もう一度長押し/);
+  assert.equal(confirm.disabled,false);
+  path.push(24);cells.set(24,true);
+  cue({});
+  assert.equal(calls.pop(),undefined);
+  assert.match(description.textContent,/離そう/);
+  cue(null);
+  assert.equal(calls.pop(),'confirmPlacement');
+  assert.match(description.textContent,/✓/);
+  ctx.restrictedStarterStep=null;
+  cue({});
+  assert.deepEqual(calls,[]);
+});
+
 test('ending the move tool cannot also tap the pan button that slides into its place',()=>{
   const state={selected:'move'};
   const button={closest:selector=>selector==='#cancelTool'?button:null,

@@ -3426,7 +3426,10 @@ let message=roadPreviewPath.length<2?'ゴールはドラッグか長押しで指
 if(editing)message=roadPreviewPath.length>1?'道をなぞって戻ると、その分だけ取り消せるよ。':'スタートまで戻ったよ。';
 if(blocked)message=landCellOpen(roadPreviewLastIndex)?'建物の上には敷けないよ。':'未解放の土地には敷けないよ。';
 else if(!count)message=roadGoalPin.index!==null?'道路から空きマスまで延ばそう。':'スタートを長押ししよう。';
-if(status)status.textContent=(count?count+'マスを✓で設置。':'')+message;
+if(status){
+  const firstHold=restrictedStarterStep!==null&&roadPreviewPath.length===1&&!blocked&&!editing;
+  status.textContent=firstHold?'押したままなぞると、道路が延びるよ。':(count?count+'マスを✓で設置。':'')+message;
+}
 if(confirm)confirm.disabled=count===0;
 }
 function addRoadPreviewCell(index){
@@ -3772,7 +3775,7 @@ document.getElementById('townNameSuffix').textContent=suffix;
 document.getElementById('openTownName').title=name+suffix;
 }
 const starterGuideSteps=[
-{title:'道路を敷こう',instructions:'「建築」で「道路」を選び、スタートを長押ししよう。ゴールまでドラッグして、✓を押すと道路を敷けるよ。',tool:'road'},
+{title:'道路を敷こう',instructions:'「建築」で「道路」を選ぼう。地面を長押しして、そのまま道をなぞったら、離して✓を押そう。',tool:'road'},
 {title:'家の建設予定地を置こう',instructions:'「建築」→「住宅」→「家」で好きなデザインを選ぼう。道路の横をタップして、✓で予定地を置こう。',tool:'house',addRoad:true},
 {title:'家を建てて街Lv.2へ',instructions:'建設予定地をタップし、詳細で「建設する」を押そう。家が完成すると、人口が増えて街Lv.2になるよ。',mapTarget:'building-site',addRoad:true},
 {title:'工場を建てよう',instructions:'「建築」の「産業」から「工場」を選び、道路の横に置いて✓を押そう。',tool:'factory',addRoad:true},
@@ -3885,13 +3888,14 @@ starterGuideShade.style.top=Math.round(top-8)+'px';
 starterGuideShade.style.width=Math.round(right-left+16)+'px';
 starterGuideShade.style.height=Math.round(bottom-top+16)+'px';
 }
-function positionStarterGuideCue(x,y,label,below,onMap=false){
+function positionStarterGuideCue(x,y,label,below,onMap=false,trace=false){
 const changed=starterGuideCueLabel.textContent!==label;
 const measure=changed||starterGuideCue.hidden;
 if(changed)starterGuideCueLabel.textContent=label;
 starterGuideCue.hidden=false;
 starterGuideCue.toggleAttribute('data-below',below);
 starterGuideCue.toggleAttribute('data-map',onMap);
+starterGuideCue.toggleAttribute('data-trace',trace);
 if(measure)starterGuideLabelWidth=starterGuideCueLabel.offsetWidth;
 const margin=starterGuideLabelWidth/2+8;
 // Keep the map marker on its tile even when its label is near the edge.
@@ -3899,6 +3903,7 @@ const labelX=THREE.MathUtils.clamp(x,margin,innerWidth-margin);
 starterGuideCue.style.left=Math.round(x)+'px';
 starterGuideCue.style.top=Math.round(y)+'px';
 starterGuideCueLabel.style.marginLeft=Math.round(labelX-x)+'px';
+if(trace)starterGuideCueLabel.style.setProperty('--trace-tip',Math.round(x-labelX)+'px');
 }
 function pointToStarterControl(control,label='ここを押す',preferBelow=false){
 if(!control||control.hidden||control.disabled){focusStarterControl(null);hideStarterGuideMarkers();return;}
@@ -3961,11 +3966,71 @@ if(document.elementFromPoint(x,y)!==canvas){hideStarterGuideMarkers();return;}
 shadeAroundStarterTarget({left:x-20,top:y-20,right:x+20,bottom:y+20},true);
 positionStarterGuideCue(x,y,label,y<80,true);
 }
+// Suggest a straight stretch of open land from the player's actual starting tile.
+// The suggestion never adds preview cells or constrains the direction of the drag.
+function starterRoadTarget(start){
+const col=start.index%MAP_COLS,row=Math.floor(start.index/MAP_COLS);
+const canvas=renderer.domElement;
+let best=null,score=Infinity;
+for(const [dx,dz] of [[1,0],[0,1],[-1,0],[0,-1]]){
+  const pin={};
+  for(let n=1;n<=6;n++){
+    const c=col+dx*n,r=row+dz*n;
+    if(c<0||c>=MAP_COLS||r<0||r>=MAP_ROWS)break;
+    pin.index=r*MAP_COLS+c;
+    if(!landCellOpen(pin.index)||state.grid[pin.index])break;
+    if(!projectRoadPin(pin,canvas.clientWidth,canvas.clientHeight))break;
+    const {x,y}=pin;
+    if(x<28||x>innerWidth-28||y<28||y>innerHeight-28||document.elementFromPoint(x,y)!==canvas)break;
+    const length=Math.hypot(x-start.x,y-start.y);
+    if(length<56)continue;
+    const below=y>=start.y;
+    // Prefer the side opposite the start flag so the arrow stays visible.
+    const error=Math.abs(length-125)+(below===start.below?120:0);
+    if(error>=score||document.elementFromPoint(x,y+(below?48:-48))!==canvas)continue;
+    score=error;
+    best={x,y,below,length,angle:Math.atan2(y-start.y,x-start.x)};
+  }
+}
+return best;
+}
+function pointToStarterRoad(gesture){
+focusStarterControl(null);
+starterGuideShade.hidden=true;
+const start=roadStartPin;
+if(start.el.hidden||document.elementFromPoint(start.x,start.y)!==renderer.domElement)return hideStarterGuideMarkers();
+if(!gesture){
+  // Releasing on the first tile still allows a single-tile placement.
+  return positionStarterGuideCue(start.x,start.y,'ここを長押ししてなぞろう',!start.below,true);
+}
+// The camera is stationary for this hold. Reuse the target until the pointer is released.
+if(gesture.traceTarget===undefined)gesture.traceTarget=starterRoadTarget(start);
+const target=gesture.traceTarget;
+if(!target)return positionStarterGuideCue(start.x,start.y,'押したままなぞろう',!start.below,true);
+starterGuideCue.style.setProperty('--trace-length',target.length+'px');
+starterGuideCue.style.setProperty('--trace-angle',target.angle+'rad');
+positionStarterGuideCue(target.x,target.y,'押したままここまでなぞろう',target.below,true,true);
+}
+function starterRoadInstruction(gesture){
+if(!roadPreviewPath.length)return '光っている場所を長押ししよう。スタートが出ても、まだ離さないでね。';
+if(gesture?.retracing)return '道を短くしているよ。好きなところで離そう。';
+if(roadPreviewPath.length===1){
+  if(gesture)return '押したまま、地面をなぞろう。';
+  return 'スタートをもう一度長押しして、そのままなぞろう。'+(roadPreviewCells.size?'1マスだけなら✓で設置できるよ。':'');
+}
+if(!roadPreviewCells.size)return '道路から空きマスまでなぞろう。';
+return gesture?'道が延びたよ！ 好きな長さまでなぞったら離そう。':'長さが決まったら、✓を押して道路を敷こう。';
+}
 function updateStarterGuideCue(drawingRoad){
 if(restrictedStarterStep===null)return;
 if(document.querySelector('dialog[open]'))return pointToStarterControl(null);
 const step=starterGuideSteps[restrictedStarterStep];
 const byId=id=>document.getElementById(id);
+if(step.tool==='road'||step.addRoad){
+  const text=state.selected==='road'?starterRoadInstruction(drawingRoad):step.instructions;
+  const description=byId('starterGuideText');
+  if(description.textContent!==text)description.textContent=text;
+}
 if(byId('actionConfirm').classList.contains('open'))return pointToStarterControl(byId('confirmAction'),'ここで建設',true);
 if(byId('factoryQuizPanel').classList.contains('open')){
 if(!step.material)return pointToStarterControl(byId('closeFactoryQuiz'),'建設費が集まったよ');
@@ -3976,6 +4041,9 @@ return pointToStarterControl(byId('answers'),'');
 if(byId('gameMenu').classList.contains('open')){
 const button=document.querySelector('#buildings .starter-guide-target');
 return button?pointToStarterControl(button):pointToStarterControl(byId('closeMenu'),'地図に戻る');
+}
+if(state.selected==='road'&&!cameraPanActive&&roadPreviewPath.length===1&&!drawingRoad?.retracing){
+  return pointToStarterRoad(drawingRoad);
 }
 if(drawingRoad)return pointToStarterControl(null);
 if(byId('placementControls').classList.contains('open')&&!byId('confirmPlacement').disabled)return pointToStarterControl(byId('confirmPlacement'),'ここで設置');
@@ -8303,7 +8371,9 @@ previousFrame=now;
 placementGhost?.tickFacility?.(seconds);
 meshes.forEach(m=>{
 if(m?.tickFacility)m.tickFacility(seconds);
-if(m&&m.scale.x<(m.userData.targetScale||1)-.005){const target=m.userData.targetScale||1;m.scale.x+=(target-m.scale.x)*.14;m.scale.y+=(1-m.scale.y)*.14;m.scale.z+=(target-m.scale.z)*.14}});ocean.material.uniforms.time.value=performance.now()*.001;controls.update();renderer.render(scene,camera);positionMayorGift();positionRoadPins();updateStarterGuideCue(roadLongPressTriggered||mapPointerDown?.fromGoal);showStarterFinish()})();
+if(m&&m.scale.x<(m.userData.targetScale||1)-.005){const target=m.userData.targetScale||1;m.scale.x+=(target-m.scale.x)*.14;m.scale.y+=(1-m.scale.y)*.14;m.scale.z+=(target-m.scale.z)*.14}});ocean.material.uniforms.time.value=performance.now()*.001;controls.update();renderer.render(scene,camera);positionMayorGift();positionRoadPins();
+updateStarterGuideCue(roadLongPressTriggered||mapPointerDown?.fromGoal?mapPointerDown:null);
+showStarterFinish()})();
 }
 // 玄関はローカルの +Z。Y軸の正回転順に、敷地の各辺に接する道路を数える。
 function roadContacts(i,b){
