@@ -46,7 +46,9 @@ h2{font-size:16px;margin:0 0 7px;color:#855c26}
 .buildings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:9px}
 .build{min-width:0;border:1.5px solid #e6edf0;border-radius:12px;background:#fff;padding:7px 3px;cursor:pointer;font:inherit;color:var(--ink);text-align:center}
 .build.selected{border-color:#f0b43e;background:#fff7df;box-shadow:0 0 0 2px #f0b43e33}
-.build.road-tool .emoji{filter:saturate(.85)}
+.road-picture{display:block;width:100%;aspect-ratio:11/9;background:url("road-previews.webp?v=road-signals-20261223") no-repeat;background-size:500% 100%}
+.road-choice-note{margin:2px 9px 10px;line-height:1.55}
+@media(max-width:380px){.category-buildings.road-choices{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .build.erase-tool{border-style:dashed}
 .build.erase-tool.selected{border-color:#e17a70;background:#fff0ed}
 .build:disabled{opacity:.42;cursor:not-allowed}

@@ -2966,6 +2966,7 @@ let pendingAction=null;
 let placementPreview=null,placementGhost=null,placementFootprint=null,placementOutline=null,placementCoverage=null,placementIndex=null,placementBuildingId=null,placementSeed=null;
 let placementDesign=null,placementPattern=null;
 let roadPreviewGroup=null,roadPreviewGeometry=null,roadPreviewMaterial=null,roadPreviewLastIndex=null;
+let roadDesign=TownRoads.designs[0];
 // Keep traversal order (including crossings and existing roads) separate from the new tiles to build.
 const roadPreviewPath=[],roadPreviewCells=new Map();
 const roadStartPin={el:document.getElementById('roadStartPin'),get index(){return roadPreviewPath[0]??null;}};
@@ -3158,7 +3159,7 @@ document.getElementById('closeFactoryQuiz').focus({preventScroll:true});
 function updateToolStatus(){
 const el=document.getElementById('toolStatus');
 const text=document.getElementById('toolStatusText');
-const labels={road:'道路',park:'公園',house:'家',cafe:'カフェ',tower:'ビル',factory:'工場',...Object.fromEntries(PRODUCTION_STORES.map(({id,name})=>[id,name])),town_office:'町役場',city_hall:'市役所',mayor_residence:'市長の邸宅',storage_center:'貯蔵センター',bank:'銀行',trade_center:'貿易センター',water_tower:'貯水塔',water_tank:'貯水槽',pumping_station:'ポンプ場',garbage_site:'ゴミ集積所',incinerator:'ゴミ焼却場',recycling_plant:'リサイクル工場',small_fire_station:'小さな消防署',fire_station:'消防署',central_fire_station:'中央消防署',small_sewer_pipe:'小型下水パイプ',sewer_pipe:'下水パイプ',large_sewage_plant:'大型下水処理施設',solar_plant:'太陽光発電',wind_plant:'風力発電所',large_wind_plant:'大型風力発電所',oil_plant:'石油発電所',coal_plant:'石炭発電所',nuclear_plant:'原子力発電所',fusion_plant:'核融合発電所',bulldozer:'撤去',move:'移動'};
+const labels={road:roadDesign.name,park:'公園',house:'家',cafe:'カフェ',tower:'ビル',factory:'工場',...Object.fromEntries(PRODUCTION_STORES.map(({id,name})=>[id,name])),town_office:'町役場',city_hall:'市役所',mayor_residence:'市長の邸宅',storage_center:'貯蔵センター',bank:'銀行',trade_center:'貿易センター',water_tower:'貯水塔',water_tank:'貯水槽',pumping_station:'ポンプ場',garbage_site:'ゴミ集積所',incinerator:'ゴミ焼却場',recycling_plant:'リサイクル工場',small_fire_station:'小さな消防署',fire_station:'消防署',central_fire_station:'中央消防署',small_sewer_pipe:'小型下水パイプ',sewer_pipe:'下水パイプ',large_sewage_plant:'大型下水処理施設',solar_plant:'太陽光発電',wind_plant:'風力発電所',large_wind_plant:'大型風力発電所',oil_plant:'石油発電所',coal_plant:'石炭発電所',nuclear_plant:'原子力発電所',fusion_plant:'核融合発電所',bulldozer:'撤去',move:'移動'};
 text.textContent=state.selected?'選択中：'+(labels[state.selected]||BUILDINGS.find(b=>b.id===state.selected)?.name||state.selected)+(state.selected==='road'?' ｜ スタートを長押し':' ｜ マップをタップしてね'):'';
 el.classList.toggle('show',!!state.selected);
 }
@@ -3442,7 +3443,7 @@ if(planned){planned.visits++;return;}
 if(!roadPreviewGroup){
 roadPreviewGroup=new THREE.Group();
 roadPreviewGeometry=new THREE.BoxGeometry(CELL_SPACING,.14,CELL_SPACING);
-roadPreviewMaterial=new THREE.MeshBasicMaterial({color:0x91b9cb,transparent:true,opacity:.48,depthWrite:false});
+roadPreviewMaterial=new THREE.MeshBasicMaterial({color:roadDesign.preview,transparent:true,opacity:.48,depthWrite:false});
 scene.add(roadPreviewGroup);
 }
 const mesh=new THREE.Mesh(roadPreviewGeometry,roadPreviewMaterial);
@@ -3485,7 +3486,7 @@ addRoadPreviewCell(index);
 roadPreviewLastIndex=index;
 const panel=document.getElementById('placementControls');
 panel.classList.add('open');panel.setAttribute('aria-hidden','false');
-document.getElementById('placementTitle').textContent='🛣️ 道路を配置';
+document.getElementById('placementTitle').textContent='🛣️ '+roadDesign.name+'を配置';
 document.getElementById('cancelPlacement').setAttribute('aria-label','道路設置をキャンセル');
 document.getElementById('confirmPlacement').setAttribute('aria-label','プレビュー中の道路を設置');
 updateRoadPreviewStatus();
@@ -3513,7 +3514,7 @@ if(state.selected!=='road'||roadPreviewCells.size===0||!starterGuideAllowsTool('
 const cells=Array.from(roadPreviewCells.keys()).filter(index=>landCellOpen(index)&&!state.grid[index]);
 if(!cells.length){toast('設置できる空きマスがないよ');disposeRoadPreviewObjects();updateRoadPreviewStatus();return;}
 const guided=restrictedStarterStep!==null;
-cells.forEach(index=>{state.grid[index]={id:'road'};});
+cells.forEach(index=>{state.grid[index]=TownRoads.cell(roadDesign.id);});
 disposeRoadPreviewObjects();
 sync();update();save(false);
 if(guided){
@@ -3523,7 +3524,7 @@ return;
 }
 document.getElementById('placementControls').classList.add('open');
 document.getElementById('placementControls').setAttribute('aria-hidden','false');
-document.getElementById('placementTitle').textContent='🛣️ 道路を配置';
+document.getElementById('placementTitle').textContent='🛣️ '+roadDesign.name+'を配置';
 document.getElementById('placementStatus').textContent=cells.length+'マスに道路を設置したよ。次のスタートを長押ししよう。';
 document.getElementById('confirmPlacement').disabled=true;
 document.getElementById('confirmPlacement').setAttribute('aria-label','道路プレビューがありません');
@@ -3775,7 +3776,7 @@ document.getElementById('townNameSuffix').textContent=suffix;
 document.getElementById('openTownName').title=name+suffix;
 }
 const starterGuideSteps=[
-{title:'道路を敷こう',instructions:'「建築」で「道路」を選ぼう。地面を長押しして、そのまま道をなぞったら、離して✓を押そう。',tool:'road'},
+{title:'道路を敷こう',instructions:'「建築」→「道路」→「標準道路」を選ぼう。地面を長押しして、そのまま道をなぞったら、離して✓を押そう。',tool:'road'},
 {title:'家の建設予定地を置こう',instructions:'「建築」→「住宅」→「家」で好きなデザインを選ぼう。道路の横をタップして、✓で予定地を置こう。',tool:'house',addRoad:true},
 {title:'家を建てて街Lv.2へ',instructions:'建設予定地をタップし、詳細で「建設する」を押そう。家が完成すると、人口が増えて街Lv.2になるよ。',mapTarget:'building-site',addRoad:true},
 {title:'工場を建てよう',instructions:'「建築」の「産業」から「工場」を選び、道路の横に置いて✓を押そう。',tool:'factory',addRoad:true},
@@ -4168,7 +4169,7 @@ function normalizeCell(item){
 if(!item)return null;
 const id=typeof item==='string'?item:item.id;
 if(id==='occupied')return {id:'occupied',anchor:Number(item.anchor)};
-if(id==='road')return {id:'road'};
+if(id==='road')return TownRoads.cell(item.roadStyle);
 const legacyPowerIds={'wind_farm':'wind_plant','gas_plant':'oil_plant'};
 const normalizedId=legacyPowerIds[id]||id;
 if(!BUILDINGS.some(b=>b.id===normalizedId))return null;
@@ -4203,7 +4204,7 @@ const item=normalizeCell(source);
 if(!item||item.id==='occupied'||row>=MAP_ROWS||col>=MAP_COLS)return;
 const anchor=row*MAP_COLS+col;
 if(item.id==='road'){
-for(let dr=0;dr<roadScale&&row+dr<MAP_ROWS;dr++)for(let dc=0;dc<roadScale&&col+dc<MAP_COLS;dc++)state.grid[(row+dr)*MAP_COLS+col+dc]={id:'road'};
+for(let dr=0;dr<roadScale&&row+dr<MAP_ROWS;dr++)for(let dc=0;dc<roadScale&&col+dc<MAP_COLS;dc++)state.grid[(row+dr)*MAP_COLS+col+dc]={...item};
 return;
 }
 state.grid[anchor]=item;
@@ -4217,7 +4218,7 @@ function rebuildOccupancy(){
 const saved=state.grid.slice();state.grid=Array(TOTAL).fill(null);
 saved.forEach((item,i)=>{
 if(!item||item.id==='occupied')return;
-if(item.id==='road'){state.grid[i]={id:'road'};return;}
+if(item.id==='road'){state.grid[i]=item;return;}
 const b=BUILDINGS.find(x=>x.id===item.id);if(!b)return;
 const row=Math.floor(i/MAP_COLS),col=i%MAP_COLS;if(row+b.rows>MAP_ROWS||col+b.cols>MAP_COLS)return;
 const cells=[];for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)cells.push((row+dr)*MAP_COLS+col+dc);
@@ -4274,6 +4275,7 @@ if(raw!==null)applyTownSave(JSON.parse(raw));
 }
 // アカウントの街とゲストの街を切り替える。既存のセーブ移行処理を共有する。
 function refreshSwitchedTown(){
+roadDesign=TownRoads.designs[0];
 missionCount=null;mayorDialog.dismissNotice();mayorGift.hidden=true;
 factoryDecks.clear();
 closeLeisureDetails();
@@ -4345,6 +4347,17 @@ function buildingRangeLabel(b){
 }
 function selectBuildTool(b,designId=null){
   if(state.level<requiredConstructionLevel(b)||!starterGuideAllowsTool(b.id))return;
+  if(b.id==='road'){
+    roadDesign=TownRoads.byId.get(designId)||TownRoads.designs[0];
+    // Switching styles should not erase a route that is still being edited.
+    if(state.selected==='road'&&roadPreviewPath.length){
+      roadPreviewMaterial?.color.setHex(roadDesign.preview);
+      document.getElementById('placementTitle').textContent='🛣️ '+roadDesign.name+'を配置';
+      updateToolStatus();
+      setMenuOpen(false);
+      return;
+    }
+  }
   state.selected=state.selected===b.id&&!designId?null:b.id;
   state.moveSource=null;
   updateMoveHighlight();
@@ -4436,6 +4449,27 @@ const active=groups.find(group=>group.name===renderMenu.activeCategory);
 const satisfactionSection=document.getElementById('residentSatisfactionSection');
 if(satisfactionSection)satisfactionSection.hidden=Boolean(active);
 renderInfraGuideLink(root);
+const categoryCount=group=>group.ids.includes('road')?TownRoads.designs.length:group.ids.length;
+function makeRoadButton(design,index){
+  const btn=document.createElement('button');
+  const selected=state.selected==='road'&&roadDesign===design;
+  btn.type='button';
+  btn.className='build road-tool'+(selected?' selected':'');
+  btn.dataset.buildId='road';
+  btn.dataset.roadStyle=design.id;
+  btn.classList.toggle('starter-guide-target',target==='road'&&index===0);
+  btn.setAttribute('aria-pressed',String(selected));
+  const picture=document.createElement('span');
+  picture.className='road-picture';
+  picture.setAttribute('aria-hidden','true');
+  picture.style.backgroundPosition=(index*100/(TownRoads.designs.length-1))+'% 50%';
+  const title=document.createElement('strong'),cost=document.createElement('small');
+  title.textContent=design.name;
+  cost.textContent='無料・1×1マス';
+  btn.append(picture,title,cost);
+  btn.addEventListener('click',()=>selectBuildTool(ROAD,design.id));
+  return btn;
+}
 function makeBuildButton(b){
 const placedCount=buildingCount(b.id),limit=getBuildingLimit(b);
 const atLimit=placedCount>=limit;
@@ -4444,12 +4478,12 @@ const requiredLevel=requiredConstructionLevel(b);
 const locked=state.level<requiredLevel;
 const affordable=canPay(constructionCost(b))&&!atLimit;
 const btn=document.createElement('button');
-btn.className='build'+(state.selected===b.id?' selected':'')+(b.id==='road'?' road-tool':'');
+btn.className='build'+(state.selected===b.id?' selected':'');
 btn.dataset.buildId=b.id;
 btn.classList.toggle('starter-guide-target',b.id===target);
 btn.disabled=locked||(!affordable&&state.selected!==b.id)||(atLimit&&state.selected!==b.id);
 const detail=b.leisureCost&&!b.pop?'':b.serviceDemand?'<small>建設予定地 Lv.0</small><small>完成時：需要 '+b.serviceDemand+' ／ 人口 +'+b.pop+'人</small>':(b.policeCapacity?'<small>警察供給 '+b.policeCapacity+'</small>':(b.healthCapacity?'<small>医療供給 '+b.healthCapacity+'</small>':(b.waterCapacity?'<small>水道供給 '+b.waterCapacity+'</small>':(b.garbageCapacity?'<small>ゴミ処理 '+b.garbageCapacity+'</small>':(b.sewageCapacity?'<small>下水処理 '+b.sewageCapacity+'</small>':(b.fireCapacity?'<small>消防能力 '+b.fireCapacity+'</small>':(b.powerCapacity?'<small>電力供給 '+b.powerCapacity+'</small>':'<small>'+(Number.isFinite(limit)?limitLabel:'人口 +'+b.pop)+'</small>')))))));
-btn.innerHTML='<span class="emoji">'+b.emoji+'</span><strong>'+b.name+'</strong>'+('<small>'+costLabel(constructionCost(b))+'</small>')+buildingRangeLabel(b)+(b.id==='road'?'<small>道路 1×1</small>':detail+'<small>敷地 '+b.cols+'×'+b.rows+'</small>');
+btn.innerHTML='<span class="emoji">'+b.emoji+'</span><strong>'+b.name+'</strong>'+('<small>'+costLabel(constructionCost(b))+'</small>')+buildingRangeLabel(b)+detail+'<small>敷地 '+b.cols+'×'+b.rows+'</small>';
 if(locked){
 const requirement=document.createElement('small');
 requirement.className='unlock-requirement';
@@ -4486,7 +4520,7 @@ const capacityKey=INFRA_CATEGORY_CAPACITY[group.name];
 const unlockLevel=capacityKey?infrastructureUnlockLevel(capacityKey):null;
 const locked=capacityKey&&!infrastructureUnlocked(capacityKey);
 tile.classList.toggle('category-locked',Boolean(locked));
-tile.innerHTML='<span class="category-picker-icon">'+group.emoji+'</span><strong>'+group.name+'</strong><small>'+(locked?'🔒 Lv.'+unlockLevel+'で解放':group.ids.length+'種類')+'</small>';
+tile.innerHTML='<span class="category-picker-icon">'+group.emoji+'</span><strong>'+group.name+'</strong><small>'+(locked?'🔒 Lv.'+unlockLevel+'で解放':categoryCount(group)+'種類')+'</small>';
 tile.addEventListener('click',()=>{
 const viewed=acknowledgeInfraCategory(group.name);
 renderMenu.activeCategory=group.name;renderMenu();
@@ -4499,7 +4533,7 @@ root.appendChild(picker);
 const top=document.createElement('div');top.className='category-detail-top';
 const back=document.createElement('button');back.type='button';back.className='category-back';back.textContent='‹ カテゴリ一覧';
 back.addEventListener('click',()=>{state.infraGuideFocus=[];renderMenu.activeCategory=null;renderMenu();});
-const heading=document.createElement('div');heading.className='category-detail-heading';heading.innerHTML='<span>'+active.emoji+'</span><strong>'+active.name+'</strong><small>'+active.ids.length+'種類</small>';
+const heading=document.createElement('div');heading.className='category-detail-heading';heading.innerHTML='<span>'+active.emoji+'</span><strong>'+active.name+'</strong><small>'+categoryCount(active)+'種類</small>';
 top.append(back,heading);root.appendChild(top);
 if(active.coverageType)root.appendChild(leisureMenuInfo(active));
 if(active.ids.some(id=>state.infraGuideFocus.includes(id))){
@@ -4511,7 +4545,13 @@ const notice=document.createElement('p');notice.className='sub infra-unlock-noti
 notice.textContent='🔒 街 Lv.'+infrastructureUnlockLevel(capacityKey)+' で解放されるよ。解放までは住宅の昇級条件・満足度の減点には含まれないよ。';
 root.appendChild(notice);
 }
-if(active.name==='ツール'){
+if(active.ids.includes('road')){
+  const grid=document.createElement('div');grid.className='buildings category-buildings road-choices';
+  TownRoads.designs.forEach((design,index)=>grid.appendChild(makeRoadButton(design,index)));
+  const note=document.createElement('p');note.className='sub road-choice-note';
+  note.textContent='新しく敷く道路の見た目を選ぼう。T字路と十字路には、自動で信号と横断歩道が付くよ。';
+  root.append(grid,note);
+}else if(active.name==='ツール'){
 const grid=document.createElement('div');grid.className='buildings category-buildings';
 const erase=document.createElement('button');erase.type='button';erase.className='build erase-tool'+(state.selected==='bulldozer'?' selected':'');
 erase.innerHTML='<span class="emoji">🚜</span><strong>撤去</strong><small>費用なし</small><small>道路・建物を撤去</small>';
@@ -4537,7 +4577,7 @@ groupItems(active).forEach(b=>{
 root.appendChild(grid);
 }
 }
-function groupItems(group){return group.ids.map(id=>id==='road'?ROAD:BUILDINGS.find(b=>b.id===id)).filter(Boolean)}
+function groupItems(group){return group.ids.map(id=>BUILDINGS.find(b=>b.id===id)).filter(Boolean)}
 const systemInfoByCategory={'警察':'policeSystemInfo','医療':'healthSystemInfo','消防':'fireSystemInfo','水道':'waterSystemInfo','ゴミ処理':'garbageSystemInfo','下水':'sewageSystemInfo','発電':'powerSystemInfo'};
 const visibleSystemInfo=systemInfoByCategory[renderMenu.activeCategory]||'';
 document.querySelectorAll('.system-info-item').forEach(panel=>{panel.hidden=panel.id!==visibleSystemInfo;});
@@ -7457,23 +7497,7 @@ return g;
 }
 function isRoad(i){return !!state.grid[i]&&state.grid[i].id==='road'}
 function makeRoad(i){
-const row=Math.floor(i/MAP_COLS),col=i%MAP_COLS,g=new THREE.Group();
-// 道路の舗装面をマス目タイルの表示面と同じ寸法にする。
-const roadSize=CELL_SPACING;
-const asphalt=new THREE.Mesh(new THREE.BoxGeometry(roadSize,.14,roadSize),new THREE.MeshStandardMaterial({color:0x58616b,roughness:.95}));
-asphalt.position.y=.08;asphalt.receiveShadow=true;asphalt.castShadow=true;g.add(asphalt);
-const directions={left:col>0&&isRoad(i-1),right:col<MAP_COLS-1&&isRoad(i+1),up:row>0&&isRoad(i-MAP_COLS),down:row<MAP_ROWS-1&&isRoad(i+MAP_COLS)};
-const horizontal=directions.left||directions.right||(!directions.up&&!directions.down);
-const vertical=directions.up||directions.down;
-const paint=new THREE.MeshStandardMaterial({color:0xffdf83,roughness:.8});
-function dash(alongX){
-const markLength=roadSize*.42,markWidth=roadSize*.055;
-const mark=new THREE.Mesh(new THREE.BoxGeometry(alongX?markLength:markWidth,.012,alongX?markWidth:markLength),paint);
-mark.position.set(0,.158,0);g.add(mark);
-}
-if(horizontal)dash(true);
-if(vertical)dash(false);
-return g;
+return TownRoads.model(state.grid[i].roadStyle,TownRoads.mask(state.grid,i,MAP_COLS),CELL_SPACING,modelParts);
 }
 function forEachCoverageCell(anchor,b,visit){
 const centerRow=Math.floor(anchor/MAP_COLS)+(b.rows-1)/2;
@@ -7978,7 +8002,10 @@ refreshLandscape();
 for(let i=0;i<TOTAL;i++){
 const item=state.grid[i];
 if(meshes[i]&&roadFacingBuildings.has(item?.id)&&residentialLevel(item)>0)faceEntranceToRoad(meshes[i],i,roadFacingBuildings.get(item.id));
-if(meshes[i]&&(!item||item.id==='occupied'||item.id==='road')){meshes[i].disposeLeisure?.();scene.remove(meshes[i]);meshes[i]=null;}
+if(!meshes[i])continue;
+const data=meshes[i].userData;
+const changedRoad=item?.id==='road'&&(data.roadMask!==TownRoads.mask(state.grid,i,MAP_COLS)||data.roadStyle!==item.roadStyle);
+if(!item||item.id==='occupied'||changedRoad){meshes[i].disposeLeisure?.();scene.remove(meshes[i]);meshes[i]=null;}
 }
 state.grid.forEach((item,i)=>{
 if(!item||item.id==='occupied'||meshes[i])return;
@@ -8368,6 +8395,7 @@ let previousFrame=performance.now();
 const now=performance.now(),seconds=now*.001;
 updateEdgePan(Math.min((now-previousFrame)*.001,.05));
 previousFrame=now;
+TownRoads.tick(seconds);
 placementGhost?.tickFacility?.(seconds);
 meshes.forEach(m=>{
 if(m?.tickFacility)m.tickFacility(seconds);

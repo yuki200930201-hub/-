@@ -104,6 +104,7 @@ test('short tap stays a tap and camera gestures, interruptions and active tools 
   }
 });
 
+const TownRoads=vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../road-designs.js'),'utf8')+'\nTownRoads');
 // Keep adjacent tiles outside the tap tolerance and fire the actual hold timer on demand.
 function roadMap(){
   let timeout=null;
@@ -111,7 +112,7 @@ function roadMap(){
   const state={selected:'road',grid:Array(48).fill(null)};
   const controls={enabled:true},locked=new Set(),saves=[];
   const {canvas,document,window,context}=map({
-    state,controls,MAP_COLS:8,TOTAL:48,CELL_SPACING:1,restrictedStarterStep:null,
+    state,controls,TownRoads,MAP_COLS:8,TOTAL:48,CELL_SPACING:1,restrictedStarterStep:null,
     setTimeout(fn,ms){assert.equal(ms,380);timeout=fn;return fn;},
     clearTimeout(id){if(id===timeout)timeout=null;},
     getMapIndexAt:(x,y)=>Math.round(y/tile)*8+Math.round(x/tile),stopCameraMomentum(){},syncCameraGestureMode(){controls.enabled=true;},
@@ -131,7 +132,7 @@ function roadMap(){
     game.match(/^function isRoad\(i\).*$/m)[0]+'\n'+
     section('function disposeRoadPreviewObjects(','function checkBuildingPlacement(')+
     '({get cells(){return roadPreviewCells.keys()},get meshes(){return roadPreviewGroup?.children.size||0},'+
-    'start:roadStartPin,goal:roadGoalPin,confirm:confirmRoadPlacement,cancel:disposeRoadPreviewObjects})',
+    'choose:id=>roadDesign=TownRoads.byId.get(id),start:roadStartPin,goal:roadGoalPin,confirm:confirmRoadPlacement,cancel:disposeRoadPreviewObjects})',
     context);
   const at=i=>({clientX:i%8*tile,clientY:Math.floor(i/8)*tile});
   const down=i=>canvas.send('pointerdown',at(i));
@@ -481,4 +482,20 @@ test('ending the move tool cannot also tap the pan button that slides into its p
   assert.ok(!unrelated.prevented);
   document.click({...input,detail:0});
   assert.equal(state.selected,null);
+});
+
+test('the chosen road style applies only to new tiles and only on confirmation',()=>{
+  for(const {id} of TownRoads.designs){
+    const r=roadMap(),previous=r.state.grid[10]={id:'road',roadStyle:'sakura'};
+    r.choose(id);
+    r.hold(8);r.move(12);r.up(12);
+    assert.equal(r.state.grid[8],null);
+    r.confirm();
+    assert.equal(r.saves.length,1);
+    for(const i of [8,9,11,12]){
+      assert.equal(r.saves[0][i].id,'road');
+      assert.equal(r.saves[0][i].roadStyle??'standard',id);
+    }
+    assert.equal(r.state.grid[10],previous);
+  }
 });
