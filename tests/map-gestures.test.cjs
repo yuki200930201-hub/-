@@ -50,6 +50,43 @@ function buildingMap(){
   return {...m,state,starts,positions,wait(){const fn=timer;timer=null;fn?.();}};
 }
 
+test('the storage center opens the existing inventory from all 12 cells and the visible roof only during normal play',()=>{
+  const grid=Array(24).fill(null),events=[];
+  const cells=[0,1,2,3,6,7,8,9,12,13,14,15];
+  grid[0]={id:'storage_center'};
+  for(const i of cells.slice(1))grid[i]={id:'occupied',anchor:0};
+  grid[4]={id:'town_office'};
+  const storage={visible:true,userData:{buildingId:'storage_center',cellIndex:0}};
+  let front=storage;
+  const ctx={
+    state:{grid,selected:null},meshes:[storage],placementPreview:null,restrictedStarterStep:null,
+    inspectedLeisureAnchor:null,starterGuideSteps:[{tool:'road'}],landCellOpen:()=>true,
+    projectToMap:x=>({x}),mapIndexForWorld:p=>p.x,
+    raycaster:{intersectObject:()=>[{}],intersectObjects:()=>[{object:front}]},
+    openMaterialInventory:()=>events.push('inventory'),openTownTax:()=>events.push('tax'),
+    place:i=>events.push(['tool',i]),previewHit:()=>false,facilityMove:null,
+    updatePlacementPreview:i=>events.push(['preview',i])
+  };
+  const tap=vm.runInNewContext(section('function resolveAnchor(','function clearBuilding(')+
+    section('function buildingHit(','function heldBuildingAt(')+
+    section('function handleMapTap(','function previewHit(')+'handleMapTap',ctx);
+  for(const i of cells)tap(i,0);
+  tap(4,0); // The roof extends over the tile behind the building.
+  assert.deepEqual(events.splice(0),Array(13).fill('inventory'));
+  front={userData:{cellIndex:4}};
+  tap(4,0);
+  ctx.restrictedStarterStep=0;
+  tap(1,0);
+  ctx.restrictedStarterStep=null;
+  ctx.state.selected='bulldozer';
+  tap(6,0);
+  ctx.state.selected='move';
+  tap(7,0);
+  ctx.placementPreview={};
+  tap(8,0);
+  assert.deepEqual(events,['tax',['tool',6],['tool',7],['preview',8]]);
+});
+
 test('holding a footprint starts a move and the same finger can drag without an extra tap',()=>{
   const m=buildingMap();
   m.canvas.send('pointerdown');

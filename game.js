@@ -8120,7 +8120,16 @@ function getMapIndexAt(clientX,clientY){
 return mapIndexForWorld(projectToMap(clientX,clientY));
 }
 function handleMapTap(clientX,clientY){
-const index=getMapIndexAt(clientX,clientY);
+const ground=projectToMap(clientX,clientY);
+let index=mapIndexForWorld(ground);
+if(ground&&!state.selected&&!placementPreview&&restrictedStarterStep===null){
+  // The visible roof can extend beyond the 4×3 plot. Only check occlusion on a roof hit.
+  const storage=meshes.find(m=>m?.userData.buildingId==='storage_center');
+  if(storage?.visible&&resolveAnchor(index)!==storage.userData.cellIndex&&
+     raycaster.intersectObject(storage,true).length&&buildingHit()===storage.userData.cellIndex){
+    index=storage.userData.cellIndex;
+  }
+}
 if(index<0){toast('マップのマスをタップしてね');return;}
 if(placementPreview){
 if(facilityMove||!previewHit(clientX,clientY))updatePlacementPreview(index);
@@ -8143,6 +8152,7 @@ return;
 if(!landCellOpen(index)){openLandDialog(landMap.plotAt(index));return;}
 if(item?.id==='town_office'){openTownTax(anchor);return;}
 if(item?.id==='mayor_residence'){openMayor();return;}
+if(item?.id==='storage_center'){openMaterialInventory();return;}
 const facility=TownLeisure.byId.get(item?.id);
 if(facility){showLeisureDetails(anchor,facility);return;}
 if(item?.id==='trade_center'){
@@ -8203,13 +8213,15 @@ let roadLongPressTimer=null;
 let roadLongPressTriggered=false;
 const ROAD_HOLD_MS=300;
 const BUILDING_MOVE_HOLD_MS=380;
-function heldBuildingAt(x,y){
-  // A tall building's roof can project onto a different plot than its base.
-  if(!setMapRay(x,y))return -1;
+function buildingHit(){
   const buildings=meshes.filter(m=>m?.visible&&m.userData.buildingId!=='road');
   let hit=raycaster.intersectObjects(buildings,true)[0]?.object;
   while(hit&&!Number.isInteger(hit.userData.cellIndex))hit=hit.parent;
-  return hit?.userData.cellIndex??resolveAnchor(getMapIndexAt(x,y));
+  return hit?.userData.cellIndex;
+}
+function heldBuildingAt(x,y){
+  if(!setMapRay(x,y))return -1;
+  return buildingHit()??resolveAnchor(getMapIndexAt(x,y));
 }
 function beginHeldMove(press){
   if(press!==mapPointerDown||state.selected||placementPreview||cameraPanActive||restrictedStarterStep!==null)return;
