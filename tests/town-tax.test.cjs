@@ -81,8 +81,8 @@ test('bank owns tax accrual, map tap and collection while keeping the previous b
   const elements=new Map();
   const state={grid:[{id:'town_office'},{id:'bank'}],coin:3,
     tax:{at:now,cap:8,units:8*48},missions:{tax:2}};
-  let index=0,clock=now+p*48,saveOk=true,unlimited=false;
-  const ctx={state,Date:{now:()=>clock},MAP_COLS:1,TOWN_TAX:tax,
+  let index=0,clock=now+p*48,saveOk=true,unlimited=false,missionsOpened=0;
+  const ctx={state,openTownMissions(){missionsOpened++;},Date:{now:()=>clock},MAP_COLS:1,TOWN_TAX:tax,
     TownLeisure:{summarize:()=>({total:0}),byId:new Map()},
     document:{getElementById:id=>{
       if(!elements.has(id))elements.set(id,{open:false,addEventListener(name,fn){this[name]=fn;},
@@ -100,7 +100,9 @@ test('bank owns tax accrual, map tap and collection while keeping the previous b
     slice('function handleMapTap(', '\nfunction '),ctx);
   const dialog=elements.get('taxDialog');
   ctx.handleMapTap(0,0);assert.equal(dialog.open,false,'town office no longer opens tax');
+  assert.equal(missionsOpened,1,'town office opens missions');
   index=1;ctx.handleMapTap(0,0);assert.equal(dialog.open,true,'bank opens tax');
+  assert.equal(missionsOpened,1);
   assert.equal(elements.get('taxAmount').textContent,'受け取れる税収：8 コイン');
   // A failed save or infinite mode must not spend or duplicate the balance.
   saveOk=false;elements.get('taxCollect').click();assert.equal(state.coin,3);assert.equal(state.missions.tax,2);

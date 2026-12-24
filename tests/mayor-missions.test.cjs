@@ -112,7 +112,7 @@ test('town history counts real buildings, distinct types, coverage overlap and p
   assert.equal(measure(),null);
   assert.equal(done(s.missions),0);
   s.population=5;
-  s.grid=[{id:'mayor_residence'},{id:'occupied',anchor:0},{id:'house',residentialLevel:0},{id:'park'}];
+  s.grid=[{id:'town_office'},{id:'occupied',anchor:0},{id:'house',residentialLevel:0},{id:'park'}];
   assert.equal(measure(),0);
   assert.equal(s.missions.best.level,1);
   for(const key of ['homes','happy','plots','future'])assert.ok(!s.missions.best[key]);
@@ -187,4 +187,52 @@ test('bad saved entries do not grant fabricated rewards or hide unclaimed real g
   const before=copy(s);
   assert.ok(M.collect(s,'all',()=>true).error);
   assert.deepEqual(copy(s),before);
+});
+
+test('town office owns the gift and reward claims, preserving old town history across moves and rebuilding',()=>{
+  const state=town();
+  state.grid=[{id:'mayor_residence'}];
+  state.missions=M.clean({best:{solved:25},claimed:['solved-1']});
+  let open=false,saves=0;
+  const notices=[],gift={hidden:true,style:{},addEventListener(name,fn){this[name]=fn;}};
+  const dialog={open(){open=true;},isOpen:()=>open,notify:(n,built)=>notices.push([n,built])};
+  const ctx={state,MayorMissions:M,missionTypes:types,leisure:{total:0,byHome:new Map()},
+    document:{getElementById:()=>gift},createMayorDialog:()=>dialog,saveWritable:true,
+    infiniteResourcesEnabled:()=>false,townCloud:null,placementPreview:null,restrictedStarterStep:null,
+    starterGuideOpen:false,starterFinishPending:false,closeLeisureDetails(){},setMenuOpen(){},
+    save(){saves++;return true;},update:()=>refresh(),meshes:[{position:{x:-.5}},{position:{x:.5}}],
+    innerWidth:200,innerHeight:200,camera:{},THREE:{Vector3:class{
+      copy(p){this.x=p.x;this.y=this.z=0;}project(){this.y=0;}
+    }}};
+  const api=vm.runInNewContext(section('const mayorGift=','function update(){')+
+    '({updateMissions,positionMayorGift,claimMission})',ctx);
+  function refresh(){api.updateMissions({score:100,totalDemand:0});api.positionMayorGift();}
+  refresh();
+  state.solved=100;refresh();
+  assert.deepEqual(notices,[[1,false]]);
+  gift.click();assert.equal(open,false);assert.equal(gift.hidden,true);
+  assert.equal(M.summary(state.missions).pending.length,2);
+  state.grid.push({id:'town_office'});refresh();
+  assert.equal(gift.hidden,false);
+  assert.match(gift.style.transform,/translate\(150px,/);
+  gift.click();assert.equal(open,true);
+  assert.ok(api.claimMission('solved-1').error);
+  assert.equal(api.claimMission('solved-2').count,1);
+  state.grid[1]=null;refresh();
+  assert.equal(gift.hidden,true);
+  assert.ok(api.claimMission('all').error);
+  assert.equal(saves,1);
+  open=false;
+  state.missions=M.clean(copy(state.missions));
+  state.grid[0]={id:'town_office'};state.grid[1]={id:'mayor_residence'};refresh();
+  assert.match(gift.style.transform,/translate\(50px,/);
+  state.solved=1000;refresh();
+  assert.deepEqual(notices.at(-1),[1,true]);
+  state.selected='move';refresh();gift.click();
+  assert.equal(open,false);assert.equal(gift.hidden,true);
+  state.selected=null;refresh();gift.click();
+  assert.equal(api.claimMission('all').count,2);
+  assert.equal(gift.hidden,true);
+  assert.equal(saves,2);
+  assert.equal(M.summary(state.missions).pending.length,0);
 });

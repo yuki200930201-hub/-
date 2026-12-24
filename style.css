@@ -655,7 +655,7 @@ button.secondary{background:#e9eff4;color:#536273}
   .house-picker-preview{margin-top:4px}
 }
 
-/* 市長の邸宅と街ごとの実績 */
+/* 町役場と街ごとの実績 */
 #mayorGift{position:fixed;left:0;top:0;z-index:3;width:44px;height:44px;padding:4px;border:2px solid #fff6c5;border-radius:50%;background:linear-gradient(#fff9ce,#ffcf62);box-shadow:0 4px 9px #45240c55;cursor:pointer;touch-action:manipulation}
 #mayorGift svg{display:block;width:100%}
 #mayorGift::after{content:"";position:absolute;left:14px;bottom:-7px;border:6px solid transparent;border-bottom:0;border-top:7px solid #fff1aa}

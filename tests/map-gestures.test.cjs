@@ -536,3 +536,37 @@ test('the chosen road style applies only to new tiles and only on confirmation',
     assert.equal(r.state.grid[10],previous);
   }
 });
+
+test('all nine town office tiles and its visible roof open missions, but the residence and tools do not',()=>{
+  const grid=Array(15).fill(null),events=[];
+  const cells=[0,1,2,5,6,7,10,11,12];
+  grid[0]={id:'town_office'};
+  for(const i of cells.slice(1))grid[i]={id:'occupied',anchor:0};
+  grid[3]={id:'mayor_residence'};
+  const office={visible:true,userData:{cellIndex:0,buildingId:'town_office'}};
+  const villa={visible:true,userData:{cellIndex:3,buildingId:'mayor_residence'}};
+  let front=office;
+  const ctx={
+    state:{grid,selected:null},meshes:[office,null,null,villa],placementPreview:null,restrictedStarterStep:null,
+    inspectedLeisureAnchor:null,starterGuideSteps:[{tool:'road'}],landCellOpen:()=>true,
+    projectToMap:x=>({x}),mapIndexForWorld:p=>p.x,PRODUCTION_FACILITIES:new Set(),
+    TownLeisure:{byId:new Map()},RESIDENTIAL_LEVELS:{},INFRA_UNLOCK_LEVELS:{},
+    raycaster:{intersectObject:()=>[{}],intersectObjects:()=>[{object:front}]},
+    openTownMissions:()=>events.push('missions'),
+    place:i=>{if(ctx.state.selected)events.push([ctx.state.selected,i]);},
+    previewHit:()=>false,facilityMove:null,updatePlacementPreview:i=>events.push(['preview',i])
+  };
+  const tap=vm.runInNewContext(section('function resolveAnchor(','function clearBuilding(')+
+    section('function buildingHit(','function heldBuildingAt(')+
+    section('function handleMapTap(','function previewHit(')+'handleMapTap',ctx);
+  for(const i of cells)tap(i,0);
+  tap(3,0);
+  assert.deepEqual(events.splice(0),Array(10).fill('missions'));
+  front=villa;tap(3,0);
+  ctx.restrictedStarterStep=0;tap(1,0);
+  ctx.restrictedStarterStep=null;
+  ctx.state.selected='move';tap(6,0);
+  ctx.state.selected='bulldozer';tap(7,0);
+  ctx.placementPreview={};tap(5,0);
+  assert.deepEqual(events,[['move',6],['bulldozer',7],['preview',5]]);
+});

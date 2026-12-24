@@ -4072,7 +4072,7 @@ const missionTypes=new Map(BUILDINGS.map(b=>[b.id,{
   park:b.coverageType==='park',venue:b.coverageType==='entertainment'
 }]));
 const mayorGift=document.getElementById('mayorGift');
-let mayorAnchor=null,missionCount=null,missionReady=false,giftPoint=null,giftX,giftY;
+let officeAnchor=null,missionCount=null,missionReady=false,giftPoint=null,giftX,giftY;
 const mayorDialog=createMayorDialog({
   getProgress:()=>state.missions,claim:claimMission,blocked:missionBlockReason,
   materialName:k=>MATERIALS[k].name
@@ -4086,27 +4086,27 @@ function missionBlockReason(){
 function claimMission(id){
   const error=missionBlockReason();
   if(error)return {error};
-  if(!mayorDialog.isOpen()||state.grid[mayorAnchor]?.id!=='mayor_residence')return {error:'市長の邸宅を開き直してね。'};
+  if(!mayorDialog.isOpen()||state.grid[officeAnchor]?.id!=='town_office')return {error:'町役場を開き直してね。'};
   const result=MayorMissions.collect(state,id,()=>save(false,true));
   if(result.gain)update();
   return result;
 }
-function openMayor(){
+function openTownMissions(){
   if(state.selected||placementPreview||restrictedStarterStep!==null||mayorDialog.isOpen()||
-     state.grid[mayorAnchor]?.id!=='mayor_residence')return;
+     state.grid[officeAnchor]?.id!=='town_office')return;
   closeLeisureDetails();setMenuOpen(false);mayorDialog.open();
 }
-mayorGift.addEventListener('click',openMayor);
+mayorGift.addEventListener('click',openTownMissions);
 function updateMissions(satisfaction){
-  mayorAnchor=MayorMissions.measureTown(state,missionTypes,satisfaction,leisure);
+  officeAnchor=MayorMissions.measureTown(state,missionTypes,satisfaction,leisure);
   const {done,pending}=MayorMissions.summary(state.missions);
   if(missionCount!==null && done>missionCount && !starterGuideOpen && !starterFinishPending)
-    mayorDialog.notify(done-missionCount,mayorAnchor!==null);
+    mayorDialog.notify(done-missionCount,officeAnchor!==null);
   missionCount=done;missionReady=pending.length>0;
-  if(!missionReady||mayorAnchor===null)mayorGift.hidden=true;
+  if(!missionReady||officeAnchor===null)mayorGift.hidden=true;
 }
 function positionMayorGift(){
-  const mesh=meshes[mayorAnchor];
+  const mesh=meshes[officeAnchor];
   if(!missionReady||!mesh||state.selected||placementPreview||restrictedStarterStep!==null){
     if(!mayorGift.hidden)mayorGift.hidden=true;
     return;
@@ -4493,7 +4493,7 @@ btn.appendChild(requirement);
 btn.classList.add('new-infra-building');
 const badge=document.createElement('small');badge.className='new-infra-label';badge.textContent='✨ 新しく解放！';btn.appendChild(badge);
 }
-if(b.id==='mayor_residence'){
+if(b.id==='town_office'){
   const label=document.createElement('small');
   label.textContent='ミッション '+(missionCount??0)+' / '+MayorMissions.total;
   btn.appendChild(label);
@@ -8123,11 +8123,16 @@ function handleMapTap(clientX,clientY){
 const ground=projectToMap(clientX,clientY);
 let index=mapIndexForWorld(ground);
 if(ground&&!state.selected&&!placementPreview&&restrictedStarterStep===null){
-  // The visible roof can extend beyond the 4×3 plot. Only check occlusion on a roof hit.
-  const storage=meshes.find(m=>m?.userData.buildingId==='storage_center');
-  if(storage?.visible&&resolveAnchor(index)!==storage.userData.cellIndex&&
-     raycaster.intersectObject(storage,true).length&&buildingHit()===storage.userData.cellIndex){
-    index=storage.userData.cellIndex;
+  // A visible roof can project beyond the plot. Only check occlusion on a roof hit.
+  const plot=resolveAnchor(index);
+  for(const mesh of meshes){
+    if(!mesh?.visible)continue;
+    const {buildingId,cellIndex}=mesh.userData;
+    if(buildingId!=='storage_center'&&buildingId!=='town_office')continue;
+    if(plot!==cellIndex&&raycaster.intersectObject(mesh,true).length&&buildingHit()===cellIndex){
+      index=cellIndex;
+      break;
+    }
   }
 }
 if(index<0){toast('マップのマスをタップしてね');return;}
@@ -8151,7 +8156,7 @@ return;
 }
 if(!landCellOpen(index)){openLandDialog(landMap.plotAt(index));return;}
 if(item?.id==='bank'){openTownTax(anchor);return;}
-if(item?.id==='mayor_residence'){openMayor();return;}
+if(item?.id==='town_office'){openTownMissions();return;}
 if(item?.id==='storage_center'){openMaterialInventory();return;}
 const facility=TownLeisure.byId.get(item?.id);
 if(facility){showLeisureDetails(anchor,facility);return;}

@@ -352,7 +352,7 @@
     <button id="confirmLandExpansion" class="action" type="submit" disabled>8×8マスを解放する</button>
   </form>
 </dialog>
-<button id="mayorGift" type="button" hidden aria-label="市長の邸宅の報酬を受け取る" aria-controls="mayorDialog" aria-haspopup="dialog">
+<button id="mayorGift" type="button" hidden aria-label="町役場でミッション報酬を受け取る" aria-controls="mayorDialog" aria-haspopup="dialog">
   <svg viewBox="0 0 40 40" aria-hidden="true">
     <g fill="none" stroke="#ac4e26" stroke-width="3"><path d="M20 14C0 13 12 -6 20 14C28 -6 40 13 20 14Z"/></g>
     <rect x="5" y="15" width="30" height="21" rx="4" fill="#da4c32"/>
@@ -373,11 +373,11 @@
       <rect x="27" y="60" width="20" height="5" rx="1" fill="#ffdf80"/>
     </svg>
     <div class="mayor-title-block">
-      <h2 id="mayorTitle">市長の邸宅</h2>
+      <h2 id="mayorTitle">町役場</h2>
       <div class="mission-total"><span>ミッション <strong id="missionCount"></strong></span><b id="missionPercent"></b></div>
       <progress id="missionMeter" aria-label="全ミッションの達成率"></progress>
     </div>
-    <form method="dialog"><button class="close-menu" aria-label="市長の邸宅を閉じる" autofocus>×</button></form>
+    <form method="dialog"><button class="close-menu" aria-label="町役場を閉じる" autofocus>×</button></form>
   </header>
   <div class="mission-tools">
     <div class="mission-collection">
@@ -547,12 +547,12 @@
 <script src="town-tax.js?v=leisure-bonus-20261222"></script>
 <script src="leisure.js?v=leisure-move-20261222"></script>
 <script src="house-designs.js?v=patterns-20261222"></script>
-<script src="mayor-missions.js?v=bank-tax-20261224"></script>
-<script src="mayor-dialog.js?v=mayor-missions-20261222"></script>
+<script src="mayor-missions.js?v=town-missions-20261224"></script>
+<script src="mayor-dialog.js?v=town-missions-20261224"></script>
 <script src="tower-designs.js?v=tower-patterns-20261222"></script>
 <script src="smart-home-designs.js?v=smart-homes-20261222"></script>
 <script src="eco-tower-designs.js?v=eco-towers-20261222"></script>
 <script src="road-designs.js?v=road-signals-20261223"></script>
-<script src="game.js?v=bank-tax-20261224"></script>
+<script src="game.js?v=town-missions-20261224"></script>
 </body>
 </html>

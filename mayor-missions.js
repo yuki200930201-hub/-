@@ -1,5 +1,5 @@
 'use strict';
-// Stable topic + stage IDs belong to a town, independent of its residence and UI order.
+// Stable topic + stage IDs belong to a town, independent of buildings and UI order.
 const MayorMissions = (() => {
   const coins = [0, 1, 3, 5, 10, 20];
   const normal = [1, 2, 3, 4, 5], advanced = [2, 3, 3, 4, 5], expert = [3, 4, 4, 5, 5];
@@ -121,11 +121,11 @@ const MayorMissions = (() => {
   function measureTown(state,types,satisfaction,leisure) {
     const m=state.missions;
     const homeTypes=new Set(),services=new Set(),facilities=new Set(),parks=new Set(),venues=new Set(),stores=new Set();
-    let roads=0,homes=0,topHomes=0,future=0,topFacilities=0,both=0,residence=null;
+    let roads=0,homes=0,topHomes=0,future=0,topFacilities=0,both=0,office=null;
     state.grid.forEach((cell,i)=>{
       if (!cell || cell.id==='occupied') return;
       const id=cell.id;
-      if (id==='mayor_residence') {residence=i;return;}
+      if (id==='town_office') {office=i;return;}
       if (id==='road') {roads++;return;}
       const kind=types.get(id);
       if (!kind) return;
@@ -149,7 +149,7 @@ const MayorMissions = (() => {
       happy:homes && satisfaction.totalDemand>0 && satisfaction.score===100 ? state.population : 0,
       parks:parks.size,venues:venues.size,both,bonus:leisure.total,stores:stores.size};
     for (const [key,value] of Object.entries(values)) best(m,key,value);
-    return residence;
+    return office;
   }
   function summary(m) {
     const claimed=new Set(m.claimed),pending=[];

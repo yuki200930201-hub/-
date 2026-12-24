@@ -10,7 +10,7 @@ function createMayorDialog({getProgress,claim,blocked,materialName}) {
   const notice=document.getElementById('missionNotice');
   const expanded=new Set();
   const format=n=>n.toLocaleString('ja-JP',{maximumFractionDigits:2});
-  let filter='all',timer,order=[],waitingFor=null,queued=0,hasHome=false;
+  let filter='all',timer,order=[],waitingFor=null,queued=0,hasOffice=false;
   const tips={
     solved:'通常工場の英単語とハイテク工場の長文を合わせた正解数。',
     streak:'両方の工場での最高連続正解数。間違えると連続記録は最初から。',
@@ -166,12 +166,12 @@ function createMayorDialog({getProgress,claim,blocked,materialName}) {
     if (!queued) return;
     notice.replaceChildren();
     element(notice,'span','','🏆 ミッション'+queued+'件達成！');
-    element(notice,'span','',hasHome?'邸宅で受け取ろう':'市長の邸宅を建てよう');
+    element(notice,'span','',hasOffice?'町役場で受け取ろう':'町役場を建てよう');
     queued=0;
     notice.hidden=false;timer=setTimeout(dismissNotice,3000);
   }
-  function notify(n,hasResidence) {
-    queued+=n;hasHome=hasResidence;
+  function notify(n,officeBuilt) {
+    queued+=n;hasOffice=officeBuilt;
     if (waitingFor) return;
     clearTimeout(timer);
     timer=setTimeout(showNotice,0);
