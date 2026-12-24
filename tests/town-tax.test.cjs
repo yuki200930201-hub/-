@@ -74,3 +74,46 @@ test('frequent collection keeps tiny boosts without rounding each tick',()=>{
   }
   assert.equal(paid,401);
 });
+
+test('bank owns tax accrual, map tap and collection while keeping the previous balance and mission history',()=>{
+  const game=fs.readFileSync(require.resolve('../game.js'),'utf8');
+  const slice=(a,b)=>game.slice(game.indexOf(a),game.indexOf(b,game.indexOf(a)));
+  const elements=new Map();
+  const state={grid:[{id:'town_office'},{id:'bank'}],coin:3,
+    tax:{at:now,cap:8,units:8*48},missions:{tax:2}};
+  let index=0,clock=now+p*48,saveOk=true,unlimited=false;
+  const ctx={state,Date:{now:()=>clock},MAP_COLS:1,TOWN_TAX:tax,
+    TownLeisure:{summarize:()=>({total:0}),byId:new Map()},
+    document:{getElementById:id=>{
+      if(!elements.has(id))elements.set(id,{open:false,addEventListener(name,fn){this[name]=fn;},
+        showModal(){this.open=true;},hide(){this.open=false;this.close?.();}});
+      return elements.get(id);
+    }},
+    setMenuOpen(){},setInterval(){return 1;},clearInterval(){},save:()=>saveOk,update(){},toast(){},
+    saveWritable:true,infiniteResourcesEnabled:()=>unlimited,
+    infiniteResourcesModeLabel:()=>'無限モード',
+    MayorMissions:{increment:(old,key,n)=>({...old,[key]:old[key]+n})},
+    projectToMap:()=>({x:0,z:0}),mapIndexForWorld:()=>index,meshes:[],getMapIndexAt:()=>index,placementPreview:null,resolveAnchor:i=>i,inspectedLeisureAnchor:null,
+    restrictedStarterStep:null,landCellOpen:()=>true,PRODUCTION_FACILITIES:new Set(),
+    RESIDENTIAL_LEVELS:{},INFRA_UNLOCK_LEVELS:{},place(){}};
+  vm.runInNewContext(slice('const taxDialog=', 'function bindTradeCenter(')+
+    slice('function handleMapTap(', '\nfunction '),ctx);
+  const dialog=elements.get('taxDialog');
+  ctx.handleMapTap(0,0);assert.equal(dialog.open,false,'town office no longer opens tax');
+  index=1;ctx.handleMapTap(0,0);assert.equal(dialog.open,true,'bank opens tax');
+  assert.equal(elements.get('taxAmount').textContent,'受け取れる税収：8 コイン');
+  // A failed save or infinite mode must not spend or duplicate the balance.
+  saveOk=false;elements.get('taxCollect').click();assert.equal(state.coin,3);assert.equal(state.missions.tax,2);
+  saveOk=true;unlimited=true;elements.get('taxCollect').click();assert.equal(state.coin,3);
+  unlimited=false;elements.get('taxCollect').click();assert.equal(state.coin,11);assert.equal(state.missions.tax,10);
+  elements.get('taxCollect').click();assert.equal(state.coin,11);
+  dialog.hide();
+  // Use the actual game's accrual predicate with a town office alone, then both facilities.
+  const accrual=game.match(/const taxable=.*?;/)[0]+'\n taxable';
+  state.grid=[{id:'town_office'}];assert.equal(vm.runInNewContext(accrual,{state}),false);
+  const paused=tax.reconcile({at:now,cap:8,units:0},now+p*24,false,8);
+  assert.equal(tax.quote(paused,now+p*144).amount,4);
+  state.grid.push({id:'bank'});assert.equal(vm.runInNewContext(accrual,{state}),true);
+  const resumed=tax.reconcile(paused,now+p*144,true,8);
+  assert.equal(tax.quote(resumed,now+p*150).amount,5);
+});

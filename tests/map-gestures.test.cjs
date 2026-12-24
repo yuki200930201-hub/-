@@ -55,7 +55,7 @@ test('the storage center opens the existing inventory from all 12 cells and the 
   const cells=[0,1,2,3,6,7,8,9,12,13,14,15];
   grid[0]={id:'storage_center'};
   for(const i of cells.slice(1))grid[i]={id:'occupied',anchor:0};
-  grid[4]={id:'town_office'};
+  grid[4]={id:'bank'};
   const storage={visible:true,userData:{buildingId:'storage_center',cellIndex:0}};
   let front=storage;
   const ctx={

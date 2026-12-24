@@ -2715,7 +2715,7 @@ document.getElementById('taxStatus').textContent=!saveWritable?'セーブを読�
 taxCollect.disabled=!saveWritable||infiniteResourcesEnabled()||tax.amount===0;
 }
 function openTownTax(anchor){
-if(state.grid[anchor]?.id!=='town_office'||taxDialog.open)return;
+if(state.grid[anchor]?.id!=='bank'||taxDialog.open)return;
 setMenuOpen(false);taxAnchor=anchor;
 renderTownTax();taxDialog.showModal();
 clearInterval(taxTimer);taxTimer=setInterval(renderTownTax,15000);
@@ -2724,7 +2724,7 @@ taxDialog.addEventListener('close',()=>{
  if(!taxDialog.open){clearInterval(taxTimer);taxTimer=null;taxAnchor=null;}
 });
 taxCollect.addEventListener('click',()=>{
-if(!taxDialog.open||state.grid[taxAnchor]?.id!=='town_office'||!saveWritable||infiniteResourcesEnabled())return;
+if(!taxDialog.open||state.grid[taxAnchor]?.id!=='bank'||!saveWritable||infiniteResourcesEnabled())return;
 const result=TOWN_TAX.collect(state.tax,Date.now());
 if(!result.amount||!Number.isSafeInteger(state.coin+result.amount))return;
 const previousTax=state.tax,previousCoin=state.coin,previousMissions=state.missions;
@@ -4146,7 +4146,7 @@ const satisfaction=calculateResidentSatisfaction({water,power,police,sewage,heal
 leisure=TownLeisure.summarize(water.homes,state.grid,MAP_COLS);
 updateMissions(satisfaction);
 updateSatisfactionDisplay(satisfaction);
-const taxable=state.grid.some(item=>item?.id==='town_office');
+const taxable=state.grid.some(item=>item?.id==='bank');
 baseTax=TOWN_TAX.cap(state.population,satisfaction.score);
 state.tax=TOWN_TAX.reconcile(state.tax,Date.now(),taxable,TOWN_TAX.cap(state.population,satisfaction.score,leisure.total));
 if(taxDialog.open)renderTownTax();
@@ -8150,7 +8150,7 @@ if(target==='factory'&&item?.id==='factory')startFactoryQuiz(anchor);
 return;
 }
 if(!landCellOpen(index)){openLandDialog(landMap.plotAt(index));return;}
-if(item?.id==='town_office'){openTownTax(anchor);return;}
+if(item?.id==='bank'){openTownTax(anchor);return;}
 if(item?.id==='mayor_residence'){openMayor();return;}
 if(item?.id==='storage_center'){openMaterialInventory();return;}
 const facility=TownLeisure.byId.get(item?.id);

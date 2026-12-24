@@ -53,7 +53,7 @@ const MayorMissions = (() => {
   town('stores','商店街のにぎわい','🏪','加工店舗を{}種類そろえる','種類',[1,3,5,7,9],normal,'wood');
   town('craft','ものづくりの街','🛠️','加工店舗で{}回生産する','回',[1,10,50,100,300],normal,'wood');
   town('trade','貿易の達人','📦','貿易センターで{}回交換する','回',[1,5,15,30,75],advanced,'wood','medals');
-  town('tax','豊かな財政','🪙','町役場で税収を合計{}コイン受け取る','枚',[1,25,100,500,2000],advanced,'wood');
+  town('tax','豊かな財政','🪙','銀行で税収を合計{}コイン受け取る','枚',[1,25,100,500,2000],advanced,'wood');
 
   const limits = Object.fromEntries(themes.map(t=>[t.key,t.stages.at(-1).target]));
   const total = themes.reduce((n,t)=>n+t.stages.length,0);
