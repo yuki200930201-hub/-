@@ -48,6 +48,8 @@ test('move models use the saved facade, variation, seed and level, including plo
     ['house',32,4,'brick','C']);
   assert.deepEqual(model({id:'tower',seed:76,residentialLevel:3,towerDesign:'marina',towerPattern:'D'},7),
     ['tower',76,3,'marina','D']);
+  assert.deepEqual(model({id:'future_home',seed:52,residentialLevel:5,smartHomeDesign:'ring',smartHomePattern:'E'},7),
+    ['future_home',52,5,'ring','E']);
   assert.deepEqual(model({id:'future_home',residentialLevel:0,smartHomeDesign:'garden'},7),
     ['future_home',8,0,'garden',undefined]);
   assert.deepEqual(model({id:'eco_tower',residentialLevel:5,ecoTowerDesign:'wind'},7),

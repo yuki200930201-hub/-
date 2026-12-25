@@ -3656,7 +3656,7 @@ if(confirm)confirm.disabled=!result.valid||dragging;
 }
 // Render the saved building the same way on the map and while moving it.
 function makePlacedBuilding(item,anchor){
-const pattern=item.id==='tower'?item.towerPattern:item.housePattern;
+const pattern=homePattern(item);
 return makeBuilding(item.id,item.seed||anchor+1,residentialLevel(item),homeDesignId(item),pattern);
 }
 function startBuildingPlacement(b,source=null,designId=null){
@@ -4199,6 +4199,8 @@ if(normalizedId==='mega_tower'&&TownMegaTowers.byId.has(item.megaTowerDesign)){
 }
 if(normalizedId==='future_home'&&TownSmartHomes.byId.has(item.smartHomeDesign)){
   cell.smartHomeDesign=item.smartHomeDesign;
+  // The previously selectable smart homes are exactly pattern A.
+  cell.smartHomePattern=TownSmartHomes.patterns.includes(item.smartHomePattern)?item.smartHomePattern:'A';
 }
 if(normalizedId==='tower'&&TownTowers.byId.has(item.towerDesign)){
   cell.towerDesign=item.towerDesign;
@@ -4402,6 +4404,11 @@ function homeDesignId(item){
   if(item.id==='tower')return item.towerDesign;
   if(item.id==='house')return item.houseDesign;
 }
+function homePattern(item){
+  if(item.id==='future_home')return item.smartHomePattern;
+  if(item.id==='tower')return item.towerPattern;
+  if(item.id==='house')return item.housePattern;
+}
 function openHousePicker(type='house'){
   const catalog=homeCatalog(type);
   if(!catalog)return;
@@ -4416,6 +4423,8 @@ function openHousePicker(type='house'){
     :'種類を選ぶと、5パターンからランダムに1つ決まるよ。配置前に地図で見てみよう！';
   document.getElementById('housePickerNote').textContent=direct
     ?'敷地は3×3マス。どの種類も費用・人口・需要は同じ。Lv.0の予定地からLv.5まで選んだ種類を引き継ぐよ。'
+    :type==='future_home'
+    ?'見本はパターンA。敷地は3×3マスで、費用・人口・需要は共通。予定地からLv.5まで同じパターンで成長するよ。'
     :tower
     ?'画像は成長の一例。Lv.0の予定地からLv.5まで同じ外観パターンが続くよ。どのビルも2×2マスで費用・人口・需要は同じ。'
     :'敷地は2×2マス。どの家も費用・人口・需要は同じで、決まったパターンをLv.5まで引き継ぐよ。';
@@ -8565,7 +8574,7 @@ const current=residentialStats(item,b),next=target===1?{...b,playerLevel:require
 const catalog=homeCatalog(item.id);
 const design=catalog?.byId.get(homeDesignId(item));
 const name=design?.name??b.name;
-const appearance=design&&catalog.resolve?.(design,item.id==='tower'?item.towerPattern:item.housePattern);
+const appearance=design&&catalog.resolve?.(design,homePattern(item));
 const patternLine=appearance?.label?'外観 '+appearance.pattern+'　'+appearance.label:'';
 const title=name+(level===0?'の建設予定地':'')+' Lv.'+level;
 const stats='人口 '+current.pop+'人 ／ サービス需要 '+current.serviceDemand;
@@ -8699,7 +8708,10 @@ for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)footprint.push((row+dr)*
 const cost=constructionCost(b);if(!pay(cost))return false;state.population+=RESIDENTIAL_LEVELS[b.id]?0:b.pop;
 const seed=Number.isInteger(seedOverride)?seedOverride:Math.floor(Math.random()*2147483646)+1;
 state.grid[i]={id:b.id,seed,constructionCost:infiniteResourcesEnabled()?{}:cost};
-if(b.id==='future_home')state.grid[i].smartHomeDesign=designId;
+if(b.id==='future_home'){
+  state.grid[i].smartHomeDesign=designId;
+  state.grid[i].smartHomePattern=TownSmartHomes.patterns.includes(pattern)?pattern:TownSmartHomes.drawPattern();
+}
 if(b.id==='eco_tower')state.grid[i].ecoTowerDesign=designId;
 if(b.id==='mega_tower')state.grid[i].megaTowerDesign=designId;
 if(b.id==='tower'){
