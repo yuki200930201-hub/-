@@ -4066,6 +4066,15 @@ update();
 save(false);
 }
 // Only completed actions and restored towns reach this path. Preview meshes never vote.
+const openAchievements=TownAchievements.createDialog();
+let achievements=null;
+function updateAchievements(){
+  const next=TownAchievements.earned(state.missions.best);
+  // Initial load and switching towns establish the baseline without replaying old notices.
+  if(achievements&&next.length>achievements.length&&!starterGuideOpen&&!starterFinishPending)
+    mayorDialog.notifyAchievements(next.filter(b=>!achievements.includes(b)));
+  achievements=next;
+}
 const missionTypes=new Map(BUILDINGS.map(b=>[b.id,{
   home:!!RESIDENTIAL_LEVELS[b.id],future:!!FUTURE_UPGRADE_ITEM[b.id],
   service:infrastructureCapacityKey(b),store:STORE_BY_ID.has(b.id),
@@ -4145,6 +4154,7 @@ const sewage=calculateSewageSupply();const sewageSummary=document.getElementById
 const satisfaction=calculateResidentSatisfaction({water,power,police,sewage,health,fire,garbage});
 leisure=TownLeisure.summarize(water.homes,state.grid,MAP_COLS);
 updateMissions(satisfaction);
+updateAchievements();
 updateSatisfactionDisplay(satisfaction);
 const taxable=state.grid.some(item=>item?.id==='bank');
 baseTax=TOWN_TAX.cap(state.population,satisfaction.score);
@@ -4276,7 +4286,7 @@ if(raw!==null)applyTownSave(JSON.parse(raw));
 // アカウントの街とゲストの街を切り替える。既存のセーブ移行処理を共有する。
 function refreshSwitchedTown(){
 roadDesign=TownRoads.designs[0];
-missionCount=null;mayorDialog.dismissNotice();mayorGift.hidden=true;
+achievements=null;missionCount=null;mayorDialog.dismissNotice();mayorGift.hidden=true;
 factoryDecks.clear();
 closeLeisureDetails();
 clearPlacementPreview();closeActionConfirm();setFactoryQuizOpen(false);
@@ -4492,6 +4502,11 @@ btn.appendChild(requirement);
 }else if(state.infraGuideFocus.includes(b.id)){
 btn.classList.add('new-infra-building');
 const badge=document.createElement('small');badge.className='new-infra-label';badge.textContent='✨ 新しく解放！';btn.appendChild(badge);
+}
+if(b.id==='mayor_residence'){
+  const label=document.createElement('small');
+  label.textContent='実績 '+(achievements?.length??0)+' / '+TownAchievements.badges.length;
+  btn.appendChild(label);
 }
 if(b.id==='town_office'){
   const label=document.createElement('small');
@@ -8128,7 +8143,7 @@ if(ground&&!state.selected&&!placementPreview&&restrictedStarterStep===null){
   for(const mesh of meshes){
     if(!mesh?.visible)continue;
     const {buildingId,cellIndex}=mesh.userData;
-    if(buildingId!=='storage_center'&&buildingId!=='town_office')continue;
+    if(buildingId!=='storage_center'&&buildingId!=='town_office'&&buildingId!=='mayor_residence')continue;
     if(plot!==cellIndex&&raycaster.intersectObject(mesh,true).length&&buildingHit()===cellIndex){
       index=cellIndex;
       break;
@@ -8157,6 +8172,10 @@ return;
 if(!landCellOpen(index)){openLandDialog(landMap.plotAt(index));return;}
 if(item?.id==='bank'){openTownTax(anchor);return;}
 if(item?.id==='town_office'){openTownMissions();return;}
+if(item?.id==='mayor_residence'){
+  closeLeisureDetails();setMenuOpen(false);mayorDialog.dismissNotice();
+  openAchievements(state.missions.best);return;
+}
 if(item?.id==='storage_center'){openMaterialInventory();return;}
 const facility=TownLeisure.byId.get(item?.id);
 if(facility){showLeisureDetails(anchor,facility);return;}

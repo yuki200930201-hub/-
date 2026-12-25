@@ -11,6 +11,7 @@ function createMayorDialog({getProgress,claim,blocked,materialName}) {
   const expanded=new Set();
   const format=n=>n.toLocaleString('ja-JP',{maximumFractionDigits:2});
   let filter='all',timer,order=[],waitingFor=null,queued=0,hasOffice=false;
+  const newBadges=[];
   const tips={
     solved:'通常工場の英単語とハイテク工場の長文を合わせた正解数。',
     streak:'両方の工場での最高連続正解数。間違えると連続記録は最初から。',
@@ -154,7 +155,7 @@ function createMayorDialog({getProgress,claim,blocked,materialName}) {
   });
   function dismissNotice() {
     waitingFor?.removeEventListener('close',showNotice);
-    waitingFor=null;queued=0;clearTimeout(timer);notice.hidden=true;
+    waitingFor=null;queued=0;newBadges.length=0;clearTimeout(timer);notice.hidden=true;
   }
   function open() {
     dismissNotice();expanded.clear();filter='all';render(true);dialog.showModal();list.scrollTop=0;
@@ -163,18 +164,33 @@ function createMayorDialog({getProgress,claim,blocked,materialName}) {
     // A native modal would cover the notice. Combine any unlocks until it closes.
     waitingFor=document.querySelector('dialog[open]');
     if (waitingFor) {waitingFor.addEventListener('close',showNotice,{once:true});return;}
-    if (!queued) return;
+    if (!queued&&!newBadges.length) return;
     notice.replaceChildren();
-    element(notice,'span','','🏆 ミッション'+queued+'件達成！');
-    element(notice,'span','',hasOffice?'町役場で受け取ろう':'町役場を建てよう');
-    queued=0;
+    if (newBadges.length) {
+      const first=newBadges[0];
+      const others=newBadges.length>1?' ほか'+(newBadges.length-1)+'件':'';
+      element(notice,'div','badge-notice',first.icon+' 実績獲得「'+first.name+'」'+others);
+      newBadges.length=0;
+    }
+    if (queued) {
+      element(notice,'span','','🏆 ミッション'+queued+'件達成！');
+      element(notice,'span','',hasOffice?'町役場で受け取ろう':'町役場を建てよう');
+      queued=0;
+    }
     notice.hidden=false;timer=setTimeout(dismissNotice,3000);
   }
-  function notify(n,officeBuilt) {
-    queued+=n;hasOffice=officeBuilt;
+  function queueNotice() {
     if (waitingFor) return;
     clearTimeout(timer);
     timer=setTimeout(showNotice,0);
   }
-  return {open,notify,dismissNotice,isOpen:()=>dialog.open};
+  function notify(n,officeBuilt) {
+    queued+=n;hasOffice=officeBuilt;
+    queueNotice();
+  }
+  function notifyAchievements(badges) {
+    newBadges.push(...badges);
+    queueNotice();
+  }
+  return {open,notify,notifyAchievements,dismissNotice,isOpen:()=>dialog.open};
 }

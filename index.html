@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=road-signals-20261223">
+<link rel="stylesheet" href="style.css?v=achievements-20261225">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -360,6 +360,42 @@
     <path d="M16 12H24V36H16Z" fill="#ffe080"/>
   </svg>
 </button>
+<dialog id="achievementDialog" class="hud-dialog" aria-labelledby="achievementTitle">
+  <header class="badge-banner">
+    <svg class="badge-crest" viewBox="0 0 82 92" aria-hidden="true">
+      <path fill="#cd5a41" d="M22 42 9 86l15-6 8 11 12-42 9 42 9-11 13 6-14-44Z"/>
+      <circle cx="41" cy="37" r="35" fill="#ffdb83" stroke="#c78e3e" stroke-width="3"/>
+      <circle cx="41" cy="37" r="28" fill="#263958" stroke="#fff0b4" stroke-width="2"/>
+      <path fill="#ffce6a" d="m23 27 10 8 8-14 8 14 10-8-4 19H27Zm5 22h26v4H28Z"/>
+      <path fill="#fff4c8" d="m41 35 4 5-4 4-4-4Z"/>
+    </svg>
+    <div class="badge-progress">
+      <span>市長の邸宅</span>
+      <h2 id="achievementTitle">実績コレクション</h2>
+      <div><strong id="achievementCount"></strong><b id="achievementPercent"></b></div>
+      <progress id="achievementMeter" aria-label="実績の獲得率"></progress>
+    </div>
+    <form method="dialog"><button class="close-menu" aria-label="実績を閉じる" autofocus>×</button></form>
+  </header>
+  <div class="badge-tools">
+    <div id="achievementTabs" role="group" aria-label="実績のカテゴリ">
+      <button type="button" data-category="all">すべて</button>
+      <button type="button" data-category="study">英語学習</button>
+      <button type="button" data-category="town">街づくり</button>
+      <button type="button" data-category="combo">総合</button>
+    </div>
+    <div class="badge-options">
+      <strong id="achievementSummary" role="status"></strong>
+      <select id="achievementStatus" aria-label="実績の獲得状況">
+        <option value="all">すべて表示</option>
+        <option value="locked">未獲得のみ</option>
+        <option value="earned">獲得済みのみ</option>
+      </select>
+    </div>
+  </div>
+  <div class="badge-scroll" tabindex="0" role="region" aria-label="実績一覧" id="achievementList"></div>
+  <p class="badge-hint">街の最高記録や累計がすべての条件に届くと、自動で獲得できます。</p>
+</dialog>
 <dialog id="mayorDialog" class="hud-dialog" aria-labelledby="mayorTitle">
   <header class="mayor-header">
     <svg class="mayor-trophy" viewBox="0 0 74 74" aria-hidden="true">
@@ -548,11 +584,12 @@
 <script src="leisure.js?v=leisure-move-20261222"></script>
 <script src="house-designs.js?v=patterns-20261222"></script>
 <script src="mayor-missions.js?v=town-missions-20261224"></script>
-<script src="mayor-dialog.js?v=town-missions-20261224"></script>
+<script src="mayor-dialog.js?v=achievements-20261225"></script>
+<script src="achievements.js?v=achievements-20261225"></script>
 <script src="tower-designs.js?v=tower-patterns-20261222"></script>
 <script src="smart-home-designs.js?v=smart-homes-20261222"></script>
 <script src="eco-tower-designs.js?v=eco-towers-20261222"></script>
 <script src="road-designs.js?v=road-signals-20261223"></script>
-<script src="game.js?v=town-missions-20261224"></script>
+<script src="game.js?v=achievements-20261225"></script>
 </body>
 </html>
