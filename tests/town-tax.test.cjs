@@ -2,6 +2,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const tax=vm.runInNewContext(fs.readFileSync(require.resolve('../town-tax.js'),'utf8')+'\nTOWN_TAX');
+const CityStats=vm.runInNewContext(fs.readFileSync(require.resolve('../city-stats.js'),'utf8')+'\nCityStats');
 const now=1_800_000_000_000,p=tax.periodMs;
 const fresh=()=>tax.reconcile(null,now,true,tax.cap(100,80));
 assert.equal(tax.cap(100,80),8);
@@ -79,10 +80,10 @@ test('bank owns tax accrual, map tap and collection while keeping the previous b
   const game=fs.readFileSync(require.resolve('../game.js'),'utf8');
   const slice=(a,b)=>game.slice(game.indexOf(a),game.indexOf(b,game.indexOf(a)));
   const elements=new Map();
-  const state={grid:[{id:'town_office'},{id:'bank'}],coin:3,
+  const state={history:CityStats.clean(),grid:[{id:'town_office'},{id:'bank'}],coin:3,
     tax:{at:now,cap:8,units:8*48},missions:{tax:2}};
   let index=0,clock=now+p*48,saveOk=true,unlimited=false,missionsOpened=0;
-  const ctx={state,openTownMissions(){missionsOpened++;},Date:{now:()=>clock},MAP_COLS:1,TOWN_TAX:tax,
+  const ctx={state,CityStats,openTownMissions(){missionsOpened++;},Date:{now:()=>clock},MAP_COLS:1,TOWN_TAX:tax,
     TownLeisure:{summarize:()=>({total:0}),byId:new Map()},
     document:{getElementById:id=>{
       if(!elements.has(id))elements.set(id,{open:false,addEventListener(name,fn){this[name]=fn;},
@@ -107,8 +108,10 @@ test('bank owns tax accrual, map tap and collection while keeping the previous b
   // A failed save or infinite mode must not spend or duplicate the balance.
   saveOk=false;elements.get('taxCollect').click();assert.equal(state.coin,3);assert.equal(state.missions.tax,2);
   saveOk=true;unlimited=true;elements.get('taxCollect').click();assert.equal(state.coin,3);
+  assert.equal(state.history.receipts.length,0);
   unlimited=false;elements.get('taxCollect').click();assert.equal(state.coin,11);assert.equal(state.missions.tax,10);
   elements.get('taxCollect').click();assert.equal(state.coin,11);
+  assert.equal(JSON.stringify(state.history.receipts),JSON.stringify([[clock,8]]));
   dialog.hide();
   // Use the actual game's accrual predicate with a town office alone, then both facilities.
   const accrual=game.match(/const taxable=.*?;/)[0]+'\n taxable';
