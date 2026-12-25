@@ -39,6 +39,21 @@
     }
     return {all,next};
   }
-  const api={isReading,clean,create};
+  // A live review carries its own question. Rebuild the grade-specific ID
+  // from the text so reloads and interrupted requests cannot mix grades.
+  function liveRow(key,{passage,answer,choices}){
+    if(typeof passage!=='string'||passage.length>1000||!/^[A-Za-z0-9 _,.!?;:'"()-]+$/.test(passage)||
+      !/^[^_]*___[^_]*$/.test(passage)||!/[.!?]$/.test(passage))return null;
+    let code=0;
+    for(const ch of passage)code=(Math.imul(code,31)+ch.charCodeAt(0))>>>0;
+    const row=['ai-reading-live-'+key+'-'+code.toString(36),answer,choices,passage];
+    return isReading(row)?row:null;
+  }
+  function isLive(key,row){
+    if(!isReading(row))return false;
+    const [id,answer,choices,passage]=row;
+    return liveRow(key,{passage,answer,choices})?.[0]===id;
+  }
+  const api={isReading,clean,create,liveRow,isLive};
   if(typeof module==='object'&&module.exports)module.exports=api;else root.READING_PACK=api;
 })(globalThis);

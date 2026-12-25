@@ -2119,6 +2119,12 @@ const readingDecks=new Map(READING_LEVELS.map((level,index)=>[
   level.key,index===0?READING_PACK.create(globalThis.AI_READING_BANK,HIGH_TECH_QUIZ):READING_PACK.create(globalThis.GRADED_READING_BANK?.[index-1],[])
 ]));
 let readingTier=0;
+const readingAI=globalThis.TownReadingAI?.create(READING_LEVELS,readingDecks,READING_PACK);
+let readingRequest=null;
+function cancelReadingRequest(){
+  readingRequest?.abort();
+  readingRequest=null;
+}
 function renderReadingTiers(k,isReading){
   const root=document.getElementById('readingTiers');
   root.replaceChildren();root.hidden=!isReading;
@@ -2127,12 +2133,12 @@ function renderReadingTiers(k,isReading){
     const button=document.createElement('button');
     button.type='button';button.dataset.readingTier=String(index);
     button.textContent=level.label;
-    button.disabled=readingDecks.get(level.key).all.length<4;
+    button.disabled=!readingAI&&readingDecks.get(level.key).all.length<4;
     button.setAttribute('aria-pressed',String(index===readingTier));
     const amount=document.createElement('small');amount.textContent='＋'+level.reward+'個';
     button.append(amount);
     button.addEventListener('click',()=>{
-      if(index===readingTier||button.disabled||state.activeMaterial!==k||activeProductionFacility()!==HIGH_TECH_FACTORY.id)return;
+      if(button.disabled||state.activeMaterial!==k||activeProductionFacility()!==HIGH_TECH_FACTORY.id)return;
       readingTier=index;nextQuiz();
       root.children[index]?.focus({preventScroll:true});
     });
@@ -2150,9 +2156,10 @@ const bank=readingDecks.get(key)?.all??FACTORY_WORDS.slice((key-1)*WORDS_PER_TIE
 const valid=new Set(bank.map(q=>q[0]));
 const queue=[];
 for(const row of rows){
-if(!valid.has(row?.prompt)||!Number.isInteger(row.left)||row.left<0||row.left>REVIEW_GAP)continue;
-valid.delete(row.prompt);
-queue.push({prompt:row.prompt,left:row.left});
+if(!Number.isInteger(row?.left)||row.left<0||row.left>REVIEW_GAP)continue;
+const live=readingDecks.has(key)&&READING_PACK.isLive(key,row.reading)&&row.prompt===row.reading[0];
+if((!live&&!valid.has(row.prompt))||queue.some(q=>q.prompt===row.prompt))continue;
+queue.push(live?{prompt:row.prompt,left:row.left,reading:row.reading}:{prompt:row.prompt,left:row.left});
 if(queue.length===REVIEW_GAP+1)break;
 }
 queues[key]=queue;
@@ -2202,7 +2209,7 @@ if(!correct)state.mastery[number]=[Math.max(1,level-1),now];
 else if(level<2)state.mastery[number]=[2,now];
 else if(promotionReady(level,since,now))state.mastery[number]=[level+1,now];
 }
-function recordQuizAnswer(key,prompt,correct){
+function recordQuizAnswer(key,prompt,correct,reading){
 if(!readingDecks.has(key))updateMastery(wordNumbers.get(prompt),correct);
 if(!correct&&!readingDecks.has(key)){
 const list=state.wordMistakes;
@@ -2214,7 +2221,11 @@ const queue=state.reviews[key]??=[];
 const index=queue.findIndex(entry=>entry.prompt===prompt);
 if(index!==-1)queue.splice(index,1);
 for(const entry of queue)entry.left=Math.max(0,entry.left-1);
-if(!correct)queue.push({prompt,left:REVIEW_GAP});
+if(!correct){
+  const review={prompt,left:REVIEW_GAP};
+  if(readingDecks.has(key)&&READING_PACK.isLive(key,reading))review.reading=reading;
+  queue.push(review);
+}
 }
 function nextFactoryWord(tier,pending=[],due=null){
 const now=Date.now(),start=(tier-1)*WORDS_PER_TIER;
@@ -3035,7 +3046,7 @@ refreshResidentialServiceStatus();
 let pendingProduction=null;
 function setFactoryQuizOpen(open){
 const panel=document.getElementById('factoryQuizPanel');panel.classList.toggle('open',open);panel.setAttribute('aria-hidden',String(!open));
-if(!open){closeProductionConfirm();state.activeFactory=null;state.activeMaterial=null;state.current=null;state.answered=true;}
+if(!open){cancelReadingRequest();closeProductionConfirm();state.activeFactory=null;state.activeMaterial=null;state.current=null;state.answered=true;}
 }
 function activeProductionFacility(){
 const id=Number.isInteger(state.activeFactory)?state.grid[state.activeFactory]?.id:null;
@@ -3152,6 +3163,7 @@ const id=Number.isInteger(anchor)?state.grid[anchor]?.id:null;
 if(!PRODUCTION_FACILITIES.has(id))return;
 const b=BUILDINGS.find(building=>building.id===id),level=requiredConstructionLevel(b);
 if(state.level<level){toast(b.name+'は街 Lv.'+level+' で利用できるよ');return;}
+cancelReadingRequest();
 state.selected=null;updateToolStatus();setMenuOpen(false);state.activeFactory=anchor;state.activeMaterial=null;state.current=null;
 document.getElementById('factoryQuizTitle').textContent=b.emoji+' '+b.name;
 document.getElementById('productionSubtitle').textContent=id===HIGH_TECH_FACTORY.id?'英語の長文穴埋めに正解して建材を作る':id==='factory'?'素材を選択して英語クイズに挑戦':'必要なものをそろえて商品を作る';
@@ -8748,27 +8760,60 @@ clearBuilding(anchor);toast('建物を撤去！ 返金：'+(Object.keys(refund).
 refreshTownLevel();
 sync();update();save(false);
 }
-function nextQuiz(){
+function showReadingProgress(k,level){
+  state.current=null;state.answered=true;
+  document.getElementById('factoryQuizContent').classList.add('reading-quiz');
+  const heading=document.getElementById('quizHeading');
+  heading.textContent='📖 英語の長文穴埋め ｜ '+level.label+'目安';
+  document.getElementById('quizHint').textContent='生産：'+MATERIALS[k].name+' ｜ 正解で建材 ＋'+level.reward+'個';
+  document.getElementById('quizPrompt').textContent='';
+  document.getElementById('quizPassage').hidden=true;
+  document.getElementById('question').hidden=true;
+  document.getElementById('speak').disabled=true;
+  document.getElementById('next').disabled=true;
+  document.getElementById('answers').replaceChildren();
+  document.getElementById('feedback').textContent='AIが長文問題を作っています…';
+  heading.scrollIntoView({block:'start'});
+}
+async function nextQuiz(){
 const facility=activeProductionFacility(),k=state.activeMaterial;
 if(!quizBasedFactory(facility)||PRODUCTION_CATALOG[k]?.facility!==facility||!resourceUnlocked(k)||!starterGuideAllowsMaterial(k))return;
+cancelReadingRequest();
 const long=facility===HIGH_TECH_FACTORY.id;
 const level=long?READING_LEVELS[readingTier]:null;
 const pending=state.reviews[level?.key??factoryTier]||[];
 const due=pending.find(entry=>entry.left===0);
-state.answered=false;
+renderFactoryTiers(k);
+renderReadingTiers(k,long);
+let source='';
 if(long){
-const readingRow=readingDecks.get(level.key).next(state.current?.readingRow,pending);
-if(!readingRow)return;
+const previous=state.current?.readingRow;
+let generated=null;
+if(!due&&readingAI){
+  const request=readingRequest=new AbortController();
+  showReadingProgress(k,level);
+  try{generated=await readingAI.generate(readingTier,pending,request.signal,previous);}
+  catch{ /* The existing graded deck remains playable if generation fails. */ }
+  if(request!==readingRequest||request.signal.aborted)return;
+  readingRequest=null;
+  if(activeProductionFacility()!==facility||state.activeMaterial!==k||level!==READING_LEVELS[readingTier])return;
+}
+const readingRow=due?.reading??generated?.row??readingDecks.get(level.key).next(previous,pending);
+if(!readingRow){
+  document.getElementById('feedback').textContent='問題を作れませんでした。級を選び直してね。';
+  return;
+}
+source=due?'復習':generated?generated.source+'で生成':'予備問題';
 state.current=Object.assign([...readingRow],{readingRow,readingKey:level.key,material:k});
 }else{
 state.current=nextFactoryWord(factoryTier,pending,due);
 state.current.material=k;
 }
-renderFactoryTiers(k);
-renderReadingTiers(k,long);
+state.answered=false;
+document.getElementById('speak').disabled=false;
 document.getElementById('quizHint').textContent=long?'生産：'+MATERIALS[k].name+' ｜ 正解で建材 ＋'+level.reward+'個':'正解で'+MATERIALS[k].name+' ＋'+factoryYield(k,state.current.tier)+'個、コイン ＋1枚';
 document.getElementById('factoryQuizContent').classList.toggle('reading-quiz',long);
-document.getElementById('quizHeading').textContent=long?'📖 英語の長文穴埋め ｜ '+level.label+'目安':'英単語 No.'+state.current.number+' ｜ 難易度 '+state.current.tier+'/5';
+document.getElementById('quizHeading').textContent=long?'📖 長文穴埋め ｜ '+level.label+'目安 ｜ '+source:'英単語 No.'+state.current.number+' ｜ 難易度 '+state.current.tier+'/5';
 document.getElementById('quizPrompt').textContent=due?(long?'復習｜もう一度、空欄に入る語句を選ぼう。':'復習｜この英語の意味はどれ？'):long?'英文を読んで、空欄に入る語句を選ぼう。':'この英語の意味はどれ？';
 const passage=document.getElementById('quizPassage');passage.hidden=!long;passage.replaceChildren();
 const word=document.getElementById('question');word.hidden=long;word.textContent=long?'':state.current[0];
@@ -8803,7 +8848,7 @@ if(long){
   if(blank){blank.textContent=state.current[1];blank.classList.add('filled');}
 }
 const corrected=!long&&ok&&state.reviews[tier]?.some(q=>q.prompt===state.current[0]&&q.left===0);
-recordQuizAnswer(long?level.key:tier,state.current[0],ok);
+recordQuizAnswer(long?level.key:tier,state.current[0],ok,state.current.readingRow);
 MayorMissions.recordAnswer(state.missions,ok,level?.key);
 if(!long&&ok)MayorMissions.measureWords(state.missions,state.mastery,WORDS_PER_TIER,corrected?[state.current.number]:[]);
 document.querySelectorAll('#answers .answer').forEach(b=>{b.disabled=true;if(b.textContent===state.current[1])b.classList.add('correct');});
