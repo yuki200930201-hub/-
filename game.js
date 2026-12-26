@@ -4131,14 +4131,14 @@ function updateMissions(satisfaction){
   if(!missionReady||officeAnchor===null)mayorGift.hidden=true;
 }
 function positionMayorGift(){
-  const mesh=meshes[officeAnchor];
-  if(!missionReady||!mesh||state.selected||placementPreview||restrictedStarterStep!==null){
+  const anchor=meshes[officeAnchor]?.giftAnchor;
+  if(!missionReady||!anchor||state.selected||placementPreview||restrictedStarterStep!==null){
     if(!mayorGift.hidden)mayorGift.hidden=true;
     return;
   }
   giftPoint??=new THREE.Vector3();
-  giftPoint.copy(mesh.position);
-  giftPoint.y+=1.1;
+  // The render pass has already updated the ridge's world matrix.
+  giftPoint.setFromMatrixPosition(anchor.matrixWorld);
   giftPoint.project(camera);
   const x=Math.round((1+giftPoint.x)*innerWidth/2),y=Math.round((1-giftPoint.y)*innerHeight/2);
   if(giftPoint.z < -1||giftPoint.z>1||x<0||x>innerWidth||y<0||y>innerHeight){
@@ -4147,7 +4147,7 @@ function positionMayorGift(){
   }
   if(giftX!==x||giftY!==y){
     giftX=x;giftY=y;
-    mayorGift.style.transform='translate('+x+'px,'+y+'px) translate(-50%,-100%)';
+    mayorGift.style.transform='translate('+x+'px,'+y+'px) translate(-50%,-75%)';
   }
   if(mayorGift.hidden)mayorGift.hidden=false;
 }
@@ -6663,6 +6663,12 @@ site.scale.set(unit*(sideways?spec.rows:spec.cols)/1.3,unit*3,unit*(sideways?spe
 group.fitCivic(false);
 const id=spec.id,town=id==='town_office',city=id==='city_hall',villa=id==='mayor_residence',
 store=id==='storage_center',bank=id==='bank',trade=id==='trade_center';
+const roofBase=1.06,roofHeight=.286,roofZ=-.34;
+if(town){
+  group.giftAnchor=new THREE.Object3D();
+  group.giftAnchor.position.set(0,roofBase+roofHeight,roofZ);
+  site.add(group.giftAnchor);
+}
 const ivory=0xffefd4,white=0xfffdf4,stone=0xdcc6a5,wood=0x804525,ink=0x253344,glass=0x296894,
 gold=0xffb52a,iron=0x82919d,blue=0x295eb7,red=0xc54729,green=0x318868,teal=0x2087a3;
 facilityPart(site,id,({block,part,cube,tree,flowers})=>{
@@ -6727,7 +6733,7 @@ for(const x of [.283,.721])block(k*x,.117,.136,.047,.931,.053,trim);
 block(k*.235,.127,.312,.054,.49,.068,trim);
 }
 block(0,.579,-.325,1.528,.052,.956,trim);
-roof(0,1.06,-.34,1.636,1.061,.286,tile);
+roof(0,roofBase,roofZ,1.636,1.061,roofHeight,tile);
 block(0,.123,.178,.457,.914,.199,ivory);
 entrance(0,.217,.287,wood);
 if(town){

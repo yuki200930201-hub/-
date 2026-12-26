@@ -200,9 +200,10 @@ test('town office owns the gift and reward claims, preserving old town history a
     document:{getElementById:()=>gift},createMayorDialog:()=>dialog,saveWritable:true,
     infiniteResourcesEnabled:()=>false,townCloud:null,placementPreview:null,restrictedStarterStep:null,
     starterGuideOpen:false,starterFinishPending:false,closeLeisureDetails(){},setMenuOpen(){},
-    save(){saves++;return true;},update:()=>refresh(),meshes:[{position:{x:-.5}},{position:{x:.5}}],
+    save(){saves++;return true;},update:()=>refresh(),
+    meshes:[-.5,.5].map(x=>({giftAnchor:{matrixWorld:{x,y:.25}}})),
     innerWidth:200,innerHeight:200,camera:{},THREE:{Vector3:class{
-      copy(p){this.x=p.x;this.y=this.z=0;}project(){this.y=0;}
+      setFromMatrixPosition(p){this.x=p.x;this.y=p.y;this.z=0;}project(){}
     }}};
   const api=vm.runInNewContext(section('const mayorGift=','function update(){')+
     '({updateMissions,positionMayorGift,claimMission})',ctx);
@@ -214,7 +215,10 @@ test('town office owns the gift and reward claims, preserving old town history a
   assert.equal(M.summary(state.missions).pending.length,2);
   state.grid.push({id:'town_office'});refresh();
   assert.equal(gift.hidden,false);
-  assert.match(gift.style.transform,/translate\(150px,/);
+  assert.equal(gift.style.transform,'translate(150px,75px) translate(-50%,-75%)');
+  ctx.meshes[1].giftAnchor.matrixWorld.y=.5;
+  api.positionMayorGift();
+  assert.equal(gift.style.transform,'translate(150px,50px) translate(-50%,-75%)');
   gift.click();assert.equal(open,true);
   assert.ok(api.claimMission('solved-1').error);
   assert.equal(api.claimMission('solved-2').count,1);
