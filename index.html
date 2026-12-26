@@ -9,10 +9,11 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=friend-market-20261226-dev">
+<link rel="stylesheet" href="style.css?v=fps-20261227">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
+<div id="fpsCounter" hidden dir="ltr" aria-live="off">— FPS</div>
 <div id="roadStartPin" class="road-pin" aria-hidden="true" hidden><span>スタート</span></div>
 <div id="roadGoalPin" class="road-pin" aria-hidden="true" hidden><span>ゴール</span></div>
 <header id="gameHud">
@@ -45,6 +46,7 @@
 <aside id="gameMenu" class="side-menu" aria-label="建築・街の管理" aria-hidden="true" inert>
   <div class="menu-heading">
     <strong>建築・街の管理</strong>
+    <button id="toggleFps" type="button" aria-pressed="false" aria-controls="fpsCounter">FPS表示 <span aria-hidden="true">オフ</span></button>
     <button id="closeMenu" class="close-menu" type="button" aria-label="建築メニューを閉じる">×</button>
   </div>
   <section id="constructionMenu" class="menu-section">
@@ -690,6 +692,6 @@
 <script src="mega-tower-designs.js?v=mega-towers-20261225"></script>
 <script src="road-designs.js?v=road-signals-20261223"></script>
 <script src="city-stats.js?v=city-stats-20261225"></script>
-<script src="game.js?v=friend-market-20261226-dev"></script>
+<script src="game.js?v=fps-20261227"></script>
 </body>
 </html>

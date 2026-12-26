@@ -8184,6 +8184,46 @@ refreshSewageIndicators();
 updateMoveHighlight();
 refreshResidentialServiceStatus();
 }
+// Sample the game's existing render loop. Keep this browser preference out of town saves.
+function createFpsCounter(){
+  const key='english-town-3d-show-fps';
+  const toggle=document.getElementById('toggleFps');
+  const label=toggle.querySelector('span');
+  const counter=document.getElementById('fpsCounter');
+  let enabled=false,start=null,frames=0;
+  try{enabled=localStorage.getItem(key)==='1';}catch{/* Storage may be disabled. */}
+  function reset(){
+    start=null;
+    frames=0;
+    if(enabled)counter.textContent='— FPS';
+  }
+  function refresh(){
+    toggle.setAttribute('aria-pressed',String(enabled));
+    label.textContent=enabled?'オン':'オフ';
+    counter.hidden=!enabled;
+    reset();
+  }
+  toggle.addEventListener('click',()=>{
+    enabled=!enabled;
+    refresh();
+    try{localStorage.setItem(key,enabled?'1':'0');}catch{/* Still usable for this session. */}
+  });
+  document.addEventListener('visibilitychange',reset);
+  window.addEventListener('pageshow',reset);
+  refresh();
+  return function recordFrame(now){
+    if(!enabled||document.hidden)return;
+    if(start===null){start=now;return;}
+    frames++;
+    const elapsed=now-start;
+    if(elapsed<1000)return;
+    const fps=frames*1000/elapsed;
+    const text=(fps<10?fps.toFixed(1):Math.round(fps))+' FPS';
+    if(counter.textContent!==text)counter.textContent=text;
+    start=now;
+    frames=0;
+  };
+}
 function init3D(){
 const el=document.getElementById('world'),w=el.clientWidth,h=el.clientHeight;scene=new THREE.Scene();scene.fog=new THREE.Fog(0xcceeff,125,340);camera=new THREE.PerspectiveCamera(44,w/h,.1,440);
 const initialDistance=Math.hypot(12,14,15),initialAzimuth=Math.atan2(12,15);
@@ -8568,6 +8608,7 @@ if(previewGesture?.id===e.pointerId||mapPointerDown?.id===e.pointerId)cancelMapG
 window.addEventListener('blur',()=>{edgeMouse=null;cancelMapGesture();});
 window.addEventListener('resize',()=>{const ww=el.clientWidth,hh=el.clientHeight;camera.aspect=ww/hh;camera.updateProjectionMatrix();renderer.setSize(ww,hh)});
 sync();
+const recordFrame=createFpsCounter();
 let previousFrame=performance.now();
 (function animate(){requestAnimationFrame(animate);
 const now=performance.now(),seconds=now*.001;
@@ -8589,7 +8630,9 @@ for(const m of animatedBuildings){
 }
 animatedBuildings.length=active;
 ocean.material.uniforms.time.value=performance.now()*.001;
-controls.update();updateMapDetail();renderer.render(scene,camera);positionMayorGift();positionRoadPins();
+controls.update();updateMapDetail();renderer.render(scene,camera);
+recordFrame(now);
+positionMayorGift();positionRoadPins();
 updateStarterGuideCue(roadLongPressTriggered||mapPointerDown?.fromGoal?mapPointerDown:null);
 showStarterFinish()})();
 }
