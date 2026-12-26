@@ -59,12 +59,24 @@ function createTownFriendAPI(fire,db,uid,alive){
       await batch.commit();
       enforce();
     },
-    async rows(){
+    async rows({all=false}={}){
       enforce();
-      const read=field=>fire.getDocsFromServer(fire.query(fire.collection(db,'friendships'),fire.where(field,'==',uid),fire.limit(100)));
+      const read=async field=>{
+        const result=[];
+        let cursor;
+        do{
+          const filters=[fire.where(field,'==',uid),fire.limit(100)];
+          if(cursor)filters.push(fire.startAfter(cursor));
+          const page=await fire.getDocsFromServer(fire.query(fire.collection(db,'friendships'),...filters));
+          enforce();
+          result.push(...page.docs.map(x=>({id:x.id,...x.data()})));
+          cursor=all&&page.size===100?page.docs.at(-1):null;
+        }while(cursor);
+        return result;
+      };
       const lists=await Promise.all([read('from'),read('to')]);
       enforce();
-      return lists.flatMap(s=>s.docs.map(x=>({id:x.id,...x.data()})));
+      return lists.flat();
     },
     async request(code){
       enforce();

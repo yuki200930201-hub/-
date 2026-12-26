@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=mega-towers-20261225">
+<link rel="stylesheet" href="style.css?v=friend-market-20261226">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -491,6 +491,9 @@
     <button id="tradeSell" class="action secondary" type="button" aria-pressed="false">売却</button>
     <button id="tradeExchange" class="action secondary" type="button" aria-pressed="false">交換</button>
   </div>
+  <button id="openFriendMarket" type="button" aria-haspopup="dialog" aria-controls="friendTradeDialog" hidden>
+    <span aria-hidden="true">🏪</span>フレンド貿易<span class="market-link-note">出品・購入</span><span aria-hidden="true">›</span>
+  </button>
   <form id="tradeForm">
     <label for="tradeItem">品物</label>
     <select id="tradeItem" required></select>
@@ -519,6 +522,61 @@
     <button id="exchangeSubmit" class="action" type="submit" disabled>交換する</button>
   </form>
   <p id="tradeNotice" role="status"></p>
+</dialog>
+<dialog id="friendTradeDialog" class="hud-dialog friend-market" aria-labelledby="friendTradeTitle">
+  <div class="hud-dialog-heading">
+    <h2 id="friendTradeTitle">🏪 フレンド貿易</h2>
+    <button id="marketClose" type="button" class="close-menu" aria-label="フレンド貿易を閉じる">×</button>
+  </div>
+  <div id="marketHeader" hidden>
+    <div class="market-summary">
+      <span id="marketBalance"></span>
+      <button id="marketRefresh" class="market-text" type="button" aria-label="出品一覧を更新">↻ 更新</button>
+    </div>
+    <div class="market-nav" role="group" aria-label="フレンド貿易の操作">
+      <button type="button" data-market-mode="browse">買う</button>
+      <button type="button" data-market-mode="post">出品する</button>
+      <button type="button" data-market-mode="mine">自分の出品<span id="marketSaleCount" hidden></span></button>
+    </div>
+  </div>
+  <p id="marketNotice" role="status"></p>
+  <section id="marketBlocked" hidden>
+    <button id="marketAccount" class="action" type="button">アカウントを開く</button>
+    <button id="marketRetry" class="action secondary" type="button">再試行</button>
+  </section>
+  <section id="marketBrowse" hidden>
+    <div class="market-toolbar">
+      <select id="marketSeller" aria-label="出品者を選ぶ"></select>
+      <button id="marketFriends" type="button" class="market-text">フレンド管理</button>
+    </div>
+    <div class="market-lots" id="marketFeed"></div>
+    <button id="marketMore" class="action secondary" type="button" hidden>さらに表示</button>
+  </section>
+  <form id="marketPost" hidden>
+    <p class="market-help">承認済みのフレンド全員に公開。最初の1人がまとめて購入できるよ。</p>
+    <label for="marketItem">出品する品物</label>
+    <select id="marketItem" required></select>
+    <div class="market-fields">
+      <label>個数<input id="marketQuantity" type="number" inputmode="numeric" value="1" step="1" min="1" max="99" required></label>
+      <label>希望総額（コイン）<input id="marketTotal" type="number" inputmode="numeric" placeholder="総額を入力" min="1" step="1" required></label>
+    </div>
+    <p id="marketQuote" class="market-help" aria-live="polite"></p>
+    <button id="marketReviewPost" type="submit" class="action" disabled>出品内容を確認</button>
+    <p class="market-help">出品中は品物を預かるよ。売れる前なら「自分の出品」で取り下げて手元に戻せるよ。</p>
+  </form>
+  <section id="marketMine" hidden>
+    <p class="market-help">売れた品のコインはここで受け取れるよ。手数料はかかりません。</p>
+    <div class="market-lots" id="marketOwnLots"></div>
+    <button id="marketOwnMore" class="action secondary" type="button" hidden>さらに表示</button>
+  </section>
+  <section id="marketCheck" hidden aria-labelledby="marketCheckTitle">
+    <h3 id="marketCheckTitle"></h3>
+    <div id="marketCheckDetails"></div>
+    <div class="market-actions">
+      <button type="button" class="action secondary" id="marketBack">戻る</button>
+      <button type="button" class="action" id="marketConfirm"></button>
+    </div>
+  </section>
 </dialog>
 <dialog id="productionConfirm" class="hud-dialog" aria-labelledby="productionConfirmTitle" aria-describedby="productionConfirmOutput productionConfirmCost">
   <div class="action-confirm-heading">
@@ -606,8 +664,10 @@
 <div id="starterGuideShade" aria-hidden="true" hidden></div>
 <div id="starterGuideCue" aria-hidden="true" hidden><span id="starterRoadTrail"></span><span id="starterGuideCueLabel"></span></div>
 <script src="production-data.js?v=production-20261214"></script>
-<script src="friends.js?v=automatic-friend-code"></script>
-<script src="cloud-save.js?v=mayor-missions-20261222"></script>
+<script src="friends.js?v=friend-market-20261226"></script>
+<script src="friend-trade.js?v=friend-market-20261226"></script>
+<script src="friend-market-ui.js?v=friend-market-20261226"></script>
+<script src="cloud-save.js?v=friend-market-20261226"></script>
 <script src="trade-exchange.js?v=housing-electronics-20261217"></script>
 <script src="land-expansion.js?v=tap-land-expansion"></script>
 <script src="high-tech-data.js?v=reading-cloze-adaptive-1"></script>
@@ -629,6 +689,6 @@
 <script src="mega-tower-designs.js?v=mega-towers-20261225"></script>
 <script src="road-designs.js?v=road-signals-20261223"></script>
 <script src="city-stats.js?v=city-stats-20261225"></script>
-<script src="game.js?v=city-render-20261226"></script>
+<script src="game.js?v=friend-market-20261226"></script>
 </body>
 </html>

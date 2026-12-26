@@ -46,7 +46,7 @@ bytes=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(n
 if(bytes.length>MAX_RAW)throw Error('Invalid cloud save size');
 return new TextDecoder('utf-8',{fatal:true}).decode(bytes);
 }
-async function connectFirebase(){
+async function connectFirebase(market){
 const [app,auth,fire]=await Promise.all([import(SDK+'firebase-app.js'),import(SDK+'firebase-auth.js'),import(SDK+'firebase-firestore.js')]);
 const instance=app.initializeApp(config),a=auth.getAuth(instance),db=fire.getFirestore(instance);
 a.languageCode='ja';
@@ -58,6 +58,7 @@ if(!mode)continue;
 try{await auth.setPersistence(a,mode);persistent=true;break;}catch(e){/* SDK default still works if storage is restricted. */}
 }
 const friendAPI=uid=>createTownFriendAPI(fire,db,uid,()=>a.currentUser?.uid===uid&&a.currentUser.emailVerified===true);
+const listings=market?.connect(fire,db);
 const ref=uid=>fire.doc(db,'saves',uid);
 function versionOf(snap){
 if(!snap.exists())return null;
@@ -66,7 +67,7 @@ if(typeof v!=='string'||!v)throw Error('Unknown cloud save version');
 return v;
 }
 return {
-friendAPI,persistent,
+friendAPI,persistent,listings,
 watch:(callback,error)=>auth.onAuthStateChanged(a,callback,error),
 login:()=>auth.signInWithPopup(a,new auth.GoogleAuthProvider()),
 emailLogin:(email,password)=>auth.signInWithEmailAndPassword(a,email,password),
@@ -89,16 +90,32 @@ const snap=await fire.getDocFromServer(ref(uid)),version=versionOf(snap);
 if(version===null)return null;
 const data=snap.data();
 if(data.schema!==1||!data.payload||typeof data.payload.toUint8Array!=='function')throw Error('Unsupported cloud save');
-return {version,raw:await unpack(data.payload.toUint8Array(),data.encoding)};
+const raw=await unpack(data.payload.toUint8Array(),data.encoding);
+return {version,raw,marketRevision:data.marketRevision??null,marketReady:!!data.market&&!!market?.matches(JSON.parse(raw),data.market)};
 },
-async write(uid,base,raw){
+async write(uid,base,raw,order=null,prepareMarket=false){
 const {bytes,encoding}=await pack(raw);
 const version=crypto.randomUUID(),payload=fire.Bytes.fromUint8Array(bytes);
+const trade=order?listings.prepare(uid,order):null;
 await fire.runTransaction(db,async transaction=>{
 if(a.currentUser?.uid!==uid)throw Error('Account changed');
 const snapshot=await transaction.get(ref(uid));
 if(versionOf(snapshot)!==base)throw conflictError();
-transaction.set(ref(uid),{schema:1,version,encoding,payload,updatedAt:fire.serverTimestamp()});
+const previous=snapshot.exists()?snapshot.data():null;
+const data={schema:1,version,encoding,payload,updatedAt:fire.serverTimestamp()};
+// Keep the original private save format for players who have never traded.
+if(market&&(previous?.market||prepareMarket||trade)){
+  data.market=market.balances(JSON.parse(raw));
+  data.marketRevision=previous?.marketRevision??null;
+}
+if(trade){
+  if(a.currentUser?.emailVerified!==true||!previous?.market)throw conflictError();
+  await trade.stage(transaction);
+  data.marketAction=trade.action;
+  data.marketRevision=version;
+}
+if(a.currentUser?.uid!==uid)throw Error('Account changed');
+transaction.set(ref(uid),data);
 });
 return version;
 }
@@ -161,12 +178,12 @@ return value&&typeof value.raw==='string'&&(value.base===null||typeof value.base
 }catch(e){return null;}
 }
 function persist(s){
-try{env.localStorage.setItem(cacheKey(s.uid),JSON.stringify({raw:s.raw,base:s.base,dirty:s.dirty}));cacheWarning=false;return true;}
+try{env.localStorage.setItem(cacheKey(s.uid),JSON.stringify({raw:s.raw,base:s.base,dirty:s.dirty,marketRevision:s.marketRevision}));cacheWarning=false;return true;}
 catch(e){cacheWarning=true;return false;}
 }
-function activate(uid,raw,base,dirty,conflict=false){
+function activate(uid,raw,base,dirty,conflict=false,metadata=null){
 const canonical=bridge.apply(raw);
-session={uid,raw:canonical,base,dirty,conflict,writing:null};
+session={uid,raw:canonical,base,dirty,conflict,writing:null,marketRevision:metadata?.marketRevision??null,marketReady:!!metadata?.marketReady};
 persist(session);
 bridge.refreshResources?.();
 status(conflict?'別の端末のセーブと競合しているよ。どちらの街を使うか選んでね。':dirty?'この端末に保存済み。クラウドへの保存待ち。':'クラウドの街を読み込んだよ。');
@@ -201,10 +218,10 @@ if(token!==epoch||user?.uid!==u.uid)return;
 remote=data;known=true;
 const local=readCache(u.uid);
 if(local?.dirty){
-activate(u.uid,local.raw,local.base,true,local.base!==(data?.version??null));
+activate(u.uid,local.raw,local.base,true,local.base!==(data?.version??null),local);
 if(session.conflict)showDialog();
 }else if(data){
-activate(u.uid,data.raw,data.version,false);
+activate(u.uid,data.raw,data.version,false,false,data);
 }else{
 status('このアカウントにはまだ街がないよ。今のゲストの街をコピーするか、新しい街を始めよう。');
 showDialog();
@@ -213,7 +230,7 @@ showDialog();
 if(token!==epoch||user?.uid!==u.uid)return;
 const local=readCache(u.uid);
 if(local&&!session){
-try{activate(u.uid,local.raw,local.base,local.dirty);status('クラウドを確認できないため、この端末のアカウント用セーブを読み込んだよ。'+describeError(e));}catch(_){status('アカウントのセーブを読み込めないよ。ゲストの街を維持しているよ。'+describeError(e));}
+try{activate(u.uid,local.raw,local.base,local.dirty,false,local);status('クラウドを確認できないため、この端末のアカウント用セーブを読み込んだよ。'+describeError(e));}catch(_){status('アカウントのセーブを読み込めないよ。ゲストの街を維持しているよ。'+describeError(e));}
 }else status(describeError(e)+' ゲストの街はそのまま残しているよ。');
 showDialog();
 }finally{if(token===epoch){busy=false;render();}}
@@ -232,7 +249,7 @@ async function start(){
 if(initializing||api)return;
 initializing=true;busy=true;authPending=true;status('ログイン状態を確認中…');
 try{
-api=await connect();
+api=await connect(bridge.market);
 api.watch(next=>{authChanged(next).catch(e=>{busy=false;status(describeError(e));});},e=>{authPending=false;busy=false;status(describeError(e));});
 }catch(e){api=null;authPending=false;busy=false;status('Firebaseに接続できなかったよ。ゲストでも遊べるよ。再試行してね。');}
 finally{initializing=false;render();}
@@ -348,6 +365,77 @@ s.writing=null;
 if(session===s){render();if(result===false&&!s.conflict&&s.raw!==raw)schedule();}
 return result;
 }
+// Market operations use the same optimistic save version as ordinary play.
+// The modal stays locked until the server has committed both writes.
+function marketSession(){
+  const s=session,f=verifiedFriends();
+  const fail=(message,code)=>{throw TownFriendTrade.tradeError(message,code);};
+  function check(){
+    if(!s||session!==s||user?.uid!==s.uid||!user.emailVerified||!f)
+      fail('メール確認済みのアカウントでログインして、自分の街を開いてね。','trade-login');
+    if(developerResourcesEnabled())fail('資源無限モードの街はフレンド貿易を利用できないよ。');
+    if(s.conflict)fail('別の端末と同期が競合しているよ。アカウントで保存状態を確認してね。','save-conflict');
+    if(!api.listings||!bridge.canTrade())fail('自分の街の貿易センターから開いてね。');
+  }
+  check();
+  return {
+    uid:s.uid,
+    async friends(){
+      check();
+      const rows=await f.rows({all:true});
+      check();
+      return rows.filter(row=>row.status==='accepted').map(row=>row.from===s.uid?
+        {uid:row.to,name:row.toName}:{uid:row.from,name:row.fromName});
+    },
+    async page(seller,cursor){
+      check();
+      const result=await api.listings.page(s.uid,seller,cursor);
+      check();
+      return result;
+    },
+    async commit(order){
+      check();
+      if(busy||emailWorking)fail('通信中だよ。少し待ってから試してね。');
+      const raw=bridge.snapshot();
+      if(!raw)fail('セーブを確認できないよ。');
+      const town=JSON.parse(raw),change=bridge.market.quote(town,order,s.uid);
+      bridge.market.apply(town,change);
+      const after=JSON.stringify(town);
+      busy=true;
+      try{
+        capture(raw);
+        if(s.writing)await s.writing;
+        check();
+        if(s.dirty)await flush();
+        check();
+        if(s.dirty||s.raw!==raw)fail('クラウドへの保存を確認できないよ。同期してからもう一度試してね。');
+        if(!s.marketReady){
+          const base=await api.write(s.uid,s.base,raw,null,true);
+          if(session!==s)throw conflictError();
+          s.base=base;s.marketReady=true;persist(s);
+          check();
+        }
+        if(s.raw!==raw)throw conflictError();
+        const version=await api.write(s.uid,s.base,after,order);
+        if(session!==s)throw conflictError();
+        if(s.raw!==raw||bridge.snapshot()!==raw)throw conflictError();
+        s.raw=after;s.base=version;s.marketRevision=version;s.dirty=false;
+        persist(s);
+        bridge.applyTrade(change);
+        status('フレンド貿易をクラウドに保存したよ。');
+        return change;
+      }catch(e){
+        if(session===s&&e.code==='save-conflict'){
+          s.conflict=true;
+          status('クラウドの街が更新されたよ。アカウントで保存状態を確認してね。');
+        }
+        throw e;
+      }finally{
+        if(session===s){busy=false;render();}
+      }
+    }
+  };
+}
 async function readRemote(){
 const s=session,u=user,token=epoch;
 if(!s||!u||busy||s.writing)return;
@@ -357,7 +445,7 @@ try{
 const data=await api.read(u.uid);
 if(epoch!==token||session!==s)return;
 if(!data){s.conflict=true;status('クラウドに街が見つからないよ。この端末の街を優先して保存できるよ。');return;}
-activate(u.uid,data.raw,data.version,false);
+activate(u.uid,data.raw,data.version,false,false,data);
 }catch(e){if(epoch===token)status(describeError(e)+' この端末の街は維持しているよ。');}
 finally{if(epoch===token){busy=false;render();}}
 }
@@ -369,6 +457,9 @@ busy=true;status('クラウドの状態を確認中…');
 try{
 const latest=await api.read(u.uid);
 if(epoch!==token||session!==s)return;
+if((latest?.marketRevision??null)!==s.marketRevision){
+  status('別の端末でフレンド貿易の残高が変わったよ。品物やコインの重複を防ぐため、クラウドの街を読み込んでね。');return;
+}
 s.base=latest?.version??null;s.dirty=true;s.conflict=false;persist(s);
 await flush();
 }catch(e){if(epoch===token)status(describeError(e));}
@@ -403,7 +494,7 @@ el('googleSignOut').addEventListener('click',logout);
 env.addEventListener('online',()=>{if(session?.dirty&&!session.conflict)void flush();void prepareFriendCode();});
 env.addEventListener('pagehide',()=>{if(session?.dirty)persist(session);});
 render();
-return {start,capture,openAccount,friendSession:()=>session?verifiedFriends():null,active:()=>!!session,developerResourcesEnabled,login,logout,begin,flush,readRemote,keepLocal,authChanged,inspect:()=>({user,session,known,remote,busy,message})};
+return {start,capture,openAccount,marketSession,friendSession:()=>session?verifiedFriends():null,active:()=>!!session,developerResourcesEnabled,login,logout,begin,flush,readRemote,keepLocal,authChanged,inspect:()=>({user,session,known,remote,busy,message})};
 }
 window.createTownCloud=createTownCloud;
 })();

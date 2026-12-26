@@ -77,6 +77,89 @@ service cloud.firestore {
       }
     }
 
+    // Friend trade. Only the owner can read or write their save. A listing
+    // mutation must be paired with one exact settlement on that same save.
+    match /friendMarkets/{seller}/listings/{lot} {
+      function trader() {
+        return verified() && request.auth.token.email is string
+          && hashing.sha256(request.auth.token.email.trim().lower().toUtf8()).toHexString().lower()
+              != '83f1194283e5f21915228fc3f9d84046452c00e8b60b965349d18bfd7d220a02';
+      }
+      function friends() {
+        return !owner(seller) && (accepted(request.auth.uid,seller) || accepted(seller,request.auth.uid));
+      }
+      function canSee() {
+        return owner(seller) || (resource.data.status == 'open' && friends());
+      }
+      function requiredLevel(item) {
+        // Sync with acquisitionSource, including the three housing upgrade gates.
+        return {
+          'iron': 1, 'wood': 2, 'plastic': 5, 'seed': 7, 'ore': 11, 'chemicals': 13, 'textile': 15,
+          'seasoning': 17, 'glass': 19, 'fertilizer': 23, 'electronic_parts': 29, 'nail': 2,
+          'board': 3, 'brick': 13, 'cement': 14, 'adhesive': 15, 'paint': 16, 'hammer': 4,
+          'tape_measure': 6, 'shovel': 9, 'cookware': 17, 'ladder': 20, 'drill': 30, 'vegetables': 8,
+          'flour': 17, 'fruit': 18, 'cream': 23, 'corn': 24, 'cheese': 26, 'meat': 27, 'chair': 10,
+          'table': 16, 'wallpaper': 25, 'cupboard': 26, 'sofa': 33, 'turf': 14, 'sapling': 16,
+          'garden_chair': 21, 'fire_pit': 28, 'lawn_mower': 30, 'donut': 18, 'smoothie': 20,
+          'bread_roll': 24, 'cheesecake': 27, 'yogurt': 28, 'coffee': 33, 'hat': 19, 'shoes': 21,
+          'watch': 22, 'suit': 32, 'backpack': 34, 'chocolate_pie': 25, 'pizza': 28, 'burger': 31,
+          'fries': 33, 'juice': 37, 'popcorn': 43, 'barbecue_grill': 29, 'refrigerator': 35,
+          'lighting': 36, 'television': 38, 'microwave': 42, 'insulated_glass': 30, 'green_panel': 40,
+          'reinforced_frame': 50, 'survey_map': 15, 'land_deed': 15, 'development_permit': 15,
+          'smart_core': 30, 'eco_module': 43, 'structure_unit': 53
+        }.get(item, -1);
+      }
+      function validAmount(n) {
+        return n is int && n >= 0 && n <= 9007199254740991;
+      }
+      function eligible(m, item) {
+        let level = requiredLevel(item);
+        return m.center == true && m.level is int && m.level >= 8
+          && level > 0 && m.level >= level;
+      }
+      function moves(kind, item, units, coins) {
+        let save = /databases/$(database)/documents/saves/$(request.auth.uid);
+        let old = get(save).data;
+        let next = getAfter(save).data;
+        let a = old.market;
+        let b = next.market;
+        return old.schema == 1 && next.schema == 1 && next.version is string
+          && old.payload is bytes && next.payload is bytes && old.payload != next.payload
+          && next.encoding in ['json','gzip'] && next.payload.size() <= 950000
+          && old.version != next.version && next.updatedAt == request.time
+          && next.marketRevision == next.version
+          && next.marketAction == {'kind':kind, 'seller':seller, 'id':lot}
+          && eligible(a,item) && b.diff(a).affectedKeys().hasOnly(['coin','stock'])
+          && b.stock.diff(a.stock).affectedKeys().hasOnly([item])
+          && validAmount(a.stock[item]) && validAmount(b.stock[item])
+          && b.stock[item] == a.stock[item] + units
+          && validAmount(a.coin) && validAmount(b.coin) && b.coin == a.coin + coins;
+      }
+      function post(d) {
+        return lot.matches('^[A-Za-z0-9]{20}$')
+          && d.keys().hasOnly(['item','quantity','total','status','createdAt'])
+          && d.status == 'open' && d.createdAt == request.time
+          && d.item is string && d.quantity is int && d.quantity >= 1 && d.quantity <= 99
+          && validAmount(d.total) && d.total > 0 && moves('post',d.item,-d.quantity,0);
+      }
+      function buy(d) {
+        let vendor = get(/databases/$(database)/documents/saves/$(seller)).data.market;
+        return d.status == 'open' && request.resource.data.status == 'sold'
+          && request.resource.data.diff(d).affectedKeys().hasOnly(['status'])
+          && eligible(vendor,d.item) && validAmount(vendor.coin) && validAmount(vendor.coin+d.total)
+          && moves('buy',d.item,d.quantity,-d.total);
+      }
+      function recover(d) {
+        return d.status == 'open' ? moves('cancel',d.item,d.quantity,0)
+          : d.status == 'sold' && moves('collect',d.item,0,d.total);
+      }
+      allow get: if trader() && canSee();
+      allow list: if trader() && request.query.limit <= 100 && canSee();
+      allow create: if trader() && owner(seller) && post(request.resource.data);
+      allow update: if trader() && friends() && buy(resource.data);
+      allow delete: if trader() && owner(seller) && recover(resource.data);
+    }
+
     match /visitableTowns/{uid} {
       allow get: if verified() && (owner(uid) || accepted(request.auth.uid,uid) || accepted(uid,request.auth.uid));
       allow create, update: if verified() && owner(uid)

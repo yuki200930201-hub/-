@@ -9224,9 +9224,22 @@ renderGuestResources();
 update();
 toast(guestUnlimited?'∞ ゲスト無限モードをオンにしたよ。':'ゲスト無限モードをオフにしたよ。');
 });
+const friendTrade=window.TownFriendTrade?.create({
+  materials:MATERIALS,land:TRADE_EXCHANGE.land,unlock:k=>acquisitionSource(k).level,
+  center:TRADE_CENTER,maxQuantity:TRADE_MAX_QUANTITY
+});
+function applyFriendTrade(change){
+  friendTrade.apply(state,change);
+  update();
+  if(activeTradeCenter())renderTradeMode(tradeMode==='exchange'?exchangeItem.value:tradeItem.value);
+}
 if(typeof window.createTownCloud==='function'){
-townCloud=window.createTownCloud({snapshot:()=>saveWritable?townSnapshot():null,blank:blankTownSnapshot,apply:applyCloudTown,guest:restoreGuestTown,refreshResources:update,guestAvailability:updateGuestAvailability});
+townCloud=window.createTownCloud({snapshot:()=>saveWritable?townSnapshot():null,blank:blankTownSnapshot,apply:applyCloudTown,guest:restoreGuestTown,refreshResources:update,guestAvailability:updateGuestAvailability,
+  market:friendTrade,canTrade:()=>saveWritable&&activeTradeCenter()&&!infiniteResourcesEnabled(),applyTrade:applyFriendTrade});
 townCloud.start();
 }else updateGuestAvailability(true);
 if(typeof window.setupTownFriends==='function')window.setupTownFriends(()=>townCloud?.friendSession(),townVisitLayout);
+if(friendTrade&&window.setupFriendTrade)window.setupFriendTrade({
+  market:friendTrade,town:()=>state,cloud:townCloud,active:activeTradeCenter,unlimited:infiniteResourcesEnabled
+});
 })();
