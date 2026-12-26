@@ -4318,7 +4318,7 @@ starterFinishPending=false;
 starterGuideOpen=state.starterGuide==='active';
 state.selected=null;state.moveSource=null;state.infraGuideFocus=[];
 for(const dialog of document.querySelectorAll('.hud-dialog[open]')){if(dialog.id!=='accountDialog')dialog.close();}
-if(scene){refreshLandOverlay();meshes.forEach(m=>{if(m){m.disposeLeisure?.();scene.remove(m)}});meshes=Array(TOTAL).fill(null);sync();}
+if(scene){roadsDirty=true;refreshLandOverlay();meshes.forEach(m=>{if(m){m.disposeLeisure?.();scene.remove(m)}});meshes=Array(TOTAL).fill(null);sync();}
 setMenuOpen(false);update();
 }
 function applyCloudTown(raw){
@@ -4755,6 +4755,18 @@ water.position.y=.025;
 water.name='landscape-ocean';
 return water;
 }
+// The close view keeps all parts. Two thresholds avoid switching repeatedly
+// during a slow pinch. Cached geometry owns one index buffer for both views.
+let overview=false;
+const homeDetails=new Map();
+function updateMapDetail(){
+  const distance=camera.position.distanceTo(controls.target);
+  const next=overview?distance>45:distance>=52;
+  if(next===overview)return;
+  overview=next;
+  for(const [geometry,count] of homeDetails)geometry.setDrawRange(0,overview?count:Infinity);
+  for(const {mesh,near,far} of landscapeBatches)if(far)mesh.geometry=overview?far:near;
+}
 function createLandscape(){
 const material=new THREE.MeshLambertMaterial();
 const shadow=new THREE.MeshBasicMaterial({color:0x273722,transparent:true,opacity:.20,depthWrite:false});
@@ -4823,7 +4835,12 @@ mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 mesh.setColorAt(0,instances[0].color);
 mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
 scene.add(mesh);
-landscapeBatches.push({mesh,instances});
+let far=null;
+if(name==='foliage'){
+  far=new THREE.IcosahedronGeometry(1,0);
+  far.boundingSphere=regionalGeometry.boundingSphere;
+}
+landscapeBatches.push({mesh,instances,near:regionalGeometry,far});
 }
 });
 }
@@ -4852,7 +4869,7 @@ const design=catalog?.byId.get(designId);
 // Keep the original geometry and seed-based palette for pre-picker saves.
 const variant=design ? design.id+(catalog.patterns?.includes(pattern)?':'+pattern:'') : Math.floor(seededRandom(seed)()*3);
 const key=id+':'+level+':'+variant;
-if(!houseShapes.has(key))houseShapes.set(key,design?catalog.geometry(design,level,modelParts(0),pattern):homeGeometry(id,level,variant));
+if(!houseShapes.has(key))houseShapes.set(key,design?catalog.geometry(design,level,modelParts(0,true),pattern):homeGeometry(id,level,variant));
 const mesh=new THREE.Mesh(houseShapes.get(key),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.82}));
 mesh.userData.sharedHome=true;
 mesh.castShadow=mesh.receiveShadow=true;
@@ -4862,11 +4879,11 @@ mesh.scale.set(unit*.96/1.3,unit*.82,unit*.96/1.3);
 return mesh;
 }
 
-function modelParts(v){
+function modelParts(v,home=false){
 const wall=[0xffedd2,0xfff4e3,0xffdfba][v],tile=[0xde5823,0xc54620,0xeb712c][v];
 const oak=0xaf5828,frame=0x60351e,glass=0x4485ad,white=0xfff6e5,stone=0xd9c5aa;
 const leaf=[0x78ad28,0x559d39,0x91b52c][v],pink=0xff7992;
-const positions=[],normals=[],colors=[],indices=[];
+const positions=[],normals=[],colors=[],indices=[],detail=[];
 const cube=new THREE.BoxGeometry(),ball=new THREE.IcosahedronGeometry(.5,0);
 const point=new THREE.Vector3(),color=new THREE.Color();
 function part(shape,x,y,z,w,h,d,c,rx=0,rz=0){
@@ -4882,8 +4899,16 @@ point.set(point.x/w,point.y/h,point.z/d).normalize().applyEuler(rot);
 normals.push(point.x,point.y,point.z);
 colors.push(color.r,color.g,color.b);
 }
-if(shape.index)for(const i of shape.index.array)indices.push(start+i);
-else for(let i=0;i<position.count;i++)indices.push(start+i);
+// Keep slabs, walls, roof lines and custom curved shapes in the overview.
+// Move small trim, individual flowers and window bars to the end of the index.
+let target=indices;
+if(home){
+  const a=Math.abs(w),b=Math.abs(h),c=Math.abs(d);
+  const span=Math.max(a,b,c),second=Math.max(Math.min(a,b),Math.min(b,c),Math.min(a,c));
+  if(span<.24||span<.75&&second<.145)target=detail;
+}
+if(shape.index)for(const i of shape.index.array)target.push(start+i);
+else for(let i=0;i<position.count;i++)target.push(start+i);
 }
 // Y is the bottom of a block, or the centre line of a sloping roof board.
 function block(x,y,z,w,h,d,c){part(cube,x,y+h/2,z,w,h,d,c)}
@@ -4900,9 +4925,20 @@ for(let i=-1;i<=1;i++)bush(x+i*w*.31,y+.057,z,.104,i===0?white:pink);
 }
 function finish(){
 const geo=new THREE.BufferGeometry();
-for(const [name,data] of Object.entries({position:positions,normal:normals,color:colors}))
-geo.setAttribute(name,new THREE.Float32BufferAttribute(data,3));
-geo.setIndex(indices);
+geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+if(home){
+  // WebGL normalizes these bytes at fetch time. Positions stay full precision.
+  geo.setAttribute('normal',new THREE.BufferAttribute(Int8Array.from(normals,n=>Math.round(n*127)),3,true));
+  geo.setAttribute('color',new THREE.BufferAttribute(Uint8Array.from(colors,c=>Math.round(c*255)),3,true));
+}else{
+  geo.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+}
+geo.setIndex(detail.length?indices.concat(detail):indices);
+if(indices.length&&detail.length){
+  homeDetails.set(geo,indices.length);
+  if(overview)geo.setDrawRange(0,indices.length);
+}
 return geo;
 }
 
@@ -5097,7 +5133,7 @@ group.tickFacility(0);
 return group;
 }
 function homeGeometry(id,l,v){
-const {cube,ball,part,block,bush,tree,flowers,finish,wall,tile,oak,frame,glass,white,stone,leaf,pink}=modelParts(v);
+const {cube,ball,part,block,bush,tree,flowers,finish,wall,tile,oak,frame,glass,white,stone,leaf,pink}=modelParts(v,true);
 function pane(x,y,z,w,h,side=0){
 function strip(u,b,t,a,r,d,c){
 if(side)block(x+side*t,y+b,z+u,d,r,a,c);
@@ -5632,7 +5668,7 @@ return group;
 }
 function facilityPart(parent,key,draw){
 if(!facilityShapes.has(key)){
-const parts=modelParts(0);
+const parts=modelParts(0,/^(eco|mega)-design:[^:]+:[1-5]$/.test(key));
 draw(parts);
 facilityShapes.set(key,parts.finish());
 }
@@ -8049,15 +8085,77 @@ if(!item||!RESIDENTIAL_LEVELS[item.id]||residentialLevel(item)===0)return;
 tintHome(mesh,!served?null:served.has(anchor)?suppliedColor:unsuppliedColor);
 });
 }
+// Paving is static. Keep the original per-cell groups for topology and the
+// separate, animated signal meshes. Batch only identical surfaces per region.
+const roadBatches=new Map(),roadBatchShapes=new WeakMap();
+let roadsDirty=false;
+const animatedBuildings=[];
+function rebuildRoadBatches(){
+  const size=24,width=size*CELL_SPACING,groups=new Map();
+  for(const road of meshes){
+    if(road?.userData.buildingId!=='road')continue;
+    const surface=road.children[0],i=road.userData.cellIndex;
+    const col=Math.floor(i%MAP_COLS/size),row=Math.floor(i/MAP_COLS/size);
+    const key=surface.geometry.id+':'+col+':'+row;
+    if(!groups.has(key))groups.set(key,{col,row,parts:[]});
+    groups.get(key).parts.push(surface);
+    surface.visible=true;
+  }
+  for(const [key,batch] of roadBatches){
+    const count=groups.get(key)?.parts.length||0;
+    if(count>=3&&count<=batch.instanceMatrix.count)continue;
+    scene.remove(batch);
+    batch.dispose();
+    roadBatches.delete(key);
+  }
+  const local=new THREE.Matrix4();
+  for(const [key,{col,row,parts}] of groups){
+    if(parts.length<3)continue;
+    let batch=roadBatches.get(key);
+    if(!batch){
+      const {geometry,material}=parts[0];
+      let shape=roadBatchShapes.get(geometry);
+      if(!shape){
+        shape=geometry.clone();
+        // In r128 frustum checks use geometry bounds, including for instances.
+        shape.boundingSphere=new THREE.Sphere(new THREE.Vector3(),width/Math.SQRT2+CELL_SPACING);
+        roadBatchShapes.set(geometry,shape);
+      }
+      batch=new THREE.InstancedMesh(shape,material,THREE.MathUtils.ceilPowerOfTwo(parts.length));
+      batch.position.set((col+.5)*width-MAP_EDGE_X,0,(row+.5)*width-MAP_EDGE_Z);
+      batch.name='road-paving';
+      batch.frustumCulled=batch.castShadow=batch.receiveShadow=true;
+      roadBatches.set(key,batch);
+      scene.add(batch);
+    }
+    batch.count=parts.length;
+    parts.forEach((part,i)=>{
+      part.visible=false;
+      part.updateWorldMatrix(true,false);
+      local.copy(part.matrixWorld);
+      local.elements[12]-=batch.position.x;
+      local.elements[14]-=batch.position.z;
+      batch.setMatrixAt(i,local);
+    });
+    batch.instanceMatrix.needsUpdate=true;
+  }
+  roadsDirty=false;
+}
 function sync(){
 refreshLandscape();
+animatedBuildings.length=0;
 for(let i=0;i<TOTAL;i++){
 const item=state.grid[i];
 if(meshes[i]&&roadFacingBuildings.has(item?.id)&&residentialLevel(item)>0)faceEntranceToRoad(meshes[i],i,roadFacingBuildings.get(item.id));
 if(!meshes[i])continue;
 const data=meshes[i].userData;
 const changedRoad=item?.id==='road'&&(data.roadMask!==TownRoads.mask(state.grid,i,MAP_COLS)||data.roadStyle!==item.roadStyle);
-if(!item||item.id==='occupied'||changedRoad){meshes[i].disposeLeisure?.();scene.remove(meshes[i]);meshes[i]=null;}
+if(!item||item.id==='occupied'||changedRoad){
+  if(data.buildingId==='road')roadsDirty=true;
+  meshes[i].disposeLeisure?.();scene.remove(meshes[i]);meshes[i]=null;
+}else if(meshes[i].tickFacility||meshes[i].scale.x<(data.targetScale||1)-.005){
+  animatedBuildings.push(meshes[i]);
+}
 }
 state.grid.forEach((item,i)=>{
 if(!item||item.id==='occupied'||meshes[i])return;
@@ -8073,7 +8171,10 @@ m.userData.buildingId=id;
 // 道路は最初から1マス分の実寸で表示し、出現アニメーションで縮んで見える状態を避ける。
 if(id==='road')m.scale.set(1,1,1);else m.scale.set(.02,.02,.02);
 scene.add(m);meshes[i]=m;
+if(id==='road')roadsDirty=true;
+else animatedBuildings.push(m);
 });
+if(roadsDirty)rebuildRoadBatches();
 refreshPoliceCoverage();
 refreshHealthCoverage();
 refreshWaterIndicators();
@@ -8474,9 +8575,21 @@ updateEdgePan(Math.min((now-previousFrame)*.001,.05));
 previousFrame=now;
 TownRoads.tick(seconds);
 placementGhost?.tickFacility?.(seconds);
-meshes.forEach(m=>{
-if(m?.tickFacility)m.tickFacility(seconds);
-if(m&&m.scale.x<(m.userData.targetScale||1)-.005){const target=m.userData.targetScale||1;m.scale.x+=(target-m.scale.x)*.14;m.scale.y+=(1-m.scale.y)*.14;m.scale.z+=(target-m.scale.z)*.14}});ocean.material.uniforms.time.value=performance.now()*.001;controls.update();renderer.render(scene,camera);positionMayorGift();positionRoadPins();
+// Compact in place so finished spawn animations leave the frame loop.
+let active=0;
+for(const m of animatedBuildings){
+  m.tickFacility?.(seconds);
+  const target=m.userData.targetScale||1;
+  if(m.scale.x<target-.005){
+    m.scale.x+=(target-m.scale.x)*.14;
+    m.scale.y+=(1-m.scale.y)*.14;
+    m.scale.z+=(target-m.scale.z)*.14;
+  }else if(!m.tickFacility)continue;
+  animatedBuildings[active++]=m;
+}
+animatedBuildings.length=active;
+ocean.material.uniforms.time.value=performance.now()*.001;
+controls.update();updateMapDetail();renderer.render(scene,camera);positionMayorGift();positionRoadPins();
 updateStarterGuideCue(roadLongPressTriggered||mapPointerDown?.fromGoal?mapPointerDown:null);
 showStarterFinish()})();
 }
