@@ -2715,8 +2715,36 @@ function bonusNumber(value,places=2){
 function taxBoostLabel(){
   return '税収 ＋'+bonusNumber(TOWN_TAX.bonusPercent(leisure.total),3)+'%';
 }
-function renderTownTax(){
-const tax=TOWN_TAX.quote(state.tax,Date.now());
+const bankGift=document.getElementById('bankGift');
+const bankScreen={};
+let bankAnchor=-1,bankReady=false,bankWake=null;
+function canCollectTax(tax){
+  return saveWritable&&!infiniteResourcesEnabled()&&tax.amount>0&&Number.isSafeInteger(state.coin+tax.amount);
+}
+function refreshBankGift(){
+  clearTimeout(bankWake);
+  bankWake=null;
+  const tax=TOWN_TAX.quote(state.tax,Date.now());
+  bankReady=bankAnchor>=0&&canCollectTax(tax);
+  if(!bankReady)bankGift.hidden=true;
+  if(taxDialog.open)renderTownTax(tax);
+  // A quiet map may cross a tax tick without a town update. Never poll the grid per frame.
+  if(bankAnchor>=0&&!tax.amount&&tax.nextMs!==null){
+    bankWake=setTimeout(refreshBankGift,Math.max(1,tax.nextMs));
+  }
+}
+function updateBankTax(satisfaction){
+  bankAnchor=state.grid.findIndex(item=>item?.id==='bank');
+  baseTax=TOWN_TAX.cap(state.population,satisfaction.score);
+  state.tax=TOWN_TAX.reconcile(state.tax,Date.now(),bankAnchor>=0,TOWN_TAX.cap(state.population,satisfaction.score,leisure.total));
+  refreshBankGift();
+}
+bankGift.addEventListener('click',()=>{
+  if(bankGift.hidden||state.selected||placementPreview||restrictedStarterStep!==null)return;
+  refreshBankGift();
+  if(bankReady)openTownTax(bankAnchor);
+});
+function renderTownTax(tax=TOWN_TAX.quote(state.tax,Date.now())){
 document.getElementById('taxAmount').textContent='受け取れる税収：'+tax.amount+' コイン';
 document.getElementById('taxCap').textContent='8時間で '+tax.cap+' コイン';
 document.getElementById('taxRate').textContent=taxBoostLabel();
@@ -2725,7 +2753,7 @@ document.getElementById('taxRemainder').textContent=tax.remainder>0
   ?'受け取り時に端数の '+(tax.remainder>=.99995?'約1':bonusNumber(tax.remainder,4))+' コインを繰り越すよ。'
   :'1コイン未満の端数は次回に繰り越すよ。';
 document.getElementById('taxStatus').textContent=!saveWritable?'セーブを読み込めないため受け取れないよ。':infiniteResourcesEnabled()?infiniteResourcesModeLabel()+'では税収を受け取れないよ。':tax.cap===0?'人口や満足度が上がると税収が発生するよ。':tax.atCap?'上限までたまったよ。':tax.nextMs===null?'税収は10分ごとにたまるよ。':'次の加算まで約 '+Math.max(1,Math.ceil(tax.nextMs/60000))+' 分';
-taxCollect.disabled=!saveWritable||infiniteResourcesEnabled()||tax.amount===0;
+taxCollect.disabled=!canCollectTax(tax);
 }
 function openTownTax(anchor){
 if(state.grid[anchor]?.id!=='bank'||taxDialog.open)return;
@@ -4097,7 +4125,8 @@ const missionTypes=new Map(BUILDINGS.map(b=>[b.id,{
   park:b.coverageType==='park',venue:b.coverageType==='entertainment'
 }]));
 const mayorGift=document.getElementById('mayorGift');
-let officeAnchor=null,missionCount=null,missionReady=false,giftPoint=null,giftX,giftY;
+const officeScreen={};
+let officeAnchor=null,missionCount=null,missionReady=false,giftPoint=null;
 const mayorDialog=createMayorDialog({
   getProgress:()=>state.missions,claim:claimMission,blocked:missionBlockReason,
   materialName:k=>MATERIALS[k].name
@@ -4130,10 +4159,10 @@ function updateMissions(satisfaction){
   missionCount=done;missionReady=pending.length>0;
   if(!missionReady||officeAnchor===null)mayorGift.hidden=true;
 }
-function positionMayorGift(){
-  const anchor=meshes[officeAnchor]?.giftAnchor;
-  if(!missionReady||!anchor||state.selected||placementPreview||restrictedStarterStep!==null){
-    if(!mayorGift.hidden)mayorGift.hidden=true;
+function positionCivicMarker(button,index,ready,screen){
+  const anchor=meshes[index]?.giftAnchor;
+  if(!ready||!anchor||state.selected||placementPreview||restrictedStarterStep!==null){
+    if(!button.hidden)button.hidden=true;
     return;
   }
   giftPoint??=new THREE.Vector3();
@@ -4142,14 +4171,17 @@ function positionMayorGift(){
   giftPoint.project(camera);
   const x=Math.round((1+giftPoint.x)*innerWidth/2),y=Math.round((1-giftPoint.y)*innerHeight/2);
   if(giftPoint.z < -1||giftPoint.z>1||x<0||x>innerWidth||y<0||y>innerHeight){
-    if(!mayorGift.hidden)mayorGift.hidden=true;
+    if(!button.hidden)button.hidden=true;
     return;
   }
-  if(giftX!==x||giftY!==y){
-    giftX=x;giftY=y;
-    mayorGift.style.transform='translate('+x+'px,'+y+'px) translate(-50%,-75%)';
+  if(screen.x!==x||screen.y!==y){
+    screen.x=x;screen.y=y;
+    button.style.transform='translate('+x+'px,'+y+'px) translate(-50%,-75%)';
   }
-  if(mayorGift.hidden)mayorGift.hidden=false;
+  if(button.hidden)button.hidden=false;
+}
+function positionMayorGift(){
+  positionCivicMarker(mayorGift,officeAnchor,missionReady,officeScreen);
 }
 function update(){
 refreshTownLevel();
@@ -4174,10 +4206,7 @@ updateAchievements();
 currentSupply=satisfaction;
 CityStats.record(state.history,state.population,satisfaction.score,Date.now());
 updateSatisfactionDisplay(satisfaction);
-const taxable=state.grid.some(item=>item?.id==='bank');
-baseTax=TOWN_TAX.cap(state.population,satisfaction.score);
-state.tax=TOWN_TAX.reconcile(state.tax,Date.now(),taxable,TOWN_TAX.cap(state.population,satisfaction.score,leisure.total));
-if(taxDialog.open)renderTownTax();
+updateBankTax(satisfaction);
 renderMenu();updateToolStatus();
 }
 let saveWritable=true;
@@ -6664,9 +6693,10 @@ group.fitCivic(false);
 const id=spec.id,town=id==='town_office',city=id==='city_hall',villa=id==='mayor_residence',
 store=id==='storage_center',bank=id==='bank',trade=id==='trade_center';
 const roofBase=1.06,roofHeight=.286,roofZ=-.34;
-if(town){
+const bankRidgeY=1.403,bankRidgeHeight=.037,bankRidgeZ=-.185;
+if(town||bank){
   group.giftAnchor=new THREE.Object3D();
-  group.giftAnchor.position.set(0,roofBase+roofHeight,roofZ);
+  group.giftAnchor.position.set(0,bank?bankRidgeY+bankRidgeHeight:roofBase+roofHeight,bank?bankRidgeZ:roofZ);
   site.add(group.giftAnchor);
 }
 const ivory=0xffefd4,white=0xfffdf4,stone=0xdcc6a5,wood=0x804525,ink=0x253344,glass=0x296894,
@@ -6805,7 +6835,7 @@ disk(x,y+.032,.292,.15,.032,ivory);
 }
 block(0,.982,.225,1.504,.085,.427,ivory);
 gable(0,1.067,.434,1.455,1.232,.339,stone,green);
-block(0,1.403,-.185,.059,.037,1.326,green);
+block(0,bankRidgeY,bankRidgeZ,.059,bankRidgeHeight,1.326,green);
 for(const k of [-1,1])for(let j=1;j<=4;j++)block(k*.144*j,1.428-j*.067,-.185,.033,.023,1.288,green);
 part(round,0,1.195,.455,.224,.033,.224,gold,Math.PI/2);
 for(let j=-1;j<=1;j++)block(0,1.181+j*.037,.483,.11,.024,.017,ivory);
@@ -8292,7 +8322,11 @@ moveCameraTarget(target.x+(horizontal*rightX-vertical*rightZ)*step,target.z+(hor
 }
 document.addEventListener('pointerdown',()=>{edgeMouse=null;},true);
 document.documentElement.addEventListener('pointerleave',()=>{edgeMouse=null;});
-document.addEventListener('visibilitychange',()=>{edgeMouse=null;});
+document.addEventListener('visibilitychange',()=>{
+  edgeMouse=null;
+  if(!document.hidden)refreshBankGift();
+});
+window.addEventListener('pageshow',refreshBankGift);
 // iPadのSafariでも取りこぼさないよう、マップ領域でpointerdownを捕捉し、
 // pointerupはdocumentのcapture段階で受け取る（OrbitControlsのpointer処理より先）。
 let mapPointerDown=null;
@@ -8638,7 +8672,9 @@ animatedBuildings.length=active;
 ocean.material.uniforms.time.value=performance.now()*.001;
 controls.update();updateMapDetail();renderer.render(scene,camera);
 recordFrame(now);
-positionMayorGift();positionRoadPins();
+positionMayorGift();
+if(bankReady)positionCivicMarker(bankGift,bankAnchor,bankReady,bankScreen);
+positionRoadPins();
 updateStarterGuideCue(roadLongPressTriggered||mapPointerDown?.fromGoal?mapPointerDown:null);
 showStarterFinish()})();
 }

@@ -90,7 +90,7 @@ test('bank owns tax accrual, map tap and collection while keeping the previous b
         showModal(){this.open=true;},hide(){this.open=false;this.close?.();}});
       return elements.get(id);
     }},
-    setMenuOpen(){},setInterval(){return 1;},clearInterval(){},save:()=>saveOk,update(){},toast(){},
+    clearTimeout(){},setTimeout(){return 1;},setMenuOpen(){},setInterval(){return 1;},clearInterval(){},save:()=>saveOk,update(){},toast(){},
     saveWritable:true,infiniteResourcesEnabled:()=>unlimited,
     infiniteResourcesModeLabel:()=>'無限モード',
     MayorMissions:{increment:(old,key,n)=>({...old,[key]:old[key]+n})},
@@ -113,12 +113,64 @@ test('bank owns tax accrual, map tap and collection while keeping the previous b
   elements.get('taxCollect').click();assert.equal(state.coin,11);
   assert.equal(JSON.stringify(state.history.receipts),JSON.stringify([[clock,8]]));
   dialog.hide();
-  // Use the actual game's accrual predicate with a town office alone, then both facilities.
-  const accrual=game.match(/const taxable=.*?;/)[0]+'\n taxable';
-  state.grid=[{id:'town_office'}];assert.equal(vm.runInNewContext(accrual,{state}),false);
-  const paused=tax.reconcile({at:now,cap:8,units:0},now+p*24,false,8);
-  assert.equal(tax.quote(paused,now+p*144).amount,4);
-  state.grid.push({id:'bank'});assert.equal(vm.runInNewContext(accrual,{state}),true);
-  const resumed=tax.reconcile(paused,now+p*144,true,8);
-  assert.equal(tax.quote(resumed,now+p*150).amount,5);
+  state.population=100;
+  state.grid=[{id:'town_office'}];
+  state.tax={at:now,cap:8,units:0};clock=now+p*24;
+  ctx.updateBankTax({score:80});
+  assert.equal(state.tax.at,0);
+  assert.equal(tax.quote(state.tax,now+p*144).amount,4);
+  state.grid.push({id:'bank'});clock=now+p*144;
+  ctx.updateBankTax({score:80});
+  assert.equal(state.tax.at,clock);
+  assert.equal(tax.quote(state.tax,now+p*150).amount,5);
+});
+
+test('bank marker follows payable ticks, modes, movement, removal and collection without spending on tap',()=>{
+  const game=fs.readFileSync(require.resolve('../game.js'),'utf8');
+  const slice=(a,b)=>game.slice(game.indexOf(a),game.indexOf(b,game.indexOf(a)));
+  let clock=now+p-5,timer=null,unlimited=false,saveOk=false;
+  const elements=new Map();
+  const state={grid:[{id:'bank'},null],population:100,coin:3,history:CityStats.clean(),
+    missions:{},tax:{at:now,cap:8,units:39,carry:1}};
+  const ctx={state,CityStats,MAP_COLS:2,TOWN_TAX:tax,Date:{now:()=>clock},
+    TownLeisure:{summarize:()=>({total:0})},MayorMissions:{increment:m=>m},
+    saveWritable:true,infiniteResourcesEnabled:()=>unlimited,
+    setTimeout:(fn,ms)=>timer={fn,ms},clearTimeout:()=>{timer=null;},
+    setInterval:()=>1,clearInterval(){},setMenuOpen(){},save:()=>saveOk,toast(){},
+    update:()=>ctx.updateBankTax({score:80}),
+    meshes:[-.5,.5].map(x=>({giftAnchor:{matrixWorld:{x}}})),
+    innerWidth:200,innerHeight:200,camera:{},restrictedStarterStep:null,placementPreview:null,
+    THREE:{Vector3:class{setFromMatrixPosition(m){this.x=m.x;this.y=this.z=0;}project(){}}},
+    document:{getElementById(id){
+      if(!elements.has(id))elements.set(id,{hidden:true,open:false,style:{},
+        addEventListener(k,fn){this[k]=fn;},showModal(){this.open=true;}});
+      return elements.get(id);
+    }}
+  };
+  const draw=vm.runInNewContext(slice('const taxDialog=', 'function bindTradeCenter(')+
+    'let giftPoint=null;'+slice('function positionCivicMarker(', 'function positionMayorGift(')+
+    '(()=>positionCivicMarker(bankGift,bankAnchor,bankReady,bankScreen))',ctx);
+  const marker=elements.get('bankGift'),dialog=elements.get('taxDialog');
+  ctx.update();draw();
+  assert.equal(marker.hidden,true);
+  assert.equal(timer.ms,5);
+  clock+=5;timer.fn();draw();
+  assert.equal(marker.hidden,false);assert.equal(timer,null);
+  assert.match(marker.style.transform,/translate\(50px,/);
+  state.selected='move';draw();marker.click();assert.equal(dialog.open,false);
+  state.selected=null;state.grid.reverse();ctx.update();draw();
+  assert.match(marker.style.transform,/translate\(150px,/);
+  ctx.placementPreview={};draw();assert.equal(marker.hidden,true);
+  ctx.placementPreview=null;ctx.restrictedStarterStep=0;draw();assert.equal(marker.hidden,true);
+  ctx.restrictedStarterStep=null;unlimited=true;ctx.update();draw();assert.equal(marker.hidden,true);
+  unlimited=false;ctx.saveWritable=false;ctx.update();draw();assert.equal(marker.hidden,true);
+  ctx.saveWritable=true;state.grid[1]=null;ctx.update();draw();assert.equal(marker.hidden,true);
+  state.grid[1]={id:'bank'};ctx.update();draw();marker.click();
+  assert.equal(dialog.open,true);assert.equal(state.coin,3);
+  elements.get('taxCollect').click();draw();
+  assert.equal(marker.hidden,false);assert.equal(state.coin,3);
+  saveOk=true;elements.get('taxCollect').click();draw();
+  assert.equal(marker.hidden,true);assert.equal(state.coin,4);
+  assert.equal(timer.ms,p);
+  state.grid.fill(null);ctx.update();assert.equal(timer,null);
 });
