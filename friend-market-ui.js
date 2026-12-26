@@ -7,7 +7,7 @@ const labels={
   collect:['売上の確認','受け取る','売上を受け取ったよ。']
 };
 const format=n=>n.toLocaleString('ja-JP');
-function setupFriendTrade({market,town,cloud,active,unlimited}){
+function setupFriendTrade({market,town,cloud,active,developer}){
   const $=id=>document.getElementById(id);
   const dialog=$('friendTradeDialog'),launcher=$('openFriendMarket'),modes=dialog.querySelectorAll('[data-market-mode]');
   const panels={browse:$('marketBrowse'),post:$('marketPost'),mine:$('marketMine')};
@@ -65,6 +65,7 @@ function setupFriendTrade({market,town,cloud,active,unlimited}){
     if(code==='save-conflict')return blocked('別の端末で街が更新されたよ。アカウントで同期を確認してね。',true);
     if(code==='permission-denied'){
       if(duringTrade)return blocked('取引できなかったよ。売り切れ、取り下げ、フレンドの状態を確認してね。',false,true);
+      if(developer())return blocked('フレンド貿易に接続できないよ。開発者用のFirestoreルールが公開済みか確認してね。',false,true);
       return blocked('フレンド貿易に接続できないよ。ログイン状態や貿易用の公開設定を確認してね。',true,true);
     }
     if(code==='trade-changed')return blocked(error.message,false,true);
@@ -252,7 +253,7 @@ function setupFriendTrade({market,town,cloud,active,unlimited}){
     if(!active()||committing)return;
     reset();
     if(!dialog.open)dialog.showModal();
-    if(unlimited())return blocked('資源無限モードではフレンド貿易を利用できないよ。');
+    $('marketDeveloperNote').hidden=!developer();
     if(!cloud)return blocked('アカウントに接続できないよ。もう一度読み込んでね。',false,true);
     try{api=cloud.marketSession();}
     catch(e){problem(e);return;}

@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=friend-market-20261226">
+<link rel="stylesheet" href="style.css?v=friend-market-20261226-dev">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -268,7 +268,7 @@
 <dialog id="accountDialog" class="hud-dialog" aria-labelledby="accountTitle">
   <div class="hud-dialog-heading"><h2 id="accountTitle">👤 アカウント</h2><form method="dialog"><button class="close-menu" type="submit" aria-label="閉じる">×</button></form></div>
   <p id="accountName" class="account-name">ゲスト</p>
-  <p id="developerModeNote" class="developer-mode-note" hidden>🛠️ 開発者モード：街Lv.80固定・解放済みの資材・商品・拡張アイテム・メダル・コイン ∞</p>
+  <p id="developerModeNote" class="developer-mode-note" hidden>🛠️ 開発者モード：街Lv.80固定・解放済みの資材・商品・拡張アイテム・メダル・コイン ∞（フレンド貿易は実残高）</p>
   <p id="cloudStatus" class="account-status" role="status" aria-live="polite">ログインすると別の端末でも同じ街で遊べるよ。</p>
   <form id="emailAuthForm" class="email-auth-form">
     <h3 id="emailAuthTitle">メールアドレスでログイン</h3>
@@ -528,6 +528,7 @@
     <h2 id="friendTradeTitle">🏪 フレンド貿易</h2>
     <button id="marketClose" type="button" class="close-menu" aria-label="フレンド貿易を閉じる">×</button>
   </div>
+  <p id="marketDeveloperNote" class="market-help" hidden>開発者モードでも、フレンド貿易では実際の所持品とコインを使います。</p>
   <div id="marketHeader" hidden>
     <div class="market-summary">
       <span id="marketBalance"></span>
@@ -664,10 +665,10 @@
 <div id="starterGuideShade" aria-hidden="true" hidden></div>
 <div id="starterGuideCue" aria-hidden="true" hidden><span id="starterRoadTrail"></span><span id="starterGuideCueLabel"></span></div>
 <script src="production-data.js?v=production-20261214"></script>
-<script src="friends.js?v=friend-market-20261226"></script>
-<script src="friend-trade.js?v=friend-market-20261226"></script>
-<script src="friend-market-ui.js?v=friend-market-20261226"></script>
-<script src="cloud-save.js?v=friend-market-20261226"></script>
+<script src="friends.js?v=friend-market-20261226-dev"></script>
+<script src="friend-trade.js?v=friend-market-20261226-dev"></script>
+<script src="friend-market-ui.js?v=friend-market-20261226-dev"></script>
+<script src="cloud-save.js?v=friend-market-20261226-dev"></script>
 <script src="trade-exchange.js?v=housing-electronics-20261217"></script>
 <script src="land-expansion.js?v=tap-land-expansion"></script>
 <script src="high-tech-data.js?v=reading-cloze-adaptive-1"></script>
@@ -689,6 +690,6 @@
 <script src="mega-tower-designs.js?v=mega-towers-20261225"></script>
 <script src="road-designs.js?v=road-signals-20261223"></script>
 <script src="city-stats.js?v=city-stats-20261225"></script>
-<script src="game.js?v=friend-market-20261226"></script>
+<script src="game.js?v=friend-market-20261226-dev"></script>
 </body>
 </html>

@@ -183,7 +183,7 @@ catch(e){cacheWarning=true;return false;}
 }
 function activate(uid,raw,base,dirty,conflict=false,metadata=null){
 const canonical=bridge.apply(raw);
-session={uid,raw:canonical,base,dirty,conflict,writing:null,marketRevision:metadata?.marketRevision??null,marketReady:!!metadata?.marketReady};
+session={uid,raw:canonical,base,dirty,conflict,writing:null,marketRevision:metadata?.marketRevision??null,marketReady:!!metadata?.marketReady&&developerUid!==uid};
 persist(session);
 bridge.refreshResources?.();
 status(conflict?'別の端末のセーブと競合しているよ。どちらの街を使うか選んでね。':dirty?'この端末に保存済み。クラウドへの保存待ち。':'クラウドの街を読み込んだよ。');
@@ -373,7 +373,6 @@ function marketSession(){
   function check(){
     if(!s||session!==s||user?.uid!==s.uid||!user.emailVerified||!f)
       fail('メール確認済みのアカウントでログインして、自分の街を開いてね。','trade-login');
-    if(developerResourcesEnabled())fail('資源無限モードの街はフレンド貿易を利用できないよ。');
     if(s.conflict)fail('別の端末と同期が競合しているよ。アカウントで保存状態を確認してね。','save-conflict');
     if(!api.listings||!bridge.canTrade())fail('自分の街の貿易センターから開いてね。');
   }

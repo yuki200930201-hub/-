@@ -81,9 +81,7 @@ service cloud.firestore {
     // mutation must be paired with one exact settlement on that same save.
     match /friendMarkets/{seller}/listings/{lot} {
       function trader() {
-        return verified() && request.auth.token.email is string
-          && hashing.sha256(request.auth.token.email.trim().lower().toUtf8()).toHexString().lower()
-              != '83f1194283e5f21915228fc3f9d84046452c00e8b60b965349d18bfd7d220a02';
+        return verified() && request.auth.token.email is string;
       }
       function friends() {
         return !owner(seller) && (accepted(request.auth.uid,seller) || accepted(seller,request.auth.uid));

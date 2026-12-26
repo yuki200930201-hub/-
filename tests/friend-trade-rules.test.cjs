@@ -15,7 +15,7 @@ const market=TownFriendTrade.create({
   unlock:id=>({wood:2,survey_map:15,structure_unit:53})[id],center:{id:'trade_center',unlockLevel:8},maxQuantity:99
 });
 const initial=()=>({grid:[{id:'trade_center'}],highestTownLevel:53,coin:100,materials:{wood:20,structure_unit:2},exchange:{land:{survey_map:8}},wood:20});
-function device(db,uid){
+function device(db,uid,source=cloudSource,model=market){
   let town;
   const user={uid,email:uid+'@example.test',emailVerified:true};
   const window={crypto,confirm:()=>true,localStorage:{getItem:()=>null,setItem(){}},addEventListener(){},
@@ -23,10 +23,10 @@ function device(db,uid){
   const auth={getAuth:()=>({currentUser:user}),onAuthStateChanged(){}};
   const mockImport=async url=>url.endsWith('firebase-app.js')?{initializeApp(){}}:
     url.endsWith('firebase-auth.js')?auth:{...fire,getFirestore:()=>db};
-  new Function('window','mockImport',cloudSource)(window,mockImport);
+  new Function('window','mockImport',source)(window,mockImport);
   const snapshot=()=>JSON.stringify(town);
   const cloud=window.createTownCloud({
-    market,canTrade:()=>true,applyTrade:change=>market.apply(town,change),snapshot,
+    market:model,canTrade:()=>true,applyTrade:change=>model.apply(town,change),snapshot,
     apply:raw=>{town=JSON.parse(raw);return snapshot();},guest:()=>{town=null;}
   });
   return {uid,db,cloud,async start(){await cloud.start();await cloud.authChanged(user);},
@@ -176,18 +176,32 @@ test('only current friends can buy, and one lot has one winner and one payout',{
   assert.throws(()=>a.trade,{code:'trade-login'});
 });
 
-test('server rejects the unlimited account even for a modified client',{timeout:30000},async t=>{
-  // Substitute a known test identity without using an actual player's email.
-  const digest=require('node:crypto').createHash('sha256').update('sandbox@example.test').digest('hex');
-  const configured=cloudSource.match(/const DEVELOPER_EMAIL_SHA256='([a-f0-9]+)'/)[1];
-  assert.ok(rules.includes(configured));
-  const env=await initializeTestEnvironment({projectId:'demo-town-unlimited',
-    firestore:{rules:rules.replace(configured,digest)}});
+test('verified developer trades real stock at runtime level without changing saved level',{timeout:30000},async t=>{
+  const uid='dev'+crypto.randomUUID().slice(0,8),email=uid+'@example.test';
+  const digest=require('node:crypto').createHash('sha256').update(email).digest('hex');
+  const source=cloudSource.replace(/const DEVELOPER_EMAIL_SHA256='[a-f0-9]+'/,"const DEVELOPER_EMAIL_SHA256='"+digest+"'");
+  const env=await initializeTestEnvironment({projectId:'demo-town-unlimited',firestore:{rules}});
   t.after(()=>env.cleanup());
-  for(const email of ['sandbox@example.test','SanDBox@example.test']){
-    const db=env.authenticatedContext('sandbox',{email_verified:true,email}).firestore();
-    await assertFails(market.connect(fire,db).page('sandbox','sandbox'));
-  }
-  const db=env.authenticatedContext('normal',{email_verified:true,email:'player@example.test'}).firestore();
-  assert.deepEqual((await market.connect(fire,db).page('normal','normal')).lots,[]);
+  const db=env.authenticatedContext(uid,{email_verified:true,email}).firestore();
+  const save=fire.doc(db,'saves',uid);
+  const payload=fire.Bytes.fromUint8Array(new TextEncoder().encode(JSON.stringify({...initial(),highestTownLevel:1})));
+  await fire.setDoc(save,{schema:1,version:'init',encoding:'json',payload});
+  const model=TownFriendTrade.create({materials:{structure_unit:{}},land:{},unlock:()=>53,
+    center:{id:'trade_center',unlockLevel:8},maxQuantity:99,
+    levelOf:town=>dev.cloud.developerResourcesEnabled()?80:town.highestTownLevel});
+  const dev=device(db,uid,source,model);
+  await dev.start();
+  assert.equal(dev.cloud.developerResourcesEnabled(),true);
+  const order={seller:uid,kind:'post',item:'structure_unit',quantity:2,total:27};
+  await dev.trade.commit(order);
+  assert.equal(dev.town.materials.structure_unit,0);
+  assert.equal(dev.town.highestTownLevel,1);
+  assert.equal((await fire.getDocFromServer(save)).data().market.level,80);
+  await assert.rejects(dev.trade.commit(order),/所持数/);
+  const [lot]=(await dev.trade.page(uid)).lots;
+  await dev.trade.commit({...lot,kind:'cancel'});
+  assert.equal(dev.town.materials.structure_unit,2);
+  assert.equal(dev.town.coin,100);
+  const unverified=env.authenticatedContext(uid,{email_verified:false,email}).firestore();
+  await assertFails(model.connect(fire,unverified).page(uid,uid));
 });

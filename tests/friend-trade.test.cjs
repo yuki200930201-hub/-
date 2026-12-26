@@ -13,7 +13,7 @@ const model=vm.runInNewContext([
   section('const RESIDENTIAL_LEVELS=', 'const UPGRADE_SERVICES='),
   section('function materialUnlockLevel(', 'function resourceUnlocked('),
   section('function acquisitionSource(', 'function acquisitionCount('),
-  'const TRADE_CENTER={id:"trade_center",unlockLevel:8};',
+  'const developerResourcesEnabled=()=>false; const TRADE_CENTER={id:"trade_center",unlockLevel:8};',
   section('const TRADE_MAX_QUANTITY=', 'const TRADE_CENTER='),
   section('const exchangeLevel=type=>','function exchangeTypes('),
   section('function quizBasedFactory(', 'function productionRecipe(').split('\n')[0],

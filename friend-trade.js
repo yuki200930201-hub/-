@@ -6,7 +6,7 @@ const lotId=id=>typeof id==='string'&&/^[A-Za-z0-9]{20}$/.test(id);
 function tradeError(message,code='trade-invalid'){
   return Object.assign(new Error(message),{code});
 }
-function create({materials,land,unlock,center,maxQuantity}){
+function create({materials,land,unlock,center,maxQuantity,levelOf=town=>town.highestTownLevel}){
   const items=Object.create(null);
   for(const [id,item] of Object.entries(materials)){
     if(item.legacy)continue;
@@ -25,7 +25,7 @@ function create({materials,land,unlock,center,maxQuantity}){
   // as typed fields on the private save and check both copies on load.
   function balances(town){
     return {
-      level:town.highestTownLevel,
+      level:levelOf(town),
       center:town.grid.some(cell=>cell?.id===center.id),
       coin:town.coin,
       stock:Object.fromEntries(goods.map(item=>[item.id,stock(town,item)]))
@@ -47,9 +47,10 @@ function create({materials,land,unlock,center,maxQuantity}){
     const item=items[id],own=uid===seller;
     if(!uid||!seller||!['post','buy','collect','cancel'].includes(kind)||own===(kind==='buy'))
       throw tradeError('取引する相手を確認してね。');
-    if(!amount(town.highestTownLevel)||town.highestTownLevel<center.unlockLevel||
+    const level=levelOf(town);
+    if(!amount(level)||level<center.unlockLevel||
       !town.grid.some(cell=>cell?.id===center.id))throw tradeError('貿易センターが必要だよ。');
-    if(!item||item.level>town.highestTownLevel)throw tradeError('まだ解放されていない品物だよ。');
+    if(!item||item.level>level)throw tradeError('まだ解放されていない品物だよ。');
     if(!validLot(order))throw tradeError('個数は1〜'+maxQuantity+'個、希望総額は1コイン以上の整数で入力してね。');
     const owned=stock(town,item),coin=town.coin;
     const nextCount=owned+(kind==='post'?-quantity:kind==='collect'?0:quantity);
