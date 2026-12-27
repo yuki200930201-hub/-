@@ -16,7 +16,7 @@ const group=scene.getObjectByName('town-entrance');
 const crossing=scene.getObjectByName('coastal-interchange');
 const paint=scene.getObjectByName('highway-paint'),details=scene.getObjectByName('highway-trim');
 for(const mesh of [group,paint,details])assert.ok(tracked.has(mesh));
-assert.ok(paint.count>0);
+assert.equal(paint.count,16);
 assert.equal(paint.count,details.count);
 assert.ok(paint.instanceColor.array.every(v=>Number.isFinite(v)&&v>0));
 const geometry=crossing.geometry;
@@ -38,6 +38,19 @@ for(const n of [5.25,6.55]){
 assert.equal(heights(2.35,9.5).length,0);
 assert.equal(heights(-3,3).length,0);
 assert.ok(heights(0,.1).some(y=>Math.abs(y-.134)<.001));
+
+// The same entry may be updated without changing its location. Existing
+// traffic must keep moving in place when we add or remove the extra cars.
+view.tick(.1);
+const passing=paint.instanceMatrix.array.slice(0,16*16);
+for(const [population,count] of [[0,16],[5,20],[24,20],[25,24],[100,28],[300,32],
+    [1000,36],[3000,40],[1000000,40],[5,20],[0,16],[3000,40]]){
+  view.update({row:0,anchor:0},[new THREE.Vector3(0,0,.5)],population);
+  assert.equal(paint.count,count);
+  assert.equal(details.count,count);
+  assert.deepEqual(paint.instanceMatrix.array.slice(0,16*16),passing);
+  assert.equal(paint.instanceMatrix.count,40);
+}
 
 // Follow the fleet past both bends and under the viaduct, including wraps.
 const lanes=new Set(),matrix=new THREE.Matrix4(),previous=new THREE.Matrix4();

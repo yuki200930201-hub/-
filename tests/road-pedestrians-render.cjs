@@ -16,8 +16,9 @@ const tracked=new Set(),focus={track(mesh,id){assert.equal(id,'road');tracked.ad
 const traffic=TownTraffic.create(scene,tiles,cols,size,modelParts,focus);
 const road={id:'road'},grid=tiles.map((_,i)=>i%cols%3===0||Math.floor(i/cols)%4===0?road:null);
 let clock=0;
-function check(map,walkers,cars){
-  traffic.rebuild(map);
+function check(map,population,walkers,cars){
+  if(map)traffic.rebuild(map,population);
+  else traffic.setPopulation(population);
   traffic.tick(.03,clock+=.03);
   const legs=scene.getObjectByName('walkers-legs');
   const before=legs.instanceMatrix.array.slice();
@@ -39,9 +40,15 @@ function check(map,walkers,cars){
     assert.notDeepEqual(legs.instanceMatrix.array.slice(0,16),legs.instanceMatrix.array.slice(16,32));
   }
 }
-check([road,road],1,1);
-check(grid,48,36);
-check([],0,0);
-check([road,road],1,1);
-check(grid,48,36);
+check([road,road],5,1,1);
+check(grid,0,0,0);
+check(null,5,2,1);
+check(null,8,3,2);
+check(null,1000,32,18);
+check(null,5000,48,36);
+check(null,0,0,0);
+check(null,100,10,6);
+check([],100,0,0);
+check([road,road],100,1,1);
+check(grid,5000,48,36);
 console.log('Three.js r128: walking animation, traffic and colour buffers passed.');

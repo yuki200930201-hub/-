@@ -11,8 +11,9 @@ const road={id:'road'};
 const dx=[0,1,0,-1],dz=[1,0,-1,0];
 function town(cols,random=()=>0){
   const t=TownTraffic.simulation(cols,random),p=TownPedestrians.simulation(t,cols,random);
-  function rebuild(grid){t.rebuild(grid);p.rebuild()}
-  return {t,p,rebuild};
+  function rebuild(grid,population=5){t.rebuild(grid,population);p.rebuild(population)}
+  function setPopulation(population){t.setPopulation(population);p.rebuild(population)}
+  return {t,p,rebuild,setPopulation};
 }
 function samePose(a,b){
   assert.ok(Math.hypot(a.x-b.x,a.z-b.z)<1e-8);
@@ -28,6 +29,48 @@ test('load street models and walkers before the traffic renderer',()=>{
     assert.ok(i>prior,script);
     prior=i;
   }
+});
+
+test('current population scales both groups on the same streets without resetting trips',()=>{
+  const {p,t,rebuild,setPopulation}=town(160);
+  const grid=Array(160).fill(road);
+  rebuild(grid,0);
+  const street=t.nodes.get(80);
+  const counts=()=>[t.cars.length,p.walkers.length];
+  assert.deepEqual(counts(),[0,0]);
+  setPopulation(5);
+  assert.deepEqual(counts(),[1,2]);
+  t.advance(.05,0);
+  p.advance(.05,0);
+  const car=t.cars[0],person=p.walkers[0],distance=car.distance,stride=person.stride;
+  for(const [population,cars,walkers] of [
+    [8,2,3],[100,6,10],[1000,18,32],[5000,36,48],[500000,36,48],[5,1,2]
+  ]){
+    setPopulation(population);
+    assert.deepEqual(counts(),[cars,walkers]);
+    assert.equal(t.nodes.get(80),street);
+    assert.equal(t.cars[0],car);
+    assert.equal(p.walkers[0],person);
+    assert.equal(car.distance,distance);
+    assert.equal(person.stride,stride);
+  }
+  setPopulation(0);
+  assert.deepEqual(counts(),[0,0]);
+  assert.deepEqual(grid,Array(160).fill(road));
+});
+
+test('a dense population still needs connected streets and room to manoeuvre',()=>{
+  const {p,t,rebuild,setPopulation}=town(24);
+  const grid=Array(24).fill(road);
+  rebuild(grid,5000);
+  assert.equal(t.cars.length,6);
+  assert.equal(p.walkers.length,12);
+  rebuild([road,road],5000);
+  assert.equal(t.cars.length,1);
+  assert.equal(p.walkers.length,1);
+  rebuild([road,null,road],5000);
+  setPopulation(10000);
+  assert.equal(t.cars.length+p.walkers.length,0);
 });
 
 test('all approaches and turns follow connected sidewalks with continuous position and heading',()=>{
@@ -66,10 +109,10 @@ test('all approaches and turns follow connected sidewalks with continuous positi
   }
 });
 
-test('a pedestrian waits for green with time to finish, keeps the junction across edits, then releases it',()=>{
-  const {p,t,rebuild}=town(3);
+test('a pedestrian waits for green, keeps the junction across edits and population changes, then releases it',()=>{
+  const {p,t,rebuild,setPopulation}=town(3);
   const grid=[null,road,null,road,road,road,null,null,null];
-  rebuild(grid);
+  rebuild(grid,1);
   const [w]=p.walkers;
   assert.equal(w.node.i,4);
   for(let i=0;i<8;i++)p.advance(.05,1);
@@ -87,9 +130,14 @@ test('a pedestrian waits for green with time to finish, keeps the junction acros
   p.advance(.05,7.05);
   assert.equal(w.crossing,true);
   const before=pose(w,{});
-  rebuild(grid);
+  rebuild(grid,1);
   samePose(before,pose(w,{}));
   const junction=t.nodes.get(4);
+  assert.equal(t.claimCrossing(junction),false);
+  setPopulation(8);
+  assert.equal(p.walkers.length,2);
+  assert.equal(p.walkers[0],w);
+  samePose(before,pose(w,{}));
   assert.equal(t.claimCrossing(junction),false);
   for(let i=0;i<55;i++)p.advance(.05,7.1+i*.05);
   assert.equal(w.crossing,false);
@@ -126,7 +174,7 @@ test('walkers use both sidewalks, follow mixed roads, and disappear on demolitio
 test('cars and walkers share busy intersections without conflicting reservations or permanent stalls',()=>{
   let seed=42;
   const {p,t,rebuild}=town(16,()=>((seed=seed*16807%2147483647)/2147483647));
-  rebuild(Array.from({length:256},(_,i)=>i%2===0||Math.floor(i/16)%2===0?road:null));
+  rebuild(Array.from({length:256},(_,i)=>i%2===0||Math.floor(i/16)%2===0?road:null),5000);
   assert.equal(p.walkers.length,48);
   const last=new Map();
   let crossed=0;

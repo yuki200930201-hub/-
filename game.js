@@ -8374,7 +8374,7 @@ function rebuildRoadBatches(roadMeshes=meshes,batches=roadBatches,world=scene){
   if(batches===roadBatches)roadsDirty=false;
 }
 function sync(){
-entranceView?.update(state.entrance,tiles);
+entranceView?.update(state.entrance,tiles,state.population);
 refreshLandscape();
 animatedBuildings.length=0;
 for(let i=0;i<TOTAL;i++){
@@ -8411,8 +8411,8 @@ else animatedBuildings.push(m);
 if(roadsDirty){
   rebuildRoadBatches();
   roadTraffic??=TownTraffic.create(scene,tiles,MAP_COLS,CELL_SPACING,modelParts,categoryFocus);
-  roadTraffic.rebuild(state.grid);
-}
+  roadTraffic.rebuild(state.grid,state.population);
+}else roadTraffic?.setPopulation(state.population);
 refreshPoliceCoverage();
 refreshHealthCoverage();
 refreshWaterIndicators();

@@ -90,8 +90,9 @@ function simulation(traffic,cols,random=Math.random){
     w.distance=0;
     w.crossing=false;
   }
-  function rebuild(){
-    const target=Math.min(limit,Math.ceil(nodes.size/4));
+  function rebuild(population){
+    const demand=population>0?Math.round(Math.sqrt(population)):0;
+    const target=Math.min(limit,Math.ceil(nodes.size/2),demand);
     let keep=0;
     const used=new Set();
     for(const w of walkers){
@@ -107,8 +108,9 @@ function simulation(traffic,cols,random=Math.random){
     const starts=[];
     for(const n of nodes.values())if(!used.has(n.i))starts.push(n);
     const count=target-keep;
+    const offset=keep?random():.5;
     for(let i=0;i<count;i++){
-      const node=starts[Math.floor((i+.5)*starts.length/count)];
+      const node=starts[Math.floor((i+offset)*starts.length/count)];
       const w={stride:random()*Math.PI*2,scale:.90+random()*.14,
         hair:hairColors[Math.floor(random()*hairColors.length)],
         shirt:shirts[Math.floor(random()*shirts.length)],skin:skin[Math.floor(random()*skin.length)]};
@@ -204,8 +206,8 @@ function create(traffic,scene,tiles,cols,size,modelParts,focus){
   for(const mesh of [face,head,shirt,arms]){
     mesh.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count*3),3);
   }
-  function rebuild(){
-    sim.rebuild();
+  function rebuild(population){
+    sim.rebuild(population);
     for(const {mesh,copies} of batches){
       mesh.count=sim.walkers.length*copies;
       mesh.visible=mesh.count>0;

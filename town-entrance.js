@@ -259,18 +259,20 @@ function interchange(modelParts){
 // Independent scenery, with no entries in the street graph or the save.
 // Use the same centreline and lateral offsets as the four painted lanes.
 function motorwayTraffic(junction,modelParts,categoryFocus){
-  const positions=[0,6,16,19,30,43,47,57,72,86];
+  // Each row adds one vehicle per lane. Fill gaps rather than shifting the
+  // cars already passing the town when housing changes.
+  const positions=[0,30,57,86,16,43,72,6,19,47];
+  const thresholds=[5,25,100,300,1000,3000];
   const colors=[0xffcf35,0x39ace5,0xfff7e2,0xe24e36,0x49ccb4,0x8998b6,0xfd9250];
-  const count=positions.length*4,span=96;
-  const {paint,details}=TownTraffic.createFleet(junction,modelParts,categoryFocus,count,'highway');
-  paint.count=details.count=count;
-  for(let i=0;i<count;i++)paint.setColorAt(i,new THREE.Color(colors[i%colors.length]));
+  const capacity=positions.length*4,span=96;
+  const {paint,details}=TownTraffic.createFleet(junction,modelParts,categoryFocus,capacity,'highway');
+  for(let i=0;i<capacity;i++)paint.setColorAt(i,new THREE.Color(colors[i%colors.length]));
   paint.instanceColor.needsUpdate=true;
   const matrix=new THREE.Matrix4(),rotation=new THREE.Euler(),scale=new THREE.Vector3();
   let elapsed=0;
   function tick(dt){
     elapsed+=Math.min(dt,.1);
-    for(let i=0;i<count;i++){
+    for(let i=0;i<paint.count;i++){
       const lane=i%4,dir=lane<2?1:-1;
       const offset=-dir*(lane%2 ? .85 : .47);
       const speed=lane%2 ? 1.65 : 2.21;
@@ -285,8 +287,14 @@ function motorwayTraffic(junction,modelParts,categoryFocus){
     }
     paint.instanceMatrix.needsUpdate=details.instanceMatrix.needsUpdate=true;
   }
-  tick(0);
-  return tick;
+  function setPopulation(population){
+    const count=capacity-4*thresholds.filter(min=>population<min).length;
+    if(count===paint.count)return;
+    paint.count=details.count=count;
+    tick(0);
+  }
+  setPopulation(0);
+  return {tick,setPopulation};
 }
 
 // Coordinates are in tiles, with z=0 at the seam with the first buildable road.
@@ -347,12 +355,13 @@ function create(scene,spacing,modelParts,categoryFocus){
   let road=null,length=null;
   scene.add(group);
   categoryFocus.track(group,'road');
-  const tick=motorwayTraffic(junction,modelParts,categoryFocus);
+  const traffic=motorwayTraffic(junction,modelParts,categoryFocus);
   return {
-    tick,
-    update(entry,tiles){
+    tick:traffic.tick,
+    update(entry,tiles,population=0){
       group.visible=!!entry;
       if(!entry)return;
+      traffic.setPopulation(population);
       const join=tiles[entry.anchor];
       group.position.set(join.x,.08,join.z-spacing/2);
       if(entry.row===length)return;

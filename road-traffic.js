@@ -32,7 +32,7 @@ function pose(car,out){
 
 function simulation(cols,random=Math.random){
   const step=[cols,1,-cols,-1],cars=[],occupied=new Set();
-  const nodes=new Map();
+  const nodes=new Map(),starts=[];
   // Opposing lanes can pass on straight roads and curves. A junction or
   // turnaround belongs to one car at a time, including its approach.
   function slot(node,dir){return node.i*4+(node.junction?0:dir)}
@@ -54,10 +54,9 @@ function simulation(cols,random=Math.random){
     car.reserved=false;
     occupied.add(slot(node,dir));
   }
-  function rebuild(grid){
+  function rebuild(grid,population){
     nodes.clear();
-    occupied.clear();
-    const starts=[];
+    starts.length=0;
     for(let i=0;i<grid.length;i++){
       if(grid[i]?.id!=='road')continue;
       const mask=TownRoads.mask(grid,i,cols);
@@ -65,10 +64,20 @@ function simulation(cols,random=Math.random){
       const exits=[0,1,2,3].filter(d=>mask&(1<<d));
       const node={i,mask,exits,junction:exits.length>=3};
       nodes.set(i,node);
-      if(!node.junction)starts.push(node);
+      // On a two-tile road both ends are exclusive turnarounds. Two
+      // cars would wait for one another forever, so share one start.
+      const other=exits.length===1?nodes.get(i+step[exits[0]]):null;
+      if(!node.junction&&other?.exits.length!==1)starts.push(node);
     }
-    const count=Math.min(limit,Math.ceil(nodes.size/7));
-    // Keep cars on unaffected streets when the player edits another road.
+    setPopulation(population);
+  }
+  function setPopulation(population){
+    // A growing town gets busier without filling short streets bumper to bumper.
+    const demand=population>0?Math.max(1,Math.round(Math.sqrt(population/3))):0;
+    const count=Math.min(limit,Math.ceil(nodes.size/4),demand);
+    // Restore the retained cars' reservations first. Pedestrians reclaim
+    // their crossings just afterwards, including on population-only changes.
+    occupied.clear();
     let kept=0;
     const used=new Set();
     for(const car of cars){
@@ -81,19 +90,26 @@ function simulation(cols,random=Math.random){
         car.distance=paths[car.turn]-stop;
       }
       car.next=next;
-      if(car.reserved){
-        occupied.add(slot(next,car.exit));
-        used.add(next.i);
+      if(car.reserved)occupied.add(slot(next,car.exit));
+      // Never spawn into a car's chosen exit, even before it reaches
+      // the stop line. A car on a short dead end could block it forever.
+      used.add(next.i);
+      if(car.reserved&&next.junction){
+        for(const d of next.exits)used.add(next.i+step[d]);
       }
       cars[kept++]=car;
       used.add(node.i);
       occupied.add(slot(node,car.dir));
     }
     cars.length=kept;
+    if(kept===count)return;
     const available=starts.filter(n=>!used.has(n.i));
     const add=Math.min(count-kept,available.length);
+    // A new home often adds just one car. Vary its starting position
+    // instead of always putting it in the middle of the road network.
+    const offset=kept?random():.5;
     for(let j=0;j<add;j++){
-      const node=available[Math.floor((j+.5)*available.length/add)];
+      const node=available[Math.floor((j+offset)*available.length/add)];
       const from=node.exits[Math.floor(random()*node.exits.length)];
       const car={speed:.82+random()*.22,color:palette[Math.floor(random()*palette.length)]};
       enter(car,node,(from+2)%4,.25);
@@ -134,7 +150,7 @@ function simulation(cols,random=Math.random){
     return true;
   }
   function releaseCrossing(node){occupied.delete(slot(node,0))}
-  return {cars,nodes,rebuild,advance,claimCrossing,releaseCrossing};
+  return {cars,nodes,rebuild,setPopulation,advance,claimCrossing,releaseCrossing};
 }
 
 // Two draws for the whole fleet. Only the body uses per-instance paint,
@@ -181,9 +197,19 @@ function create(scene,tiles,cols,size,modelParts,focus){
   const pedestrians=TownPedestrians.create(sim,scene,tiles,cols,size,modelParts,focus);
   const {paint,details}=createFleet(scene,modelParts,focus,limit,'traffic');
   const scale=new THREE.Vector3(size,size,size);
-  function rebuild(grid){
-    sim.rebuild(grid);
-    pedestrians.rebuild();
+  let lastPopulation;
+  function rebuild(grid,population){
+    sim.rebuild(grid,population);
+    refresh(population);
+  }
+  function setPopulation(population){
+    if(population===lastPopulation)return;
+    sim.setPopulation(population);
+    refresh(population);
+  }
+  function refresh(population){
+    lastPopulation=population;
+    pedestrians.rebuild(population);
     paint.count=details.count=sim.cars.length;
     paint.visible=details.visible=paint.count>0;
     sim.cars.forEach((car,i)=>paint.setColorAt(i,new THREE.Color(car.color)));
@@ -203,7 +229,7 @@ function create(scene,tiles,cols,size,modelParts,focus){
     }
     paint.instanceMatrix.needsUpdate=details.instanceMatrix.needsUpdate=true;
   }
-  return {rebuild,tick};
+  return {rebuild,setPopulation,tick};
 }
 return {create,createFleet,simulation,pose};
 })();
