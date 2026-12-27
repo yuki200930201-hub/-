@@ -6,15 +6,22 @@ const {chromium}=require('playwright');
 const root=path.resolve(__dirname,'..'),assets=process.argv[2]||'.';
 
 function fixture(){
-  const home=70*MAP_COLS+140,tower=home+6;
+  const home=70*MAP_COLS+140,near=home+3,tower=home+6,plot=home+6*MAP_COLS+5;
   const data=JSON.parse(blankTownSnapshot());
   data.starterGuide=COMPLETED_STARTER_GUIDE;
   data.starterGuideRestrictions=false;
   data.highestTownLevel=53;
   data.coin=100;
   data.grid[home]={id:'house',residentialLevel:2,seed:4,houseDesign:'coast',housePattern:'B'};
+  // The same facade must support two different results. The water tower
+  // serves the closest 80 + 12 demand, leaving 8 for the farther 12.
+  data.grid[near]={...data.grid[home]};
+  data.grid[tower-3*MAP_COLS]={id:'tower',residentialLevel:5,seed:1};
+  data.grid[plot]={id:'house',residentialLevel:0,seed:7};
   data.grid[tower]={id:'water_tower',seed:2};
   data.grid[home+6*MAP_COLS]={id:'park',seed:3};
+  data.grid[home-7]={id:'small_fire_station',seed:5};
+  data.grid[home+7*MAP_COLS-2]={id:'cafe',seed:6};
   for(let i=0;i<8;i++)data.grid[home+3*MAP_COLS+i]={id:'road',roadStyle:'brick'};
   localStorage.setItem(KEY,JSON.stringify(data));
   // Draw manually to keep lighting, camera and model scale fixed across samples.
@@ -39,19 +46,21 @@ function fixture(){
       function sample(point,r){
         const v=point.clone().project(camera);
         const cx=Math.round((1+v.x)*w/2),cy=Math.round((1+v.y)*h/2);
-        let colour=0,white=0,rgb=0;
+        let colour=0,white=0,green=0,rgb=0;
         for(let y=cy-r;y<cy+r;y++)for(let x=cx-r;x<cx+r;x++){
           const i=(y*w+x)*4,a=pixels[i],b=pixels[i+1],c=pixels[i+2];
           const spread=Math.max(a,b,c)-Math.min(a,b,c);
           rgb=(rgb*31+(a<<16)+(b<<8)+c)>>>0;
           if(spread>12)colour++;
+          if(b>a+35&&b>c+55&&a>c)green++;
           if(spread<3&&a>=180&&pixels[i+3]===255)white++;
         }
-        return {colour,white,rgb};
+        return {colour,white,green,rgb};
       }
       const edges=scene.getObjectByName('category-home-edges');
       return {error:gl.getError(),edges:edges?.visible?edges.count:0,range:!!leisureCoverageGroup,
         home:sample(meshes[home].position,20),tower:sample(meshes[tower].position,20),
+        near:sample(meshes[near].position,20),plot:sample(meshes[plot].position,14),
         road:sample(meshes[home+3*MAP_COLS+4].position,10),
         ground:sample(new THREE.Vector3(x,0,-3),25),
         sea:sample(new THREE.Vector3(x+5.5,0,0),15)};
@@ -110,14 +119,28 @@ async function check(){
     assert.deepEqual(roads.road,normal.road);
     await tap('.category-back');
     await choose('公園');
-    assert.ok((await read()).range);
+    const withRange=await read();
+    assert.ok(withRange.range&&withRange.home.green>1500&&withRange.near.green>1500);
     await tap('.leisure-range-toggle');
     const park=await read();
-    assert.ok(!park.range&&park.edges===1&&park.ground.white>2400);
+    assert.ok(!park.range&&park.edges===3&&park.ground.white>2400);
+    assert.deepEqual(park.home,withRange.home);
+    assert.ok(park.plot.white>750);
+    await tap('.category-back');
+    for(const name of ['消防','娯楽']){
+      await choose(name);
+      const view=await read();
+      assert.ok(view.home.green>1500&&view.near.white>1500,name);
+      await tap('.category-back');
+    }
+    await choose('産業');
+    const industry=await read();
+    assert.ok(industry.edges===0&&industry.home.white>1500&&industry.near.white>1500);
     await tap('.category-back');
     await choose('水道');
     const water=await read();
-    assert.ok(water.edges===1&&water.home.white>1500&&water.ground.white>2400);
+    assert.ok(water.edges===3&&water.home.white>1500&&water.near.green>1500);
+    assert.ok(water.plot.white>750&&water.ground.white>2400);
     assert.deepEqual(water.tower,normal.tower);
     await tap('[data-build-id="water_tower"]');
     assert.equal(await focus(),null);
@@ -127,8 +150,10 @@ async function check(){
     await choose('ツール');
     assert.deepEqual(await read(),normal);
     await tap('.category-back');
-    for(const name of ['娯楽','警察','医療','消防','ゴミ処理','下水','発電','産業']){
+    for(const name of ['警察','医療','ゴミ処理','下水','発電']){
       await choose(name);
+      const view=await read();
+      assert.ok(view.home.white>1500&&view.near.white>1500,name);
       await tap('.category-back');
       assert.equal(await focus(),null);
     }
@@ -138,7 +163,7 @@ async function check(){
     assert.deepEqual(await read(),normal);
     assert.equal(await save(),before);
     assert.deepEqual(errors,[]);
-    console.log('Category focus: colours, land, water, ranges, placement, phone menu and restoration passed.');
+    console.log('Category focus: green homes, capacity, ranges, plots, land, water, placement and restoration passed.');
   }finally{await browser.close();}
 }
 check().catch(e=>{console.error(e);process.exitCode=1;});

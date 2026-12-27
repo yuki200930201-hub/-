@@ -4441,9 +4441,9 @@ function coverageLegend(applied,other,missing='未適用'){
   }
   return key;
 }
-function homeEdgeLegend(applied,missing){
-  const key=coverageLegend(applied,null,missing);
-  key.prepend('住宅の足元');
+function homeStatusLegend(applied,missing){
+  const key=coverageLegend(applied,null,missing+'（赤枠）');
+  key.prepend('住宅');
   return key;
 }
 function leisureMenuInfo(group){
@@ -4466,7 +4466,7 @@ function leisureMenuInfo(group){
     updateToggle();
     refreshResidentialServiceStatus();
   });
-  note.append(toggle,summary,homeEdgeLegend('適用中','未適用'),'住宅ごとに'+group.name+'の最高点を適用。公園と娯楽は合計されるよ。');
+  note.append(toggle,summary,homeStatusLegend('適用中','未適用'),'住宅ごとに'+group.name+'の最高点を適用。公園と娯楽は合計されるよ。');
   return note;
 }
 function buildingRangeLabel(b){
@@ -4695,7 +4695,7 @@ const notice=document.createElement('p');notice.className='sub infra-unlock-noti
 notice.textContent='🔒 街 Lv.'+infrastructureUnlockLevel(capacityKey)+' で解放されるよ。解放までは住宅の昇級条件・満足度の減点には含まれないよ。';
 root.appendChild(notice);
 }else if(capacityKey){
-root.appendChild(homeEdgeLegend('対応済み','未対応'));
+root.appendChild(homeStatusLegend('対応済み','未対応'));
 }
 if(active.ids.includes('road')){
   const grid=document.createElement('div');grid.className='buildings category-buildings road-choices';
@@ -8305,15 +8305,21 @@ refreshSewageIndicators();
 updateMoveHighlight();
 refreshResidentialServiceStatus();
 }
-// Whiten the final shaded pixel, including vertex and instance colours. The
+// Tint the final shaded pixel, including vertex and instance colours. The
 // original meshes, textures, signal lights and animated materials stay intact.
 function createCategoryFocus(){
   const categories=new Map(BUILDING_CATEGORIES.filter(c=>c.name!=='ツール').map(c=>[c.name,c]));
   const masks=new Map(),tracked=new WeakSet();
-  let current=null,edges=null;
+  let current=null,edges=null,appliedHomes=null;
   function track(root,id=null){
-    if(!masks.has(id))masks.set(id,{value:false});
+    if(!masks.has(id))masks.set(id,{value:0});
     const mask=masks.get(id);
+    // 0 = original, 1 = white, 2 = green. Homes of the same design share
+    // geometry, but all parts of each placed home use its own supply result.
+    const anchor=root.userData.cellIndex;
+    const tint=RESIDENTIAL_LEVELS[id]&&Number.isInteger(anchor)
+      ? {get value(){return mask.value && appliedHomes?.has(anchor) ? 2 : mask.value;}}
+      : mask;
     root.traverse(part=>{
       if(!part.material)return;
       if(Array.isArray(part.material))part.material.forEach(material=>attach(material,part));
@@ -8331,18 +8337,21 @@ function createCategoryFocus(){
       material.customProgramCacheKey=()=>key+':category:'+tone;
       material.onBeforeCompile=function(shader,renderer){
         compile.call(this,shader,renderer);
-        shader.uniforms.townWhite=mask;
-        shader.fragmentShader='uniform bool townWhite;\n'+shader.fragmentShader.replace(
+        shader.uniforms.townTint=tint;
+        shader.fragmentShader='uniform int townTint;\n'+shader.fragmentShader.replace(
           '#include <fog_fragment>',`#include <fog_fragment>
-          if (townWhite) {
+          if (townTint != 0) {
             float brightness = clamp(dot(gl_FragColor.rgb, vec3(0.299,0.587,0.114)),0.0,1.0);
-            gl_FragColor.rgb = vec3(${tone});
+            gl_FragColor.rgb = townTint == 2
+              ? mix(vec3(0.095,0.305,0.02),vec3(0.54,0.865,0.065),brightness)
+              : vec3(${tone});
           }`);
       };
       material.needsUpdate=true;
     }
   }
   function select(name){
+    appliedHomes=null;
     if(edges)edges.visible=false;
     const choice=categories.get(name);
     const active=choice&&document.getElementById('buildings').dataset.category===name?choice:null;
@@ -8355,11 +8364,11 @@ function createCategoryFocus(){
     }else delete document.body.dataset.focusCategory;
     document.getElementById('gameMenu').scrollTop=0;
   }
-  // Supply is still visible at each completed home's footprint without
-  // colouring the whole building. Outside the menu use the usual home tint.
+  // Keep each home's actual status independent of the optional range overlay.
   function markHomes(served){
     const homes=leisure.byHome;
     if(!current||!homes.size)return false;
+    appliedHomes=served;
     if(!edges||edges.instanceMatrix.count<homes.size){
       const geometry=edges?.geometry||new THREE.RingGeometry(.605,.705,4,1,Math.PI/4).rotateX(-Math.PI/2);
       const material=edges?.material||new THREE.MeshBasicMaterial();
@@ -8388,9 +8397,9 @@ function createCategoryFocus(){
     if(!current){renderer.render(scene,camera);return;}
     // Batches and the separate visit scene share some materials. Activate
     // the uniforms only for the local map's own render pass.
-    for(const [id,mask] of masks)mask.value=!current.ids.includes(id);
+    for(const [id,mask] of masks)mask.value=current.ids.includes(id)?0:1;
     try{renderer.render(scene,camera);}
-    finally{for(const mask of masks.values())mask.value=false;}
+    finally{for(const mask of masks.values())mask.value=0;}
   }
   return {track,select,markHomes,render};
 }
