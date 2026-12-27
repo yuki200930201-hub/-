@@ -4,8 +4,8 @@ globalThis.READING_LEVELS = Object.freeze([
   {label:'3級',reward:1,key:'reading'},
   {label:'準2級',reward:2,key:'reading2'},
   {label:'2級',reward:3,key:'reading4'},
-  {label:'準1級',reward:4,key:'reading5'},
-  {label:'1級',reward:5,key:'reading6'}
+  {label:'準1級',reward:5,key:'reading5'},
+  {label:'1級',reward:7,key:'reading6'}
 ]);
 globalThis.GRADED_READING_BANK = [
   [

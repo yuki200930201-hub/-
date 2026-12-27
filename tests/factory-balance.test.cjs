@@ -38,3 +38,24 @@ for(const [k,min] of Object.entries(api.min)){
     if(tier>=min)assert(feedback.textContent.includes(k+' +'+state[k]+'、コイン +'+state.coin+'枚'));
   }
 }
+
+// Reading rewards use the selected grade, independent of the word quiz tier.
+ctx.READING_LEVELS=vm.runInNewContext(require('node:fs').readFileSync(require.resolve('../reading-levels.js'),'utf8')+'\nREADING_LEVELS');
+ctx.activeProductionFacility=()=>ctx.HIGH_TECH_FACTORY.id;
+ctx.document.querySelector=()=>null;
+for(const k of ['insulated_glass','green_panel','reinforced_frame']){
+  ctx.MATERIALS={[k]:{name:k}};
+  ctx.PRODUCTION_CATALOG={[k]:{facility:ctx.HIGH_TECH_FACTORY.id}};
+  for(const [grade,level] of ctx.READING_LEVELS.entries()){
+    ctx.readingTier=grade;
+    const q=Object.assign(['passage','a',['a','b','c']],{readingKey:level.key,material:k});
+    Object.assign(state,{current:q,activeMaterial:k,answered:false,coin:0,[k]:0});
+    api.answer('b',{classList:{add:noop}});
+    assert.equal(state[k],0);
+    state.answered=false;
+    api.answer('a');api.answer('a');
+    assert.equal(state[k],[1,2,3,5,7][grade]);
+    assert.equal(state.coin,0);
+    assert(feedback.textContent.includes(state[k]+'個'));
+  }
+}
