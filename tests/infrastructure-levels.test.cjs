@@ -14,10 +14,11 @@ let enabled=[],road=true,affordable=true;
 const calculateDemandSupply=(key)=>({servedAnchors:new Set(enabled.includes(key)?[44]:[])});
 const hasAdjacentRoad=()=>road,canPay=()=>affordable;`+
 get('const INFRA_UNLOCK_LEVELS=','const FACTORY_MIN=')+
+get('function legacyCost(','// Save only ordinary materials.')+
 get('const MAX_INFRASTRUCTURE_LEVEL=','// 解放案内は施設ID単位')+
 get('function calculateResidentSatisfaction(','function updateSatisfactionDisplay(')+
 get('function checkResidentialUpgrade(','function showResidentialDetails(')+
-`({state,requiredConstructionLevel,BUILDINGS,infrastructureUnlockLevel,infrastructureUnlocked,
+`({state,constructionCost,infrastructureCapacity,infrastructureUpgradeCost,requiredConstructionLevel,BUILDINGS,infrastructureUnlockLevel,infrastructureUnlocked,
   checkResidentialUpgrade,calculateResidentSatisfaction,setServices(v){enabled=v},
   setCosts(v){affordable=v},setRoad(v){road=v}})`);
 const expected={
@@ -73,5 +74,16 @@ test('unavailable services retain their full satisfaction score until their unlo
  for(const [level,score] of [[1,100],[2,53],[4,53],[5,45],[8,32],[12,16],[14,11],[16,0]]){
    api.state.level=level;
    assert.equal(api.calculateResidentSatisfaction(supplies).score,score,'town Lv.'+level);
+ }
+});
+
+test('construction and supply balance for all 25 facilities, preserving upgrade prices',()=>{
+ const old={powerCapacity:[4,6,7,5,8,12,16],waterCapacity:[3,5,7],policeCapacity:[8,4,2],
+   healthCapacity:[2,5,8],fireCapacity:[2,4,8],garbageCapacity:[2,6,10],sewageCapacity:[2,5,9]};
+ for(const [key,prices] of Object.entries(old)){
+   const sites=api.BUILDINGS.filter(b=>b[key]);
+   sites.forEach((site,i)=>assert.equal(api.infrastructureUpgradeCost(site,4).coin,prices[i]));
+   const pairs=sites.map(b=>[api.constructionCost(b).coin,api.infrastructureCapacity(b,key,1)]).sort((a,b)=>a[1]-b[1]);
+   assert.deepEqual(Array.from(pairs),key==='powerCapacity'?[[4,40],[6,70],[8,100],[10,140],[13,200],[19,320],[26,500]]:[[3,100],[7,220],[15,500]]);
  }
 });

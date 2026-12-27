@@ -104,31 +104,31 @@ const BUILDINGS=[
 {id:'factory',name:'工場',emoji:'🏭',wood:0,coin:0,pop:0,cols:2,rows:2,maxCount:INDUSTRY_BUILD_LIMIT},
 {...HIGH_TECH_FACTORY,wood:0,coin:0,pop:0,cols:3,rows:3,maxCount:INDUSTRY_BUILD_LIMIT},
 ...PRODUCTION_STORES.map(({id,name,emoji,unlockLevel})=>({id,name,emoji,unlockLevel,wood:0,coin:0,pop:0,cols:2,rows:2,maxCount:INDUSTRY_BUILD_LIMIT})),
-{id:'police_hq',name:'警察本部',emoji:'🏢',wood:8,coin:8,pop:0,cols:3,rows:3,coverage:24,coverageRank:3,coverageType:'police',policeCapacity:400},
-{id:'police_station',name:'警察署',emoji:'🚔',wood:5,coin:4,pop:0,cols:2,rows:2,coverage:16,coverageRank:2,coverageType:'police',policeCapacity:200},
-{id:'koban',name:'交番',emoji:'🚨',wood:2,coin:2,pop:0,cols:1,rows:1,coverage:8,coverageRank:1,coverageType:'police',policeCapacity:100},
-{id:'clinic',name:'診療所',emoji:'🩺',wood:2,coin:2,pop:0,cols:2,rows:2,coverage:8,coverageRank:1,coverageType:'health',healthCapacity:100},
-{id:'hospital',name:'病院',emoji:'🏥',wood:5,coin:5,pop:0,cols:3,rows:3,coverage:16,coverageRank:2,coverageType:'health',healthCapacity:200},
-{id:'university_hospital',name:'大学病院',emoji:'🏨',wood:8,coin:8,pop:0,cols:4,rows:4,coverage:24,coverageRank:3,coverageType:'health',healthCapacity:400},
-{id:'water_tower',name:'貯水塔',emoji:'🗼',wood:4,coin:3,pop:0,cols:2,rows:2,waterCapacity:100},
-{id:'water_tank',name:'貯水槽',emoji:'🛢️',wood:6,coin:5,pop:0,cols:3,rows:3,waterCapacity:200},
-{id:'pumping_station',name:'ポンプ場',emoji:'🚰',wood:8,coin:7,pop:0,cols:4,rows:4,waterCapacity:400},
-{id:'garbage_site',name:'ゴミ集積所',emoji:'🗑️',wood:3,coin:2,pop:0,cols:2,rows:2,garbageCapacity:100},
-{id:'incinerator',name:'ゴミ焼却場',emoji:'♨️',wood:7,coin:6,pop:0,cols:3,rows:3,garbageCapacity:200},
-{id:'recycling_plant',name:'リサイクル工場',emoji:'♻️',wood:11,coin:10,pop:0,cols:4,rows:4,garbageCapacity:450},
-{id:'small_sewer_pipe',name:'小型下水パイプ',emoji:'🟤',wood:3,coin:2,pop:0,cols:2,rows:2,sewageCapacity:100},
-{id:'sewer_pipe',name:'下水パイプ',emoji:'🟫',wood:6,coin:5,pop:0,cols:3,rows:3,sewageCapacity:200},
-{id:'large_sewage_plant',name:'大型下水処理施設',emoji:'🏭',wood:10,coin:9,pop:0,cols:4,rows:4,sewageCapacity:400},
-{id:'small_fire_station',name:'小さな消防署',emoji:'🚒',wood:2,coin:2,pop:0,cols:2,rows:2,coverage:8,coverageRank:1,coverageType:'fire',fireCapacity:100},
-{id:'fire_station',name:'消防署',emoji:'🚒',wood:5,coin:4,pop:0,cols:3,rows:3,coverage:16,coverageRank:2,coverageType:'fire',fireCapacity:200},
-{id:'central_fire_station',name:'中央消防署',emoji:'🚒',wood:8,coin:8,pop:0,cols:4,rows:4,coverage:24,coverageRank:3,coverageType:'fire',fireCapacity:400},
-{id:'wind_plant',name:'風力発電所',emoji:'🌬️',wood:4,coin:4,pop:0,cols:2,rows:2,powerCapacity:30},
-{id:'coal_plant',name:'石炭発電所',emoji:'🏭',wood:6,coin:6,pop:0,cols:3,rows:3,powerCapacity:50},
-{id:'large_wind_plant',name:'大型風力発電所',emoji:'🌪️',wood:7,coin:7,pop:0,cols:3,rows:3,powerCapacity:70},
-{id:'solar_plant',name:'太陽光発電所',emoji:'☀️',wood:6,coin:5,pop:0,cols:3,rows:3,powerCapacity:80},
-{id:'oil_plant',name:'石油発電所',emoji:'🛢️',wood:8,coin:8,pop:0,cols:3,rows:3,powerCapacity:100},
-{id:'nuclear_plant',name:'原子力発電所',emoji:'⚛️',wood:12,coin:12,pop:0,cols:4,rows:4,powerCapacity:200},
-{id:'fusion_plant',name:'核融合発電所',emoji:'✨',wood:16,coin:16,pop:0,cols:4,rows:4,powerCapacity:400},
+{id:'police_hq',name:'警察本部',emoji:'🏢',wood:8,coin:15,upgradeBase:8,pop:0,cols:3,rows:3,coverage:24,coverageRank:3,coverageType:'police',policeCapacity:500},
+{id:'police_station',name:'警察署',emoji:'🚔',wood:5,coin:7,upgradeBase:4,pop:0,cols:2,rows:2,coverage:16,coverageRank:2,coverageType:'police',policeCapacity:220},
+{id:'koban',name:'交番',emoji:'🚨',wood:2,coin:3,upgradeBase:2,pop:0,cols:1,rows:1,coverage:8,coverageRank:1,coverageType:'police',policeCapacity:100},
+{id:'clinic',name:'診療所',emoji:'🩺',wood:2,coin:3,upgradeBase:2,pop:0,cols:2,rows:2,coverage:8,coverageRank:1,coverageType:'health',healthCapacity:100},
+{id:'hospital',name:'病院',emoji:'🏥',wood:5,coin:7,upgradeBase:5,pop:0,cols:3,rows:3,coverage:16,coverageRank:2,coverageType:'health',healthCapacity:220},
+{id:'university_hospital',name:'大学病院',emoji:'🏨',wood:8,coin:15,upgradeBase:8,pop:0,cols:4,rows:4,coverage:24,coverageRank:3,coverageType:'health',healthCapacity:500},
+{id:'water_tower',name:'貯水塔',emoji:'🗼',wood:4,coin:3,upgradeBase:3,pop:0,cols:2,rows:2,waterCapacity:100},
+{id:'water_tank',name:'貯水槽',emoji:'🛢️',wood:6,coin:7,upgradeBase:5,pop:0,cols:3,rows:3,waterCapacity:220},
+{id:'pumping_station',name:'ポンプ場',emoji:'🚰',wood:8,coin:15,upgradeBase:7,pop:0,cols:4,rows:4,waterCapacity:500},
+{id:'garbage_site',name:'ゴミ集積所',emoji:'🗑️',wood:3,coin:3,upgradeBase:2,pop:0,cols:2,rows:2,garbageCapacity:100},
+{id:'incinerator',name:'ゴミ焼却場',emoji:'♨️',wood:7,coin:7,upgradeBase:6,pop:0,cols:3,rows:3,garbageCapacity:220},
+{id:'recycling_plant',name:'リサイクル工場',emoji:'♻️',wood:11,coin:15,upgradeBase:10,pop:0,cols:4,rows:4,garbageCapacity:500},
+{id:'small_sewer_pipe',name:'小型下水パイプ',emoji:'🟤',wood:3,coin:3,upgradeBase:2,pop:0,cols:2,rows:2,sewageCapacity:100},
+{id:'sewer_pipe',name:'下水パイプ',emoji:'🟫',wood:6,coin:7,upgradeBase:5,pop:0,cols:3,rows:3,sewageCapacity:220},
+{id:'large_sewage_plant',name:'大型下水処理施設',emoji:'🏭',wood:10,coin:15,upgradeBase:9,pop:0,cols:4,rows:4,sewageCapacity:500},
+{id:'small_fire_station',name:'小さな消防署',emoji:'🚒',wood:2,coin:3,upgradeBase:2,pop:0,cols:2,rows:2,coverage:8,coverageRank:1,coverageType:'fire',fireCapacity:100},
+{id:'fire_station',name:'消防署',emoji:'🚒',wood:5,coin:7,upgradeBase:4,pop:0,cols:3,rows:3,coverage:16,coverageRank:2,coverageType:'fire',fireCapacity:220},
+{id:'central_fire_station',name:'中央消防署',emoji:'🚒',wood:8,coin:15,upgradeBase:8,pop:0,cols:4,rows:4,coverage:24,coverageRank:3,coverageType:'fire',fireCapacity:500},
+{id:'wind_plant',name:'風力発電所',emoji:'🌬️',wood:4,coin:4,upgradeBase:4,pop:0,cols:2,rows:2,powerCapacity:40},
+{id:'coal_plant',name:'石炭発電所',emoji:'🏭',wood:6,coin:6,upgradeBase:6,pop:0,cols:3,rows:3,powerCapacity:70},
+{id:'large_wind_plant',name:'大型風力発電所',emoji:'🌪️',wood:7,coin:8,upgradeBase:7,pop:0,cols:3,rows:3,powerCapacity:100},
+{id:'solar_plant',name:'太陽光発電所',emoji:'☀️',wood:6,coin:10,upgradeBase:5,pop:0,cols:3,rows:3,powerCapacity:140},
+{id:'oil_plant',name:'石油発電所',emoji:'🛢️',wood:8,coin:13,upgradeBase:8,pop:0,cols:3,rows:3,powerCapacity:200},
+{id:'nuclear_plant',name:'原子力発電所',emoji:'⚛️',wood:12,coin:19,upgradeBase:12,pop:0,cols:4,rows:4,powerCapacity:320},
+{id:'fusion_plant',name:'核融合発電所',emoji:'✨',wood:16,coin:26,upgradeBase:16,pop:0,cols:4,rows:4,powerCapacity:500},
 {id:'town_office',name:'町役場',emoji:'🏛️',wood:0,coin:0,pop:0,cols:3,rows:3,maxCount:1},
 {id:'city_hall',name:'市役所',emoji:'🏢',wood:0,coin:0,pop:0,cols:3,rows:3,maxCount:1},
 {id:'mayor_residence',name:'市長の邸宅',emoji:'🏡',wood:0,coin:0,pop:0,cols:3,rows:3,maxCount:1},
@@ -2331,7 +2331,7 @@ return quiz;
 }
 let state={missions:MayorMissions.clean(),mastery:{},tax:TOWN_TAX.clean(),history:CityStats.clean(),wordMistakes:[],reviews:{},townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),highestTownLevel:1,populationCurveStart:1,level:1,selected:null,moveSource:null,current:null,answered:false,activeFactory:null,activeMaterial:null,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[],infraGuideFocus:[]};
 // wood/coin の旧定義は旧建物の返金互換に使い、新しい費用はこの関数で管理。
-function legacyCost(b){return Object.fromEntries(Object.entries({wood:b.wood||0,coin:b.coin||0}).filter(([,n])=>n>0))}
+function legacyCost(b){return Object.fromEntries(Object.entries({wood:b.wood||0,coin:b.upgradeBase??b.coin??0}).filter(([,n])=>n>0))}
 function constructionCost(b){
 if(b.leisureCost)return {...b.leisureCost};
 if(RESIDENTIAL_LEVELS[b.id])return {};
@@ -3314,8 +3314,9 @@ const base=building[key];
 const increase=Math.round(base*0.15/5)*5;
 return base+(level-1)*increase;
 }
+// Keep upgrade prices and legacy refunds independent of new construction prices.
 function infrastructureUpgradeCost(building,target){
-return {coin:Math.max(1,Math.ceil(building.coin*target/4))};
+return {coin:Math.max(1,Math.ceil((building.upgradeBase??building.coin)*target/4))};
 }
 function requiredConstructionLevel(b){
 const facilityLevel=INFRA_UNLOCK_LEVELS[b.id];
