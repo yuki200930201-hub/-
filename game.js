@@ -8249,7 +8249,7 @@ tintHome(mesh,!served?null:served.has(anchor)?suppliedColor:unsuppliedColor);
 // Paving is static. Keep the original per-cell groups for topology and the
 // separate, animated signal meshes. Batch only identical surfaces per region.
 const roadBatches=new Map(),roadBatchShapes=new WeakMap();
-let roadsDirty=false;
+let roadsDirty=false,roadTraffic=null;
 const animatedBuildings=[];
 function rebuildRoadBatches(roadMeshes=meshes,batches=roadBatches,world=scene){
   const size=24,width=size*CELL_SPACING,groups=new Map();
@@ -8336,7 +8336,11 @@ scene.add(m);meshes[i]=m;
 if(id==='road')roadsDirty=true;
 else animatedBuildings.push(m);
 });
-if(roadsDirty)rebuildRoadBatches();
+if(roadsDirty){
+  rebuildRoadBatches();
+  roadTraffic??=TownTraffic.create(scene,tiles,MAP_COLS,CELL_SPACING,modelParts,categoryFocus);
+  roadTraffic.rebuild(state.grid);
+}
 refreshPoliceCoverage();
 refreshHealthCoverage();
 refreshWaterIndicators();
@@ -9024,9 +9028,11 @@ if(activeVisit){
   recordFrame(now);
   return;
 }
-updateEdgePan(Math.min((now-previousFrame)*.001,.05));
+const dt=(now-previousFrame)*.001;
+updateEdgePan(Math.min(dt,.05));
 previousFrame=now;
 TownRoads.tick(seconds);
+roadTraffic?.tick(dt,seconds);
 placementGhost?.tickFacility?.(seconds);
 // Compact in place so finished spawn animations leave the frame loop.
 let active=0;
