@@ -4483,7 +4483,7 @@ function coverageLegend(applied,other,missing='未適用'){
   return key;
 }
 function homeStatusLegend(applied,missing){
-  const key=coverageLegend(applied,null,missing+'（赤枠）');
+  const key=coverageLegend(applied+'（緑）',null,missing+'（赤）');
   key.prepend('住宅');
   return key;
 }
@@ -8356,12 +8356,15 @@ function createCategoryFocus(){
   function track(root,id=null){
     if(!masks.has(id))masks.set(id,{value:0});
     const mask=masks.get(id);
-    // 0 = original, 1 = white, 2 = green. Homes of the same design share
-    // geometry, but all parts of each placed home use its own supply result.
+    // 0 = original, 1 = white, 2 = served (green), 3 = unserved (red).
+    // Only completed homes in the footprint overlay have a service status.
     const anchor=root.userData.cellIndex;
-    const tint=RESIDENTIAL_LEVELS[id]&&Number.isInteger(anchor)
-      ? {get value(){return mask.value && appliedHomes?.has(anchor) ? 2 : mask.value;}}
-      : mask;
+    const tint=RESIDENTIAL_LEVELS[id]&&Number.isInteger(anchor) ? {
+      get value(){
+        if(!mask.value||!appliedHomes||!leisure.byHome.has(anchor))return mask.value;
+        return appliedHomes.has(anchor)?2:3;
+      }
+    } : mask;
     root.traverse(part=>{
       if(!part.material)return;
       if(Array.isArray(part.material))part.material.forEach(material=>attach(material,part));
@@ -8384,9 +8387,13 @@ function createCategoryFocus(){
           '#include <fog_fragment>',`#include <fog_fragment>
           if (townTint != 0) {
             float brightness = clamp(dot(gl_FragColor.rgb, vec3(0.299,0.587,0.114)),0.0,1.0);
-            gl_FragColor.rgb = townTint == 2
-              ? mix(vec3(0.095,0.305,0.02),vec3(0.54,0.865,0.065),brightness)
-              : vec3(${tone});
+            if (townTint == 2) {
+              gl_FragColor.rgb = mix(vec3(0.095,0.305,0.02),vec3(0.54,0.865,0.065),brightness);
+            } else if (townTint == 3) {
+              gl_FragColor.rgb = mix(vec3(0.49,0.025,0.045),vec3(1.0,0.30,0.21),brightness);
+            } else {
+              gl_FragColor.rgb = vec3(${tone});
+            }
           }`);
       };
       material.needsUpdate=true;

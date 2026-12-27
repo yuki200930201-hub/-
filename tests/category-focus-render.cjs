@@ -46,16 +46,17 @@ function fixture(){
       function sample(point,r){
         const v=point.clone().project(camera);
         const cx=Math.round((1+v.x)*w/2),cy=Math.round((1+v.y)*h/2);
-        let colour=0,white=0,green=0,rgb=0;
+        let colour=0,white=0,green=0,red=0,rgb=0;
         for(let y=cy-r;y<cy+r;y++)for(let x=cx-r;x<cx+r;x++){
           const i=(y*w+x)*4,a=pixels[i],b=pixels[i+1],c=pixels[i+2];
           const spread=Math.max(a,b,c)-Math.min(a,b,c);
           rgb=(rgb*31+(a<<16)+(b<<8)+c)>>>0;
           if(spread>12)colour++;
           if(b>a+35&&b>c+55&&a>c)green++;
+          if(a>b+90&&a>c+90)red++;
           if(spread<3&&a>=180&&pixels[i+3]===255)white++;
         }
-        return {colour,white,green,rgb};
+        return {colour,white,green,red,rgb};
       }
       const edges=scene.getObjectByName('category-home-edges');
       return {error:gl.getError(),edges:edges?.visible?edges.count:0,range:!!leisureCoverageGroup,
@@ -130,7 +131,12 @@ async function check(){
     for(const name of ['消防','娯楽']){
       await choose(name);
       const view=await read();
-      assert.ok(view.home.green>1500&&view.near.white>1500,name);
+      assert.ok(view.home.green>1500&&view.near.red>1500,name);
+      assert.ok(view.plot.white>750);
+      await tap(name==='消防'?'#fireCoverageToggle':'.leisure-range-toggle');
+      const hiddenRange=await read();
+      assert.deepEqual(hiddenRange.home,view.home);
+      assert.deepEqual(hiddenRange.near,view.near);
       await tap('.category-back');
     }
     await choose('産業');
@@ -139,7 +145,7 @@ async function check(){
     await tap('.category-back');
     await choose('水道');
     const water=await read();
-    assert.ok(water.edges===3&&water.home.white>1500&&water.near.green>1500);
+    assert.ok(water.edges===3&&water.home.red>1500&&water.near.green>1500);
     assert.ok(water.plot.white>750&&water.ground.white>2400);
     assert.deepEqual(water.tower,normal.tower);
     await tap('[data-build-id="water_tower"]');
@@ -153,7 +159,7 @@ async function check(){
     for(const name of ['警察','医療','ゴミ処理','下水','発電']){
       await choose(name);
       const view=await read();
-      assert.ok(view.home.white>1500&&view.near.white>1500,name);
+      assert.ok(view.home.red>1500&&view.near.red>1500&&view.plot.white>750,name);
       await tap('.category-back');
       assert.equal(await focus(),null);
     }
@@ -163,7 +169,7 @@ async function check(){
     assert.deepEqual(await read(),normal);
     assert.equal(await save(),before);
     assert.deepEqual(errors,[]);
-    console.log('Category focus: green homes, capacity, ranges, plots, land, water, placement and restoration passed.');
+    console.log('Category focus: green/red homes, capacity, ranges, plots, land, water, placement and restoration passed.');
   }finally{await browser.close();}
 }
 check().catch(e=>{console.error(e);process.exitCode=1;});
