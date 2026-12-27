@@ -22,8 +22,8 @@ get('function checkResidentialUpgrade(','function showResidentialDetails(')+
   checkResidentialUpgrade,calculateResidentSatisfaction,setServices(v){enabled=v},
   setCosts(v){affordable=v},setRoad(v){road=v}})`);
 const expected={
- waterCapacity:[2,5,10],powerCapacity:[2,3,5,6,8,12,15],fireCapacity:[5,7,12],
- sewageCapacity:[8,8,11],policeCapacity:[12,12,12],garbageCapacity:[14,14,14],healthCapacity:[16,16,16]
+ waterCapacity:[2,6,15],powerCapacity:[2,4,7,10,14,22,35],fireCapacity:[5,10,20],
+ sewageCapacity:[8,13,23],policeCapacity:[12,17,27],garbageCapacity:[14,19,29],healthCapacity:[16,21,31]
 };
 const value=(b)=>api.requiredConstructionLevel(api.BUILDINGS.find(x=>x.id===b));
 test('all 25 facilities honor both the category floor and the existing higher limits',()=>{
@@ -89,5 +89,12 @@ test('construction, upgrade costs and capacity across all 25 facilities',()=>{
    }
    const pairs=sites.map(b=>[api.constructionCost(b).coin,api.infrastructureCapacity(b,key,1)]).sort((a,b)=>a[1]-b[1]);
    assert.deepEqual(Array.from(pairs),key==='powerCapacity'?[[4,40],[6,70],[8,100],[10,140],[13,200],[19,320],[26,500]]:[[3,100],[7,220],[15,500]]);
+ }
+});
+
+test('administration, industry and leisure progression',()=>{
+ for(const [id,level] of Object.entries({town_office:2,storage_center:3,bank:5,trade_center:8,mayor_residence:10,city_hall:15,
+   furniture_store:11,apparel_store:21,botanical:26,central_park:38,funfair:45,theme_park:55})){
+   assert.equal(value(id),level,id);
  }
 });

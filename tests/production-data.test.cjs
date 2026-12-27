@@ -12,8 +12,8 @@ assert.equal(stores.length, 9);
 assert.equal(Object.keys(items).length, 62);
 assert.equal(Object.keys(recipes).length, 51);
 assert.deepEqual(plain(Object.fromEntries(stores.map(s => [s.id, s.unlockLevel]))), {
-  workshop: 2, hardware_store: 4, farm_shop: 8, furniture_store: 10,
-  garden_store: 14, donut_shop: 18, apparel_store: 19, fast_food_store: 25, electronics_store: 29,
+  workshop: 2, hardware_store: 4, farm_shop: 8, furniture_store: 11,
+  garden_store: 14, donut_shop: 18, apparel_store: 21, fast_food_store: 25, electronics_store: 29,
 });
 assert.equal(Object.values(items).filter(m => m.facility === 'factory').length, 11);
 assert.equal(items.stone, undefined);

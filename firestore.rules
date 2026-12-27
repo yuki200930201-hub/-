@@ -92,14 +92,14 @@ service cloud.firestore {
       function requiredLevel(item) {
         // Sync with acquisitionSource, including the three housing upgrade gates.
         return {
-          'iron': 1, 'wood': 2, 'plastic': 5, 'seed': 7, 'ore': 11, 'chemicals': 13, 'textile': 15,
-          'seasoning': 17, 'glass': 19, 'fertilizer': 23, 'electronic_parts': 29, 'nail': 2,
+          'iron': 1, 'wood': 1, 'plastic': 5, 'seed': 7, 'ore': 9, 'chemicals': 12, 'textile': 15,
+          'seasoning': 17, 'glass': 19, 'fertilizer': 23, 'electronic_parts': 27, 'nail': 2,
           'board': 3, 'brick': 13, 'cement': 14, 'adhesive': 15, 'paint': 16, 'hammer': 4,
           'tape_measure': 6, 'shovel': 9, 'cookware': 17, 'ladder': 20, 'drill': 30, 'vegetables': 8,
-          'flour': 17, 'fruit': 18, 'cream': 23, 'corn': 24, 'cheese': 26, 'meat': 27, 'chair': 10,
+          'flour': 17, 'fruit': 18, 'cream': 23, 'corn': 24, 'cheese': 26, 'meat': 27, 'chair': 11,
           'table': 16, 'wallpaper': 25, 'cupboard': 26, 'sofa': 33, 'turf': 14, 'sapling': 16,
           'garden_chair': 21, 'fire_pit': 28, 'lawn_mower': 30, 'donut': 18, 'smoothie': 20,
-          'bread_roll': 24, 'cheesecake': 27, 'yogurt': 28, 'coffee': 33, 'hat': 19, 'shoes': 21,
+          'bread_roll': 24, 'cheesecake': 27, 'yogurt': 28, 'coffee': 33, 'hat': 21, 'shoes': 21,
           'watch': 22, 'suit': 32, 'backpack': 34, 'chocolate_pie': 25, 'pizza': 28, 'burger': 31,
           'fries': 33, 'juice': 37, 'popcorn': 43, 'barbecue_grill': 29, 'refrigerator': 35,
           'lighting': 36, 'television': 38, 'microwave': 42, 'insulated_glass': 30, 'green_panel': 40,

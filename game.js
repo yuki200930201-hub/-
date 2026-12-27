@@ -77,13 +77,13 @@ function levelThreshold(level,curveStart=1){
 }
 // インフラ施設の解放レベル。施設ごとの数値を変更すると建築・表示・満足度に反映される。
 const INFRA_UNLOCK_LEVELS={
-water_tower:2,water_tank:5,pumping_station:10,
-small_sewer_pipe:3,sewer_pipe:6,large_sewage_plant:11,
-garbage_site:3,incinerator:6,recycling_plant:11,
-koban:4,police_station:7,police_hq:12,
-small_fire_station:4,fire_station:7,central_fire_station:12,
-clinic:5,hospital:8,university_hospital:13,
-wind_plant:2,coal_plant:3,large_wind_plant:5,solar_plant:6,oil_plant:8,nuclear_plant:12,fusion_plant:15
+water_tower:2,water_tank:6,pumping_station:15,
+small_sewer_pipe:8,sewer_pipe:13,large_sewage_plant:23,
+garbage_site:14,incinerator:19,recycling_plant:29,
+koban:12,police_station:17,police_hq:27,
+small_fire_station:5,fire_station:10,central_fire_station:20,
+clinic:16,hospital:21,university_hospital:31,
+wind_plant:2,coal_plant:4,large_wind_plant:7,solar_plant:10,oil_plant:14,nuclear_plant:22,fusion_plant:35
 };
 // カテゴリ全体の解放下限。施設固有のLv.が高い場合はそちらを優先する。
 const INFRA_CATEGORY_UNLOCK_LEVELS={
@@ -129,11 +129,11 @@ const BUILDINGS=[
 {id:'oil_plant',name:'石油発電所',emoji:'🛢️',wood:8,coin:13,upgradeBase:8,pop:0,cols:3,rows:3,powerCapacity:200},
 {id:'nuclear_plant',name:'原子力発電所',emoji:'⚛️',wood:12,coin:19,upgradeBase:12,pop:0,cols:4,rows:4,powerCapacity:320},
 {id:'fusion_plant',name:'核融合発電所',emoji:'✨',wood:16,coin:26,upgradeBase:16,pop:0,cols:4,rows:4,powerCapacity:500},
-{id:'town_office',name:'町役場',emoji:'🏛️',wood:0,coin:0,pop:0,cols:3,rows:3,maxCount:1},
-{id:'city_hall',name:'市役所',emoji:'🏢',wood:0,coin:0,pop:0,cols:3,rows:3,maxCount:1},
-{id:'mayor_residence',name:'市長の邸宅',emoji:'🏡',wood:0,coin:0,pop:0,cols:3,rows:3,maxCount:1},
-{id:'storage_center',name:'貯蔵センター',emoji:'🏬',wood:0,coin:0,pop:0,cols:4,rows:3,maxCount:1},
-{id:'bank',name:'銀行',emoji:'🏦',wood:0,coin:0,pop:0,cols:3,rows:3,maxCount:1},
+{id:'town_office',name:'町役場',emoji:'🏛️',wood:0,coin:0,pop:0,cols:3,rows:3,maxCount:1,unlockLevel:2},
+{id:'city_hall',name:'市役所',emoji:'🏢',wood:0,coin:0,pop:0,cols:3,rows:3,maxCount:1,unlockLevel:15},
+{id:'mayor_residence',name:'市長の邸宅',emoji:'🏡',wood:0,coin:0,pop:0,cols:3,rows:3,maxCount:1,unlockLevel:10},
+{id:'storage_center',name:'貯蔵センター',emoji:'🏬',wood:0,coin:0,pop:0,cols:4,rows:3,maxCount:1,unlockLevel:3},
+{id:'bank',name:'銀行',emoji:'🏦',wood:0,coin:0,pop:0,cols:3,rows:3,maxCount:1,unlockLevel:5},
 {id:'trade_center',name:'貿易センター',emoji:'📦',wood:0,coin:0,pop:0,cols:3,rows:3,maxCount:1,unlockLevel:8}
 ];
 const ROAD={id:'road',name:'道路',emoji:'🛣️',wood:0,coin:0,pop:0};
@@ -2342,6 +2342,7 @@ return legacyCost(b);
 // Save only ordinary materials. Dedicated items are derived from the target level.
 function rollHousingMaterials(item,b,target,next){
 const units=next.materialCount;
+if(b.id==='house'&&target===1&&state.level===1)return {iron:units};
 const rand=seededRandom((item.seed>>>0)^Math.imul(target,0x9e3779b1));
 const draw=pool=>pool.splice(Math.floor(rand()*pool.length),1)[0];
 function available(k){
@@ -2436,7 +2437,13 @@ function materialUnlockLevel(k){
 const item=Object.hasOwn(HIGH_TECH_ITEMS,k)?HIGH_TECH_ITEMS[k]:null;
 return item?Math.max(HIGH_TECH_FACTORY.unlockLevel,RESIDENTIAL_LEVELS[item.housing][0].playerLevel):MATERIALS[k]?.level??Infinity;
 }
-function resourceUnlocked(k){if(k==='park_coin')return state.level>=exchangeLevel('park');return k==='coin'||Object.hasOwn(MATERIALS,k)&&!MATERIALS[k].legacy&&state.level>=materialUnlockLevel(k);}
+// Existing stores may still fill orders rolled before the unlock schedule changed.
+function existingStoreAccess(id){
+  return (id==='furniture_store'&&state.level===10)||(id==='apparel_store'&&state.level>=19&&state.level<21);
+}
+function resourceUnlocked(k){
+if((k==='chair'||k==='hat')&&existingStoreAccess(MATERIALS[k].facility)&&state.grid?.some(cell=>cell?.id===MATERIALS[k].facility))return true;
+if(k==='park_coin')return state.level>=exchangeLevel('park');return k==='coin'||Object.hasOwn(MATERIALS,k)&&!MATERIALS[k].legacy&&state.level>=materialUnlockLevel(k);}
 function canPay(cost){return Object.entries(cost).every(([k,n])=>resourceUnlocked(k)&&resourceCount(k)>=n)}
 // Sandbox resources never change the actual finite inventory saved on disk or in Firestore.
 function changeResource(k,n){if(infiniteResourcesEnabled())return;if(k==='park_coin')state.exchange.park+=n;else if(k==='coin')state.coin+=n;else state.materials[k]+=n}
@@ -3039,7 +3046,7 @@ toast('🗺️ '+area+'に8×8マスの区画を解放したよ！');
 }
 
 function updateMaterialInventory(){
-document.getElementById('materialSummary').textContent=state.level===1?'鉄 '+resourceLabel('iron'):'資材・商品'+(infiniteResourcesEnabled()?' ∞':'');
+document.getElementById('materialSummary').textContent=state.level===1?'鉄 '+resourceLabel('iron')+' 木材 '+resourceLabel('wood'):'資材・商品'+(infiniteResourcesEnabled()?' ∞':'');
 if(!materialsDialog.open)return;
 const root=document.getElementById('materialInventory');root.replaceChildren();
 const entries=Object.entries(MATERIALS).filter(([k])=>resourceUnlocked(k));
@@ -3152,7 +3159,7 @@ if(!open){cancelReadingRequest();closeProductionConfirm();state.activeFactory=nu
 function activeProductionFacility(){
 const id=Number.isInteger(state.activeFactory)?state.grid[state.activeFactory]?.id:null;
 const store=STORE_BY_ID.get(id);
-return id==='factory'||(id===HIGH_TECH_FACTORY.id&&state.level>=HIGH_TECH_FACTORY.unlockLevel)||(store&&state.level>=store.unlockLevel)?id:null;
+return id==='factory'||(id===HIGH_TECH_FACTORY.id&&state.level>=HIGH_TECH_FACTORY.unlockLevel)||(store&&(state.level>=store.unlockLevel||existingStoreAccess(id)))?id:null;
 }
 function quizBasedFactory(id){return id==='factory'||id===HIGH_TECH_FACTORY.id;}
 function recipeLabel(k,n){
@@ -3263,7 +3270,7 @@ function startFactoryQuiz(anchor){
 const id=Number.isInteger(anchor)?state.grid[anchor]?.id:null;
 if(!PRODUCTION_FACILITIES.has(id))return;
 const b=BUILDINGS.find(building=>building.id===id),level=requiredConstructionLevel(b);
-if(state.level<level){toast(b.name+'は街 Lv.'+level+' で利用できるよ');return;}
+if(state.level<level&&!existingStoreAccess(id)){toast(b.name+'は街 Lv.'+level+' で利用できるよ');return;}
 cancelReadingRequest();
 state.selected=null;updateToolStatus();setMenuOpen(false);state.activeFactory=anchor;state.activeMaterial=null;state.current=null;
 document.getElementById('factoryQuizTitle').textContent=b.emoji+' '+b.name;

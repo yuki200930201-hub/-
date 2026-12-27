@@ -105,3 +105,23 @@ for(const [id,counts] of Object.entries(totals)){
     assert.equal(saves,before+1);
   });
 }
+
+// Existing early shops can still supply previously fixed orders.
+const available=vm.runInNewContext([
+ read('production-data.js'),read('high-tech-data.js'),
+ section('const FUTURE_UPGRADE_ITEM=','function initialMaterials('),
+ section('function materialUnlockLevel(','function canPay('),'resourceUnlocked'
+].join('\n'),{TRADE_EXCHANGE:x,state});
+for(const [key,facility,level] of [['chair','furniture_store',11],['hat','apparel_store',21]]){
+ state.level=level-1;
+ state.grid=[];
+ assert.equal(available(key),false);
+ state.grid.push({id:facility});
+ assert.equal(available(key),true);
+ state.grid=[];
+ state.level++;
+ assert.equal(available(key),true);
+}
+state.level=1;
+assert(available('wood'));
+for(let seed=1;seed<=100;seed++)assert.deepEqual(plain(previewHousingCost({seed},buildings.find(b=>b.id==='house'),1)),{iron:2});
