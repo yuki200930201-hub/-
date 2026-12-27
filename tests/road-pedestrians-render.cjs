@@ -42,13 +42,13 @@ function check(map,population,walkers,cars){
 }
 check([road,road],5,1,1);
 check(grid,0,0,0);
-check(null,5,2,1);
-check(null,8,3,2);
-check(null,1000,32,18);
-check(null,5000,48,36);
+check(null,5,2,3);
+check(null,8,3,6);
+check(null,1000,32,54);
+check(null,5000,48,108);
 check(null,0,0,0);
-check(null,100,10,6);
+check(null,100,10,18);
 check([],100,0,0);
 check([road,road],100,1,1);
-check(grid,5000,48,36);
+check(grid,5000,48,108);
 console.log('Three.js r128: walking animation, traffic and colour buffers passed.');

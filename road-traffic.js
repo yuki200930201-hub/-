@@ -1,7 +1,7 @@
 // Decorative traffic in the player's town. Directions match TownRoads.mask.
 const TownTraffic=(()=>{
 'use strict';
-const limit=36,lane=.145,stop=.18,quarter=Math.PI/2;
+const multiplier=3,limit=36*multiplier,lane=.145,stop=.18,quarter=Math.PI/2;
 const dx=[0,1,0,-1],dz=[1,0,-1,0];
 const palette=[0xff4937,0x42b5ff,0xffcb29,0xfff8e9,0x29d5a3,0xb399ff];
 const paths=Array.from({length:4},(_,turn)=>{
@@ -32,7 +32,7 @@ function pose(car,out){
 
 function simulation(cols,random=Math.random){
   const step=[cols,1,-cols,-1],cars=[],occupied=new Set();
-  const nodes=new Map(),starts=[];
+  const nodes=new Map(),starts=[],networks=[],waiting=new Map();
   // Each departure frees one street slot. Rebuilding streets or changing
   // population must not fill it twice while its replacement is on the ramp.
   let gate=null,link=null,away=0,gridRef=null;
@@ -52,7 +52,13 @@ function simulation(cols,random=Math.random){
     const back=(dir+2)%4;
     const choices=node.exits.filter(d=>d!==back);
     const open=node.junction?choices.filter(d=>freeExit(node,d)):choices;
-    const routes=open.length?open:choices;
+    // When several exits are open, favour one with space to keep moving.
+    // A queue just beyond a turn otherwise spills back into the junction.
+    const clear=open.length>1?open.filter(d=>{
+      const next=nodes.get(node.i+step[d]);
+      return next.exits.some(k=>k!==(d+2)%4&&freeExit(next,k));
+    }):[];
+    const routes=clear.length?clear:open.length?open:choices;
     // The north arm is not a grid neighbour. A car arriving from the
     // highway must continue onto a real street before it can return.
     const pickup=!away&&link?.waiting;
@@ -67,6 +73,7 @@ function simulation(cols,random=Math.random){
     car.turn=(exit-dir+4)%4;
     car.exit=exit;
     car.distance=distance;
+    car.wait=0;
     car.next=leave?null:nodes.get(node.i+step[exit]);
     car.reserved=false;
     occupied.add(slot(node,dir));
@@ -81,6 +88,7 @@ function simulation(cols,random=Math.random){
     gate=null;
     nodes.clear();
     starts.length=0;
+    networks.length=0;
     for(let i=0;i<grid.length;i++){
       if(grid[i]?.id!=='road')continue;
       const mask=TownRoads.mask(grid,i,cols);
@@ -90,30 +98,39 @@ function simulation(cols,random=Math.random){
       const node={i,mask:join?mask|4:mask,exits,gate:join,junction:exits.length+(join?1:0)>=3};
       if(join)gate=node;
       nodes.set(i,node);
-      // On a two-tile road both ends are exclusive turnarounds. Two
-      // cars would wait for one another forever, so share one start.
-      const other=exits.length===1?nodes.get(i+step[exits[0]]):null;
-      if(!node.junction&&other?.exits.length!==1)starts.push(node);
+      if(!node.junction)starts.push(node);
     }
-    // A detached road network elsewhere in town must not absorb all
-    // the cars. Mark the reachable streets once, when the layout changes.
-    if(gate){
-      const queue=[gate];
-      gate.hops=0;
-      for(const node of queue)for(const d of node.exits){
-        const next=nodes.get(node.i+step[d]);
-        if(next.hops!==undefined)continue;
-        next.hops=node.hops+1;
-        queue.push(next);
+    // Leave room to turn on each disconnected network. Filling every
+    // arm of a short T or cross would leave all cars waiting for an exit.
+    function mapNetwork(first){
+      const network={capacity:0};
+      networks.push(network);
+      const queue=[first];
+      first.network=network;
+      if(first===gate)first.hops=0;
+      for(const node of queue){
+        if(!node.junction)network.capacity++;
+        for(const d of node.exits){
+          const next=nodes.get(node.i+step[d]);
+          if(next.network)continue;
+          next.network=network;
+          if(first===gate)next.hops=node.hops+1;
+          queue.push(next);
+        }
       }
+      network.capacity=Math.max(1,network.capacity-1);
     }
+    if(gate)mapNetwork(gate);
+    for(const n of nodes.values())if(!n.network)mapNetwork(n);
     setPopulation(population);
   }
   function setPopulation(population){
     // A growing town gets busier without filling short streets bumper to bumper.
     const demand=population>0?Math.max(1,Math.round(Math.sqrt(population/3))):0;
-    const budget=Math.min(limit,Math.ceil(nodes.size/4),demand);
-    away=gate?Math.min(away,budget):0;
+    const budget=Math.min(limit,multiplier*Math.min(Math.ceil(nodes.size/4),demand));
+    away=gate?Math.min(away,budget,gate.network.capacity):0;
+    for(const network of networks)network.room=network.capacity;
+    if(gate)gate.network.room-=away;
     link?.connect(!!gate&&budget>0,away);
     const count=budget-away;
     // Restore the retained cars' reservations first. Pedestrians reclaim
@@ -130,7 +147,8 @@ function simulation(cols,random=Math.random){
     for(const car of cars){
       const node=nodes.get(car.node.i);
       if(car===commuter)reserve=0;
-      if(kept>=count-reserve||node?.mask!==car.node.mask||node.gate!==car.node.gate)continue;
+      if(kept>=count-reserve||node?.mask!==car.node.mask||node.gate!==car.node.gate||!node.network.room)continue;
+      node.network.room--;
       car.node=node;
       const next=node.gate&&car.exit===2?null:nodes.get(node.i+step[car.exit]);
       if(car.reserved&&car.next?.mask!==next?.mask){
@@ -151,19 +169,25 @@ function simulation(cols,random=Math.random){
     }
     cars.length=kept;
     if(kept===count)return;
-    const available=starts.filter(n=>!used.has(n.i));
+    const free=starts.filter(n=>n.network.room&&!used.has(n.i));
     function spawn(node,from){
       const car={speed:.82+random()*.22,color:palette[Math.floor(random()*palette.length)]};
       enter(car,node,(from+2)%4,.25);
       cars.push(car);
     }
     if(reserve){
-      const start=available.reduce((best,n,i)=>n.hops<(available[best]?.hops??Infinity)?i:best,-1);
+      const start=free.reduce((best,n,i)=>n.hops<(free[best]?.hops??Infinity)?i:best,-1);
       if(start>=0){
-        const node=available.splice(start,1)[0];
+        const node=free.splice(start,1)[0];
+        node.network.room--;
         spawn(node,node.exits.find(d=>nodes.get(node.i+step[d]).hops>node.hops)??node.exits[0]);
       }
     }
+    const available=free.filter(node=>{
+      if(!node.network.room)return false;
+      node.network.room--;
+      return true;
+    });
     const add=Math.min(count-cars.length,available.length);
     // A new home often adds just one car. Vary its starting position
     // instead of always putting it in the middle of the road network.
@@ -172,11 +196,43 @@ function simulation(cols,random=Math.random){
       const node=available[Math.floor((j+offset)*available.length/add)];
       spawn(node,node.exits[Math.floor(random()*node.exits.length)]);
     }
+    if(cars.length===count)return;
+    // Population can grow when every tile is already in use. A straight
+    // or curve may still have a free lane opposite the passing traffic.
+    const incoming=new Set();
+    for(const car of cars){
+      if(!car.next)continue;
+      incoming.add(slot(car.next,car.exit));
+      if(car.reserved&&car.next.junction){
+        for(const d of car.next.exits)incoming.add(slot(nodes.get(car.next.i+step[d]),d));
+      }
+    }
+    for(const node of starts){
+      if(!node.network.room||node.gate||node.exits.length!==2)continue;
+      const from=node.exits.find(d=>{
+        const key=slot(node,(d+2)%4);
+        return !occupied.has(key)&&!incoming.has(key);
+      });
+      if(from===undefined)continue;
+      node.network.room--;
+      spawn(node,from);
+      if(cars.length===count)break;
+      const car=cars[cars.length-1];
+      incoming.add(slot(car.next,car.exit));
+    }
   }
   function advance(dt,seconds){
     if(!cars.length&&!away)return false;
     let changed=false;
     const lights=TownRoads.phases[TownRoads.phase(seconds)];
+    // Opposite approaches share a green phase. Give the longest wait
+    // priority when both exits are clear, independent of spawn order.
+    waiting.clear();
+    for(const car of cars){
+      if(!car.wait||!car.next?.junction||lights[car.exit%2]!==0)continue;
+      const first=waiting.get(car.next);
+      if(!first||car.wait>first.wait)waiting.set(car.next,car);
+    }
     for(let i=0;i<cars.length;i++){
       const car=cars[i];
       const {node,dir,turn,next,exit}=car,length=paths[turn];
@@ -197,10 +253,13 @@ function simulation(cols,random=Math.random){
       if(!car.reserved&&distance>=length-stop){
         // Don't block the box if all exits are taken (especially a
         // turnaround immediately beside a signal).
-        if(!canEnter(next,exit,lights)){
+        const first=waiting.get(next);
+        if(!canEnter(next,exit,lights)||first&&first!==car&&canEnter(next,first.exit,lights)){
           car.distance=length-stop;
+          car.wait+=Math.min(dt,.1);
           continue;
         }
+        car.wait=0;
         occupied.add(slot(next,exit));
         car.reserved=true;
       }
@@ -315,5 +374,5 @@ function create(scene,tiles,cols,size,modelParts,focus){
   }
   return {rebuild,setPopulation,tick};
 }
-return {create,createFleet,simulation,pose,limit};
+return {create,createFleet,simulation,pose,limit,multiplier};
 })();

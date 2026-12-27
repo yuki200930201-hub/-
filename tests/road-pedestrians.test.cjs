@@ -39,12 +39,12 @@ test('current population scales both groups on the same streets without resettin
   const counts=()=>[t.cars.length,p.walkers.length];
   assert.deepEqual(counts(),[0,0]);
   setPopulation(5);
-  assert.deepEqual(counts(),[1,2]);
+  assert.deepEqual(counts(),[3,2]);
   t.advance(.05,0);
   p.advance(.05,0);
   const car=t.cars[0],person=p.walkers[0],distance=car.distance,stride=person.stride;
   for(const [population,cars,walkers] of [
-    [8,2,3],[100,6,10],[1000,18,32],[5000,36,48],[500000,36,48],[5,1,2]
+    [8,6,3],[100,18,10],[1000,54,32],[5000,108,48],[500000,108,48],[5,3,2]
   ]){
     setPopulation(population);
     assert.deepEqual(counts(),[cars,walkers]);
@@ -63,7 +63,7 @@ test('a dense population still needs connected streets and room to manoeuvre',()
   const {p,t,rebuild,setPopulation}=town(24);
   const grid=Array(24).fill(road);
   rebuild(grid,5000);
-  assert.equal(t.cars.length,6);
+  assert.equal(t.cars.length,18);
   assert.equal(p.walkers.length,12);
   rebuild([road,road],5000);
   assert.equal(t.cars.length,1);
@@ -196,6 +196,7 @@ test('cars and walkers share busy intersections without conflicting reservations
   let seed=42;
   const {p,t,rebuild}=town(16,()=>((seed=seed*16807%2147483647)/2147483647));
   rebuild(Array.from({length:256},(_,i)=>i%2===0||Math.floor(i/16)%2===0?road:null),5000);
+  assert.equal(t.cars.length,108);
   assert.equal(p.walkers.length,48);
   const last=new Map();
   let crossed=0;

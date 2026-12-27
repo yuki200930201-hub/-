@@ -29,23 +29,24 @@ test('a connected town exchanges actual cars and restores its budget on disconne
   assert.equal(sim.cars.length,0);
   sim.setPopulation(5);
   assert.ok(link.active);
+  assert.equal(sim.cars.length,2); // one free turnaround on each two-tile street
   const car=sim.cars[0];
   assert.equal(car.node.i,0); // The other streets are disconnected.
   assert.equal(car.exit,2);
   link.waiting=false;
   for(let i=0;i<35;i++)sim.advance(.05,i*.05);
-  assert.equal(sim.cars.length,0);
+  assert.equal(sim.cars.length,1);
   assert.equal(link.departures[0].color,car.color);
   assert.ok(link.departures[0].distance>=0&&link.departures[0].distance<.06);
   sim.rebuild(grid,5,link);
-  assert.equal(sim.cars.length,0);
+  assert.equal(sim.cars.length,1);
   link.waiting=true;
   sim.advance(.05,2);
-  assert.equal(sim.cars.length,1);
-  assert.equal(sim.cars[0].color,0x123456);
-  assert.equal(sim.cars[0].dir,0);
-  assert.equal(sim.cars[0].next.i,5);
-  assert.deepEqual([pose(sim.cars[0],{}).x,pose(sim.cars[0],{}).z],[.145,-.71]);
+  assert.equal(sim.cars.length,2);
+  const arrival=sim.cars.find(c=>c.color===0x123456);
+  assert.equal(arrival.dir,0);
+  assert.equal(arrival.next.i,5);
+  assert.deepEqual([pose(arrival,{}).x,pose(arrival,{}).z],[.145,-.71]);
   grid[0]=null;
   sim.rebuild(grid,5,link);
   assert.ok(!link.active);
@@ -95,21 +96,57 @@ test('growth does not put two cars face to face on separate two-tile streets',()
     }
     assert.equal(moved.size,sim.cars.length);
   }
-  assert.equal(sim.cars.length,4);
+  assert.equal(sim.cars.length,8);
+});
+
+test('short T and cross streets keep an exit clear at peak demand',()=>{
+  for(const south of [null,road]){
+    const sim=simulation(3,rng(7));
+    sim.rebuild([null,road,null,road,road,road,null,south,null],5000);
+    assert.equal(sim.cars.length,south?3:2);
+    const crossed=new Set();
+    for(let i=0;i<1200;i++){
+      sim.advance(.05,i*.05);
+      const inside=sim.cars.filter(c=>c.node.junction);
+      assert.ok(inside.length<=1);
+      if(inside.length)crossed.add(inside[0]);
+    }
+    assert.equal(crossed.size,sim.cars.length);
+  }
+});
+
+test('growth on a busy street uses free lanes and respects existing approaches',()=>{
+  const sim=simulation(10,rng(13));
+  sim.rebuild(Array(10).fill(road),8);
+  for(let i=0;i<17;i++)sim.advance(.05,i*.05);
+  const moving=sim.cars.slice();
+  assert.equal(moving.length,6);
+  const used=new Set(moving.flatMap(c=>[c.node.i,c.next.i]));
+  assert.equal(used.size,10);
+  sim.setPopulation(50);
+  assert.equal(sim.cars.length,9);
+  assert.equal(new Set(sim.cars.map(c=>c.node.i*4+c.dir)).size,9);
+  for(const car of moving){
+    assert.ok(sim.cars.includes(car));
+    assert.ok(sim.cars.slice(6).every(c=>c.node!==car.next||c.dir!==car.exit));
+  }
 });
 
 test('a new car cannot take the short exit already chosen by a turning car',()=>{
-  const sim=simulation(3,()=>0);
-  sim.rebuild([null,road,null,road,road,road,null,road,null],5);
-  const car=sim.cars[0];
-  for(let i=0;i<80&&!car.node.junction;i++)sim.advance(.05,8);
-  assert.equal(car.node.i,4);
-  const exit=car.next.i;
+  const sim=simulation(12,rng(2));
+  sim.rebuild(Array.from({length:36},(_,i)=>i===6||i>=12&&i<24?road:null),5);
+  assert.equal(sim.cars.length,3);
+  let car;
+  for(let i=0;i<1000&&!car;i++){
+    sim.advance(.05,i*.05);
+    car=sim.cars.find(c=>c.node.i===18&&c.next.i===6);
+  }
+  assert.ok(car);
   sim.setPopulation(8);
-  assert.equal(sim.cars.length,2);
-  assert.notEqual(sim.cars[1].node.i,exit);
+  assert.equal(sim.cars.length,6);
+  assert.ok(sim.cars.every(c=>c.node.i!==6));
   for(let i=0;i<40&&car.node.junction;i++)sim.advance(.05,8);
-  assert.equal(car.node.i,exit);
+  assert.equal(car.node.i,6);
 });
 
 test('cars stay on connected mixed roads and turn around after edits without changing saves',()=>{
@@ -117,7 +154,7 @@ test('cars stay on connected mixed roads and turn around after edits without cha
   const sim=simulation(5,rng()),seen=new Set();
   const before=JSON.stringify(grid);
   sim.rebuild(grid,5);
-  assert.equal(sim.cars.length,1);
+  assert.equal(sim.cars.length,3);
   for(let i=0;i<450;i++){
     sim.advance(.05,i*.05);
     seen.add(sim.cars[0].node.i);
@@ -168,7 +205,7 @@ test('a dense grid with short dead ends keeps moving and shares junctions exclus
   const sim=simulation(24,rng(42));
   const grid=Array.from({length:24*24},(_,i)=>i%2===0||Math.floor(i/24)%2===0?road:null);
   sim.rebuild(grid,5000);
-  assert.equal(sim.cars.length,36);
+  assert.equal(sim.cars.length,108);
   const last=new Map();
   for(let i=0;i<6000;i++){
     sim.advance(.05,i*.05);

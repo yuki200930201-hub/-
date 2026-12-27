@@ -303,17 +303,19 @@ function motorwayTraffic(junction,modelParts,categoryFocus,roads){
   // towards increasing u, even though their world directions are opposite.
   const incoming=[null,drivingPath(roads.loop,1,true,-.12),null,drivingPath(roads.east,3,true,-9.4)];
   const outgoing=[null,drivingPath(roads.bypass,1,false,12.7),null,drivingPath(roads.west,3,false,9.4)];
-  const positions=[0,30,57,86,16,43,72,6,19,47];
   const thresholds=[5,25,100,300,1000,3000];
   const colors=[0xffcf35,0x39ace5,0xfff7e2,0xe24e36,0x49ccb4,0x8998b6,0xfd9250];
-  const capacity=positions.length*4,span=96,speed=1.65,stop=.21;
+  const perLane=10*TownTraffic.multiplier,capacity=perLane*4,span=96,speed=1.65,stop=.21;
   const {paint,details}=TownTraffic.createFleet(junction,modelParts,categoryFocus,capacity+TownTraffic.limit,'highway');
   const matrix=new THREE.Matrix4(),rotation=new THREE.Euler(),scale=new THREE.Vector3(),point={};
   const fleet=[];
   let anchor=null,row=0,total=0,connected=false,elapsed=0,changed=false,waiting=false;
   function mainCar(i){
     const lane=i%4;
-    return {lane,u:(positions[Math.floor(i/4)]+lane*23+(lane%2?speed:2.21)*elapsed)%span-span/2,
+    // Stride 11 is coprime to the 30 slots. Spread the first arrivals out
+    // and fill the gaps at higher populations without moving existing cars.
+    const position=(Math.floor(i/4)*11%perLane)*span/perLane;
+    return {lane,u:(position+lane*23+(lane%2?speed:2.21)*elapsed)%span-span/2,
       color:colors[i%colors.length],path:null};
   }
   function reset(){
@@ -323,7 +325,7 @@ function motorwayTraffic(junction,modelParts,categoryFocus,roads){
     changed=true;
   }
   function update(entry,population){
-    const count=capacity-4*thresholds.filter(min=>population<min).length;
+    const count=capacity-4*TownTraffic.multiplier*thresholds.filter(min=>population<min).length;
     if(anchor!==entry?.anchor||row!==entry?.row||!connected&&total!==count){
       anchor=entry?.anchor;row=entry?.row??0;total=count;
       reset();

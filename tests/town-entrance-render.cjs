@@ -19,7 +19,7 @@ const group=scene.getObjectByName('town-entrance');
 const crossing=scene.getObjectByName('coastal-interchange');
 const paint=scene.getObjectByName('highway-paint'),details=scene.getObjectByName('highway-trim');
 for(const mesh of [group,paint,details])assert.ok(tracked.has(mesh));
-assert.equal(paint.count,16);
+assert.equal(paint.count,48);
 assert.equal(paint.count,details.count);
 assert.ok(paint.instanceColor.array.slice(0,paint.count*3).every(v=>Number.isFinite(v)&&v>0));
 const geometry=crossing.geometry;
@@ -45,14 +45,14 @@ assert.ok(heights(0,.1).some(y=>Math.abs(y-.134)<.001));
 // The same entry may be updated without changing its location. Existing
 // traffic must keep moving in place when we add or remove the extra cars.
 view.tick(.1);
-const passing=paint.instanceMatrix.array.slice(0,16*16);
-for(const [population,count] of [[0,16],[5,20],[24,20],[25,24],[100,28],[300,32],
-    [1000,36],[3000,40],[1000000,40],[5,20],[0,16],[3000,40]]){
+const passing=paint.instanceMatrix.array.slice(0,48*16);
+for(const [population,count] of [[0,48],[5,60],[24,60],[25,72],[100,84],[300,96],
+    [1000,108],[3000,120],[1000000,120],[5,60],[0,48],[3000,120]]){
   view.update({row:0,anchor:0},[new THREE.Vector3(0,0,.5)],population);
   assert.equal(paint.count,count);
   assert.equal(details.count,count);
-  assert.deepEqual(paint.instanceMatrix.array.slice(0,16*16),passing);
-  assert.equal(paint.instanceMatrix.count,40+TownTraffic.limit);
+  assert.deepEqual(paint.instanceMatrix.array.slice(0,48*16),passing);
+  assert.equal(paint.instanceMatrix.count,120+TownTraffic.limit);
 }
 
 // Follow the fleet past both bends and under the viaduct, including wraps.
@@ -135,7 +135,7 @@ for(const row of [0,56]){
   for(let frame=0;frame<1650;frame++){
     town.tick(.1,frame*.1);
     view.tick(.1);
-    assert.equal(paint.count+street.count,24+3);
+    assert.equal(paint.count+street.count,72+9);
     assert.equal(trim.count,street.count);
     assert.equal(details.count,paint.count);
     const current=cars();
@@ -156,7 +156,7 @@ for(const row of [0,56]){
   }
   assert.ok(up>0&&down>0);
   assert.equal(ramps.size,4);
-  for(const [population,budget] of [[1000,39],[5,21],[0,16],[8,22],[50,27]]){
+  for(const [population,budget] of [[1000,117],[5,63],[0,48],[8,66],[50,81]]){
     view.update(entry,tiles,population);
     town.setPopulation(population);
     for(let f=0;f<120;f++){
@@ -169,8 +169,8 @@ for(const row of [0,56]){
   town.rebuild(grid,50,view.link);
   for(let frame=0;frame<200;frame++){
     town.tick(.1,frame*.1);view.tick(.1);
-    assert.equal(street.count,3);
-    assert.equal(paint.count,24);
+    assert.equal(street.count,8); // nine remaining street tiles, one free
+    assert.equal(paint.count,72);
     assert.ok(cars().every(c=>c.z<-4.8||c.z>row+.9));
   }
 }
