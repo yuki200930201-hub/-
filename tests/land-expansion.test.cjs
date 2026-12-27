@@ -57,37 +57,70 @@ assert.ok(hasEdge(coastEdges,0,8,false));
 assert.ok(model.available('north',keys,'starter').some(p=>p.col===136&&p.row===48));
 assert.ok(!model.available('north',keys,'starter').some(p=>p.id===north.id));
 assert.equal(model.clean(undefined,false).mode,'legacy');
-const fresh=model.clean();
-assert.equal(fresh.mode,'starter');
-assert.equal(fresh.starterSize,32);
-assert.deepEqual(plain(model.clean(fresh,false)),plain(fresh));
-const freshOpen=new Set(model.baseIds(fresh));
-const freshCells=new Set(model.plots.filter(p=>freshOpen.has(p.id)).flatMap(p=>p.cells));
-assert.equal(freshCells.size,32*32);
-for(let row=56;row<88;row++)for(let col=128;col<160;col++)assert.ok(freshCells.has(row*288+col));
-for(const dir of ['north','east','south','west'])assert.equal(model.available(dir,freshOpen,fresh.mode).length,4);
-const freshNorth=model.available('north',freshOpen,fresh.mode)[0];
-assert.deepEqual([freshNorth.row,freshNorth.col],[48,136]);
-assert.equal(model.plotAt(55*288+143),freshNorth);
-assert.equal(model.plotAt(48*288+136),freshNorth);
+const centered=model.clean({mode:'starter',starterSize:32},false);
+assert.equal(centered.mode,'starter');
+assert.equal(centered.starterSize,32);
+assert.deepEqual(plain(model.clean(centered,false)),plain(centered));
+const centeredOpen=new Set(model.baseIds(centered));
+const centeredCells=new Set(model.plots.filter(p=>centeredOpen.has(p.id)).flatMap(p=>p.cells));
+assert.equal(centeredCells.size,32*32);
+for(let row=56;row<88;row++)for(let col=128;col<160;col++)assert.ok(centeredCells.has(row*288+col));
+for(const dir of ['north','east','south','west'])assert.equal(model.available(dir,centeredOpen,centered.mode).length,4);
+const centeredNorth=model.available('north',centeredOpen,centered.mode)[0];
+assert.deepEqual([centeredNorth.row,centeredNorth.col],[48,136]);
+assert.equal(model.plotAt(55*288+143),centeredNorth);
+assert.equal(model.plotAt(48*288+136),centeredNorth);
 assert.equal(model.plotAt(-1),undefined);
-assert.equal(model.nextCost(fresh,freshNorth),1);
-assert.equal(model.nextCost(fresh,model.plotAt(47*288+143)),1);
-assert.equal(model.nextCost(fresh,model.plotAt(47*288+127)),1);
-assert.equal(model.nextCost(fresh,model.plotAt(0)),4);
-assert.equal(model.boundaryEdges(freshOpen).length,16);
-freshOpen.add(freshNorth.id);
-assert.ok(!model.available('north',freshOpen,fresh.mode).includes(freshNorth));
-assert.equal(model.nextCost({...fresh,bought:[freshNorth.id]},model.plotAt(47*288+143)),1);
-assert.equal(model.boundaryEdges(freshOpen).length,18);
-assert.ok(!hasEdge(model.boundaryEdges(freshOpen),56,136,true));
-assert.ok(hasEdge(model.boundaryEdges(freshOpen),48,136,true));
-console.log('Land: centered 32×32 start, adjacent plots, boundary, and preserved 16×16 and legacy saves.');
+assert.equal(model.nextCost(centered,centeredNorth),1);
+assert.equal(model.nextCost(centered,model.plotAt(47*288+143)),1);
+assert.equal(model.nextCost(centered,model.plotAt(47*288+127)),1);
+assert.equal(model.nextCost(centered,model.plotAt(0)),4);
+assert.equal(model.boundaryEdges(centeredOpen).length,16);
+centeredOpen.add(centeredNorth.id);
+assert.ok(!model.available('north',centeredOpen,centered.mode).includes(centeredNorth));
+assert.equal(model.nextCost({...centered,bought:[centeredNorth.id]},model.plotAt(47*288+143)),1);
+assert.equal(model.boundaryEdges(centeredOpen).length,18);
+assert.ok(!hasEdge(model.boundaryEdges(centeredOpen),56,136,true));
+assert.ok(hasEdge(model.boundaryEdges(centeredOpen),48,136,true));
+console.log('Land: preserved centered 32×32, 16×16 and legacy saves, adjacent plots and boundaries.');
 
 for(const [d,price] of [0,1,1,2,2,3,3,4,4,4,4,4,4,4,4,4,4].entries()){
   for(const col of [128-d*8,159+d*8]){
     const plot=model.plotAt(72*288+col);
-    assert.equal(model.nextCost(fresh,plot),price);
-    assert.equal(model.nextCost({...fresh,bought:[freshNorth.id]},plot),price);
+    assert.equal(model.nextCost(centered,plot),price);
+    assert.equal(model.nextCost({...centered,bought:[centeredNorth.id]},plot),price);
   }
 }
+
+// A new town touches the northern coastline, without taking any starting tiles away.
+const fresh=model.clean();
+assert.equal(fresh.mode,'starter');
+assert.equal(fresh.starterSize,32);
+assert.equal(fresh.startEdge,'north');
+assert.deepEqual(plain(model.clean(fresh,false)),plain(fresh));
+const active=new Set(model.baseIds(fresh));
+const tiles=new Set(model.plots.filter(p=>active.has(p.id)).flatMap(p=>p.cells));
+assert.equal(tiles.size,1024);
+for(let r=0;r<32;r++)for(let c=128;c<160;c++)assert.ok(tiles.has(r*288+c));
+assert.equal(model.available('north',active,'starter').length,0);
+for(const dir of ['south','east','west']){
+  const candidates=model.available(dir,active,'starter');
+  assert.equal(candidates.length,4);
+  assert.ok(candidates.every(p=>model.nextCost(fresh,p)===1));
+}
+assert.equal(model.boundaryEdges(active).length,12);
+assert.ok(!hasEdge(model.boundaryEdges(active),0,136,true));
+const south=model.plotAt(32*288+136);
+active.add(south.id);
+const bought=model.clean({...fresh,bought:[south.id,'north-17']},false);
+assert.deepEqual(plain(bought.bought),[south.id]);
+assert.ok(!hasEdge(model.boundaryEdges(active),32,136,true));
+assert.ok(hasEdge(model.boundaryEdges(active),40,136,true));
+for(const [d,price] of [0,1,1,2,2,3,3,4,4,4,4,4,4,4,4].entries()){
+  for(const col of [128,128-8*d,159+8*d]){
+    const plot=model.plotAt((24+d*8)*288+col);
+    assert.equal(model.nextCost(fresh,plot),price);
+    assert.equal(model.nextCost(bought,plot),price);
+  }
+}
+console.log('Land: new coastal town uses all 1,024 cells and prices every ring from its actual edges.');

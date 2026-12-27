@@ -23,6 +23,7 @@ async function check(){
           const residenceTestCell=71*MAP_COLS+143;
           if(!localStorage.getItem(KEY)){
             const old=JSON.parse(blankTownSnapshot());
+            delete old.land.startEdge; // Existing centered town.
             delete old.seenAchievements;
             old.solved=1;old.starterGuide='paused';old.starterGuideRestrictions=false;
             old.grid[residenceTestCell]={id:'mayor_residence',seed:1};

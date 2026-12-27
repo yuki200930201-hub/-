@@ -23,6 +23,7 @@ async function check(){
           const cell=71*MAP_COLS+143;
           if(!localStorage.getItem(KEY)){
             const d=JSON.parse(blankTownSnapshot());
+            delete d.land.startEdge; // Existing centered town.
             d.starterGuide='paused';d.starterGuideRestrictions=false;d.materials.iron=1;
             d.grid[cell]={id:'house',seed:37,residentialLevel:0};
             d.grid[cell+2*MAP_COLS]={id:'road'};

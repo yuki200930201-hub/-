@@ -8,6 +8,7 @@ const root=path.resolve(__dirname,'..'),assets=process.argv[2]||'.';
 function fixture(){
   const home=70*MAP_COLS+140,near=home+3,tower=home+6,plot=home+6*MAP_COLS+5;
   const data=JSON.parse(blankTownSnapshot());
+  delete data.land.startEdge; // Existing centered town.
   data.starterGuide=COMPLETED_STARTER_GUIDE;
   data.starterGuideRestrictions=false;
   data.highestTownLevel=53;

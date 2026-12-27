@@ -2900,6 +2900,22 @@ landMask=new Uint8Array(TOTAL);
 for(const plot of landMap.plots)if(openLandIds.has(plot.id))for(const i of plot.cells)landMask[i]=1;
 }
 function landCellOpen(i){return Number.isInteger(i)&&i>=0&&i<TOTAL&&landMask[i]===1;}
+const sceneryClearing=new Set();
+function setTownEntrance(savedAnchor){
+const bounds=landMap.startBounds(state.land);
+state.entrance=TownEntrance.plan(MAP_COLS,bounds,state.grid,landMask,savedAnchor);
+// Keep the tutorial and the road join clear of trees. These cells remain buildable.
+sceneryClearing.clear();
+function clearAround(row,col,radius){
+  for(let r=Math.max(0,row-radius);r<=row+radius;r++){
+    for(let c=col-radius;c<=col+radius;c++){
+      if((r-row)**2+(c-col)**2<=radius**2)sceneryClearing.add(r*MAP_COLS+c);
+    }
+  }
+}
+if(state.land.startEdge==='north')clearAround((bounds.top+bounds.bottom)/2,MAP_COLS/2,11);
+if(state.entrance)clearAround(state.entrance.row,state.entrance.anchor%MAP_COLS,2);
+}
 function carryExistingLand(){
 const found=landMap.occupiedPlots(state.grid,item=>{
 const def=BUILDINGS.find(b=>b.id===item.id);
@@ -2929,6 +2945,11 @@ for(const p of landMap.plots){
 ctx.fillStyle=landColors[openLandIds.has(p.id)?0:landMap.nextCost(state.land,p)];
 ctx.fillRect(p.c*step,p.r*step,step-1,step-1);
 }
+const unit=canvas.width/MAP_COLS;
+ctx.fillStyle='#172a40';
+for(const i of state.entrance?.reserved??[]){
+ctx.fillRect(i%MAP_COLS*unit,Math.floor(i/MAP_COLS)*unit,unit,unit);
+}
 if(target){
 ctx.strokeStyle='#fff';ctx.lineWidth=3;
 ctx.strokeRect(target.c*step+1.5,target.r*step+1.5,step-4,step-4);
@@ -2952,7 +2973,10 @@ const owned=Object.entries(TRADE_EXCHANGE.land).map(([id,label])=>label+' '+reso
 renderLandPrices(plot);
 document.getElementById('landCost').textContent=plot?'白枠の区画：各'+cost+'個（所持 / 必要）\n'+owned:'この方向は解放済みです。';
 const size=state.land.starterSize;
-document.getElementById('landDetails').textContent=(state.land.mode==='starter'?`初期エリアは${size}×${size}マス。`:'以前から使えたエリアは維持するよ。')+' 解放した追加区画：'+state.land.bought.length+'。';
+const coast=state.land.startEdge==='north'?'北の海岸沿いの':'';
+document.getElementById('landDetails').textContent=(state.land.mode==='starter'?`初期エリアは${coast}${size}×${size}マス。`:'以前から使えたエリアは維持するよ。')+' 解放した追加区画：'+state.land.bought.length+'。';
+const reserved=plot?.cells.filter(i=>state.entrance?.reserved.has(i)).length;
+if(reserved)document.getElementById('landDetails').textContent+=' この区画のうち'+reserved+'マスは街の入口用で、解放後も建築できないよ。';
 const help=landTarget?'地図でタップした区画を解放するよ。':state.land.mode==='starter'?'選んだ方向で、今使える土地に隣り合う区画を1つ開くよ。':'選んだ方向の外周で、中央に近い未解放区画を1つ開くよ。';
 landStatus.textContent=!canSave?'セーブを読み込めないため、拡張できないよ。':locked?'街Lv.'+TRADE_EXCHANGE.landLevel+'で解放するよ。':!plot?'この方向に解放できる区画はないよ。':!eligible?'今使える土地に隣り合う区画から解放してね。':!enough?'拡張アイテムが足りないよ。貿易センターで交換できるよ。':help;
 renderAcquisitionShortages(document.getElementById('landShortages'),
@@ -3009,6 +3033,9 @@ if(state.selected)cancelSelectedTool();
 setMenuOpen(false);
 landTarget=plot;
 const fromMap=Boolean(plot);
+if(!fromMap&&state.land.startEdge==='north'&&!landCandidates(landDirection.value).length){
+  landDirection.value=['south','east','west','north'].find(dir=>landCandidates(dir).length)||'south';
+}
 landDirection.hidden=fromMap;
 document.getElementById('landDirectionLabel').hidden=fromMap;
 landDialog.showModal();renderLandDialog();refreshLandOverlay();
@@ -3082,6 +3109,7 @@ let scene,camera,renderer,controls,raycaster,mouse,tiles=[],moveFootprint,meshes
 const landscapeBatches=[];
 let activeVisit=null;
 let categoryFocus=null;
+let entranceView=null;
 let cameraPanActive=false;
 const MAP_DRAG_THRESHOLD=10;
 let previewGesture=null;
@@ -3549,7 +3577,7 @@ roadGoalPin.el.toggleAttribute('data-editing',editing);
 const blocked=roadPreviewLastIndex!==null&&roadPreviewLastIndex!==roadGoalPin.index;
 let message=roadPreviewPath.length<2?'ゴールはドラッグか長押しで指定。':'そのまま戻るか、ゴールをドラッグして短くできるよ。';
 if(editing)message=roadPreviewPath.length>1?'道をなぞって戻ると、その分だけ取り消せるよ。':'スタートまで戻ったよ。';
-if(blocked)message=landCellOpen(roadPreviewLastIndex)?'建物の上には敷けないよ。':'未解放の土地には敷けないよ。';
+if(blocked)message=state.entrance?.reserved.has(roadPreviewLastIndex)?'街の入口には敷けないよ。':landCellOpen(roadPreviewLastIndex)?'建物の上には敷けないよ。':'未解放の土地には敷けないよ。';
 else if(!count)message=roadGoalPin.index!==null?'道路から空きマスまで延ばそう。':'スタートを長押ししよう。';
 if(status){
   const firstHold=restrictedStarterStep!==null&&roadPreviewPath.length===1&&!blocked&&!editing;
@@ -3559,7 +3587,7 @@ if(confirm)confirm.disabled=count===0;
 }
 function addRoadPreviewCell(index){
 // Existing roads are valid connection points, but never count them as new roads.
-if(!landCellOpen(index)||(state.grid[index]&&!isRoad(index))||index===roadGoalPin.index)return;
+if(!landCellOpen(index)||state.entrance?.reserved.has(index)||(state.grid[index]&&!isRoad(index))||index===roadGoalPin.index)return;
 roadPreviewPath.push(index);
 if(state.grid[index])return;
 const planned=roadPreviewCells.get(index);
@@ -3635,7 +3663,7 @@ updateRoadPreviewStatus();
 }
 function confirmRoadPlacement(){
 if(state.selected!=='road'||roadPreviewCells.size===0||!starterGuideAllowsTool('road'))return;
-const cells=Array.from(roadPreviewCells.keys()).filter(index=>landCellOpen(index)&&!state.grid[index]);
+const cells=Array.from(roadPreviewCells.keys()).filter(index=>landCellOpen(index)&&!state.entrance?.reserved.has(index)&&!state.grid[index]);
 if(!cells.length){toast('設置できる空きマスがないよ');disposeRoadPreviewObjects();updateRoadPreviewStatus();return;}
 const guided=restrictedStarterStep!==null;
 cells.forEach(index=>{state.grid[index]=TownRoads.cell(roadDesign.id);});
@@ -3663,6 +3691,7 @@ const row=Math.floor(index/MAP_COLS),col=index%MAP_COLS;
 if(row+b.rows>MAP_ROWS||col+b.cols>MAP_COLS)return {valid:false,reason:'マップの端からはみ出しているよ'};
 const footprint=[];
 for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++)footprint.push((row+dr)*MAP_COLS+col+dc);
+if(footprint.some(cell=>state.entrance?.reserved.has(cell)))return {valid:false,reason:'街の入口には建築できないよ'};
 if(footprint.some(cell=>!landCellOpen(cell)))return {valid:false,reason:'先にこの区画を土地拡張で解放してね'};
 if(footprint.some(cell=>state.grid[cell]))return {valid:false,reason:'他の建物や道路と重なっているよ'};
 if(!hasAdjacentRoad(index,b))return {valid:false,reason:'建物の外周に道路をつなげてね'};
@@ -4067,7 +4096,7 @@ const dx=c-col,dz=r-row;
 if(Math.max(Math.abs(dx),Math.abs(dz))!==radius)continue;
 const distance=dx**2+dz**2;
 const candidate=r*MAP_COLS+c;
-if(distance>=closest||state.grid[candidate]||!landCellOpen(candidate))continue;
+if(distance>=closest||state.grid[candidate]||!landCellOpen(candidate)||state.entrance?.reserved.has(candidate))continue;
 if(building&&!checkBuildingPlacement(candidate,building).valid)continue;
 index=candidate;closest=distance;
 }
@@ -4103,7 +4132,7 @@ for(const [dx,dz] of [[1,0],[0,1],[-1,0],[0,-1]]){
     const c=col+dx*n,r=row+dz*n;
     if(c<0||c>=MAP_COLS||r<0||r>=MAP_ROWS)break;
     pin.index=r*MAP_COLS+c;
-    if(!landCellOpen(pin.index)||state.grid[pin.index])break;
+    if(!landCellOpen(pin.index)||state.entrance?.reserved.has(pin.index)||state.grid[pin.index])break;
     if(!projectRoadPin(pin,canvas.clientWidth,canvas.clientHeight))break;
     const {x,y}=pin;
     if(x<28||x>innerWidth-28||y<28||y>innerHeight-28||document.elementFromPoint(x,y)!==canvas)break;
@@ -4316,7 +4345,7 @@ renderMenu();updateToolStatus();
 }
 let saveWritable=true;
 let townCloud=null;
-function townSnapshot(){return JSON.stringify({missions:state.missions,seenAchievements:state.seenAchievements,mastery:state.mastery,tax:state.tax,history:state.history,wordMistakes:state.wordMistakes,reviews:state.reviews,townName:state.townName,starterGuide:state.starterGuide,starterGuideRestrictions:state.starterGuideRestrictions,materials:state.materials,exchange:state.exchange,land:state.land,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.highestTownLevel,highestTownLevel:state.highestTownLevel,populationCurveStart:state.populationCurveStart,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending,pendingUnlockLevels:state.pendingUnlockLevels});}
+function townSnapshot(){return JSON.stringify({missions:state.missions,seenAchievements:state.seenAchievements,mastery:state.mastery,tax:state.tax,history:state.history,wordMistakes:state.wordMistakes,reviews:state.reviews,townName:state.townName,starterGuide:state.starterGuide,starterGuideRestrictions:state.starterGuideRestrictions,materials:state.materials,exchange:state.exchange,land:state.land,entranceAnchor:state.entrance?.anchor,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.highestTownLevel,highestTownLevel:state.highestTownLevel,populationCurveStart:state.populationCurveStart,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending,pendingUnlockLevels:state.pendingUnlockLevels});}
 function blankTownSnapshot(){return JSON.stringify({missions:MayorMissions.clean(),seenAchievements:[],tax:TOWN_TAX.clean(),history:CityStats.clean(),townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,highestTownLevel:1,populationCurveStart:1,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[]});}
 function save(show,requireLocal=false){
 if(!saveWritable){if(show)toast('読み込めないセーブは上書きしません');return false;}
@@ -4437,12 +4466,14 @@ if(item&&item.id!=='occupied')putMigratedCell(item,Math.floor(i/size)*scale+rowS
 if(scale===1)rebuildOccupancy();
 }
 carryExistingLand();
+setTownEntrance(d.entranceAnchor);
 }
 function load(){
 try{
 let raw=null;
 for(const key of SAVE_KEYS){raw=localStorage.getItem(key);if(raw!==null)break;}
 if(raw!==null)applyTownSave(JSON.parse(raw));
+else setTownEntrance();
 }catch(e){saveWritable=false;}
 }
 // アカウントの街とゲストの街を切り替える。既存のセーブ移行処理を共有する。
@@ -4456,7 +4487,7 @@ starterFinishPending=false;
 starterGuideOpen=state.starterGuide==='active';
 state.selected=null;state.moveSource=null;state.infraGuideFocus=[];
 for(const dialog of document.querySelectorAll('.hud-dialog[open]')){if(dialog.id!=='accountDialog')dialog.close();}
-if(scene){roadsDirty=true;refreshLandOverlay();meshes.forEach(m=>{if(m){m.disposeLeisure?.();scene.remove(m)}});meshes=Array(TOTAL).fill(null);sync();}
+if(scene){focusStartingArea();roadsDirty=true;refreshLandOverlay();meshes.forEach(m=>{if(m){m.disposeLeisure?.();scene.remove(m)}});meshes=Array(TOTAL).fill(null);sync();}
 setMenuOpen(false);update();
 }
 function applyCloudTown(raw){
@@ -4749,6 +4780,7 @@ if(active.ids.includes('road')){
   TownRoads.designs.forEach((design,index)=>grid.appendChild(makeRoadButton(design,index)));
   const note=document.createElement('p');note.className='sub road-choice-note';
   note.textContent='新しく敷く道路の見た目を選ぼう。T字路と十字路には、自動で信号と横断歩道が付くよ。';
+  if(state.entrance)note.textContent+=' 北の海から続く道の先まで敷くと、街の入口につながるよ。';
   root.append(grid,note);
 }else if(active.name==='ツール'){
 const grid=document.createElement('div');grid.className='buildings category-buildings';
@@ -4995,7 +5027,7 @@ function refreshLandscape(){
 for(const {mesh,instances} of landscapeBatches){
 let count=0;
 for(const item of instances){
-if(state.grid[item.index]||(item.requiresOpenLand&&!landCellOpen(item.index)))continue;
+if(state.grid[item.index]||state.entrance?.reserved.has(item.index)||sceneryClearing.has(item.index)||(item.requiresOpenLand&&!landCellOpen(item.index)))continue;
 mesh.setMatrixAt(count,item.matrix);
 mesh.setColorAt(count,item.color);
 count++;
@@ -7745,8 +7777,13 @@ return g;
 return g;
 }
 function isRoad(i){return !!state.grid[i]&&state.grid[i].id==='road'}
+// Only the paving joins the north entrance. Traffic and building access read the real grid.
+function displayRoadMask(i,grid){
+const mask=TownRoads.mask(grid,i,MAP_COLS);
+return grid===state.grid&&state.entrance?.anchor===i?mask|4:mask;
+}
 function makeRoad(i,grid=state.grid){
-return TownRoads.model(grid[i].roadStyle,TownRoads.mask(grid,i,MAP_COLS),CELL_SPACING,modelParts);
+return TownRoads.model(grid[i].roadStyle,displayRoadMask(i,grid),CELL_SPACING,modelParts);
 }
 function forEachCoverageCell(anchor,b,visit){
 const centerRow=Math.floor(anchor/MAP_COLS)+(b.rows-1)/2;
@@ -8310,6 +8347,7 @@ function rebuildRoadBatches(roadMeshes=meshes,batches=roadBatches,world=scene){
   if(batches===roadBatches)roadsDirty=false;
 }
 function sync(){
+entranceView?.update(state.entrance,tiles);
 refreshLandscape();
 animatedBuildings.length=0;
 for(let i=0;i<TOTAL;i++){
@@ -8317,7 +8355,7 @@ const item=state.grid[i];
 if(meshes[i]&&roadFacingBuildings.has(item?.id)&&residentialLevel(item)>0)faceEntranceToRoad(meshes[i],i,roadFacingBuildings.get(item.id));
 if(!meshes[i])continue;
 const data=meshes[i].userData;
-const changedRoad=item?.id==='road'&&(data.roadMask!==TownRoads.mask(state.grid,i,MAP_COLS)||data.roadStyle!==item.roadStyle);
+const changedRoad=item?.id==='road'&&(data.roadMask!==displayRoadMask(i,state.grid)||data.roadStyle!==item.roadStyle);
 if(!item||item.id==='occupied'||changedRoad){
   if(data.buildingId==='road')roadsDirty=true;
   meshes[i].disposeLeisure?.();scene.remove(meshes[i]);meshes[i]=null;
@@ -8635,6 +8673,15 @@ function createFpsCounter(){
     frames=0;
   };
 }
+function focusStartingArea(){
+const {top,bottom}=landMap.startBounds(state.land);
+camera.position.sub(controls.target);
+// Include the beach and the bridge entrance in the starting view on narrow screens.
+const z=(top+bottom-MAP_ROWS)/2-(state.land.startEdge==='north'?4:0);
+controls.target.set(0,0,z*CELL_SPACING);
+camera.position.add(controls.target);
+controls.update();
+}
 function init3D(){
 const el=document.getElementById('world'),w=el.clientWidth,h=el.clientHeight;scene=new THREE.Scene();scene.fog=new THREE.Fog(0xcceeff,125,340);camera=new THREE.PerspectiveCamera(44,w/h,.1,440);
 const initialDistance=Math.hypot(12,14,15),initialAzimuth=Math.atan2(12,15);
@@ -8646,6 +8693,7 @@ controls.enableDamping=true;controls.minDistance=6;controls.maxDistance=220;
 controls.minPolarAngle=THREE.MathUtils.degToRad(90-80);
 controls.maxPolarAngle=THREE.MathUtils.degToRad(90-30);
 controls.screenSpacePanning=false;
+focusStartingArea();
 function moveCameraTarget(nextX,nextZ){
 const target=controls.target;
 const x=THREE.MathUtils.clamp(nextX,-MAP_EDGE_X,MAP_EDGE_X);
@@ -8670,6 +8718,7 @@ tiles.push(new THREE.Vector3(c*CELL_SPACING-MAP_OFFSET_X,0,r*CELL_SPACING-MAP_OF
 }
 createLandscape();createLandOverlay();
 categoryFocus=createCategoryFocus();
+entranceView=TownEntrance.create(scene,CELL_SPACING,modelParts,categoryFocus);
 for(const part of scene.children){
   if(part.name.startsWith('landscape-')||part===landOverlay||part===landBoundary||part===moveFootprint)categoryFocus.track(part);
 }
@@ -8768,6 +8817,7 @@ if(target==='factory'&&item?.id==='factory')startFactoryQuiz(anchor);
 return;
 }
 if(!landCellOpen(index)){openLandDialog(landMap.plotAt(index));return;}
+if(state.entrance?.reserved.has(index)){toast('街の入口だよ。街側の端まで道路を敷くとつながるよ。');return;}
 if(item?.id==='city_hall'){
   setMenuOpen(false);openCityStats(state.history,currentSupply);return;
 }
@@ -9255,6 +9305,7 @@ const row=Math.floor(i/MAP_COLS),col=i%MAP_COLS;
 if(row+b.rows>MAP_ROWS||col+b.cols>MAP_COLS)return {valid:false,reason:'建物がマップ内に収まる場所を選んでね'};
 for(let dr=0;dr<b.rows;dr++)for(let dc=0;dc<b.cols;dc++){
   const index=(row+dr)*MAP_COLS+col+dc;
+  if(state.entrance?.reserved.has(index))return {valid:false,reason:'街の入口には移転できないよ'};
   if(!landCellOpen(index))return {valid:false,reason:'先にこの区画を土地拡張で解放してね'};
   if(state.grid[index]&&resolveAnchor(index)!==source)return {valid:false,reason:'移動先が他の建物や道路と重なっているよ'};
 }

@@ -8,7 +8,6 @@ const DIRECTIONS=Object.freeze({north:'北',east:'東',south:'南',west:'西'});
 const STEPS={north:[-1,0],east:[0,1],south:[1,0],west:[0,-1]};
 function create(cols,rows){
   const plots=[],byId=new Map(),byCell=new Map(),byPosition=new Map();
-  const legacy=[];
   const paths=Object.fromEntries(Object.keys(DIRECTIONS).map(dir=>[dir,[]]));
   const position=(r,c)=>r+':'+c;
   const wide=cols/SIZE,high=rows/SIZE;
@@ -20,21 +19,24 @@ function create(cols,rows){
     const plot={id,dir,row,col,r,c,cells};
     plots.push(plot);byId.set(id,plot);byPosition.set(position(r,c),plot);
     cells.forEach(i=>byCell.set(i,id));
-    if(dir)paths[dir].push(plot);else legacy.push(id);
+    if(dir)paths[dir].push(plot);
   }
-  const starterPlots=new Map([PREVIOUS_STARTER_SIZE,STARTER_SIZE].map(size=>{
-    const half=size/(2*SIZE);
-    const ids=plots.filter(({r,c})=>r>=high/2-half&&r<high/2+half&&c>=wide/2-half&&c<wide/2+half).map(({id})=>id);
-    return [size,ids];
-  }));
-  const baseIds=({mode,starterSize})=>[...(mode==='starter'?starterPlots.get(starterSize):legacy)];
+  // Cell coordinates, with exclusive bottom and right edges. Preserve the original
+  // rectangle of each town for ownership, distance pricing and the opening view.
+  function startBounds({mode,starterSize,startEdge}){
+    if(mode!=='starter')return {top:SIZE,left:SIZE,bottom:rows-SIZE,right:cols-SIZE};
+    const top=startEdge==='north'?0:(rows-starterSize)/2,left=(cols-starterSize)/2;
+    return {top,left,bottom:top+starterSize,right:left+starterSize};
+  }
+  function baseIds(land){
+    const {top,left,bottom,right}=startBounds(land);
+    return plots.filter(p=>p.row>=top&&p.row<bottom&&p.col>=left&&p.col<right).map(p=>p.id);
+  }
   // Distance from the original rectangle, including corners in the same ring.
   function nextCost(land,plot){
     if(!plot)return null;
-    const marginR=land.mode==='starter'?(high-land.starterSize/SIZE)/2:1;
-    const marginC=land.mode==='starter'?(wide-land.starterSize/SIZE)/2:1;
-    const distance=Math.max(0,marginR-plot.r,plot.r+1-high+marginR,
-      marginC-plot.c,plot.c+1-wide+marginC);
+    const {top,left,bottom,right}=startBounds(land);
+    const distance=Math.max(0,top-plot.row,plot.row+SIZE-bottom,left-plot.col,plot.col+SIZE-right)/SIZE;
     return Math.min(4,Math.ceil(distance/2));
   }
   const centerDistance=p=>Math.abs(p.r+.5-high/2)+Math.abs(p.c+.5-wide/2);
@@ -42,7 +44,7 @@ function create(cols,rows){
   return {
     plots,byCell,
     plotAt(index){return byId.get(byCell.get(index));},
-    baseIds,
+    baseIds,startBounds,
     clean(saved,newTown=true){
       const known=list=>Array.isArray(list)?[...new Set(list.filter(id=>byId.has(id)))]:[];
       const mode=saved?.mode==='starter'||(!saved?.mode&&newTown)?'starter':'legacy';
@@ -50,6 +52,8 @@ function create(cols,rows){
       if(mode==='starter'){
         // Starter saves written before the size was recorded used 16×16.
         land.starterSize=saved?.mode==='starter'&&saved.starterSize!==STARTER_SIZE?PREVIOUS_STARTER_SIZE:STARTER_SIZE;
+        // Absence on an existing save means a centered town, even with an empty grid.
+        if(land.starterSize===STARTER_SIZE&&((newTown&&!saved)||saved?.startEdge==='north'))land.startEdge='north';
       }
       const base=new Set(baseIds(land));
       const bought=known(saved?.bought).filter(id=>!base.has(id)),boughtSet=new Set(bought);

@@ -610,3 +610,17 @@ test('the mayor residence opens achievements from its 3x3 footprint and visible 
   ctx.placementPreview={};tap(8,0);
   assert.deepEqual(events,['tool','tool','preview']);
 });
+
+test('an unlocked entrance stays out of road previews and confirmation',()=>{
+  const r=roadMap();
+  r.state.entrance={anchor:25,reserved:new Set([1,9,17])};
+  r.hold(9);r.up(9);
+  assert.deepEqual([...r.cells],[]);
+  assert.match(r.ui.placementStatus.textContent,/入口/);
+  r.hold(33);r.move(17);r.up(17);
+  assert.deepEqual([...r.cells],[33,25]);
+  r.confirm();
+  assert.equal(r.state.grid[17],null);
+  assert.equal(r.state.grid[25].id,'road');
+  assert.equal(r.state.grid[33].id,'road');
+});
