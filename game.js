@@ -8298,15 +8298,26 @@ function createHomeMarkers(){
   const candidates=[],pool=[];
   let count=0,dirty=true,point,box,civicMask=0;
   function invalidate(){dirty=true;}
+  let enabled,lastSupply;
   function refresh(supplies){
+    // Keep just the service coverage for an immediate recheck after toggling on.
+    lastSupply={};
+    for(const key in supplies)lastSupply[key]={servedAnchors:supplies[key].servedAnchors};
+    rebuild();
+  }
+  function rebuild(){
     candidates.length=0;
+    if(!enabled||!lastSupply){
+      layer.hidden=true;
+      return;
+    }
     state.grid.forEach((item,anchor)=>{
       if(!RESIDENTIAL_LEVELS[item?.id])return;
       const b=roadFacingBuildings.get(item.id),target=residentialLevel(item)+1;
       const cost=previewHousingCost(item,b,target);
       if(!cost||!canPay(cost))return;
       const next=RESIDENTIAL_LEVELS[item.id][target-1];
-      const {canUpgrade}=checkResidentialUpgrade(anchor,target,next,cost,b,supplies);
+      const {canUpgrade}=checkResidentialUpgrade(anchor,target,next,cost,b,lastSupply);
       candidates.push({anchor,item,target,canUpgrade,name:b.name});
     });
     candidates.sort((a,b)=>Number(b.canUpgrade)-Number(a.canUpgrade));
@@ -8395,36 +8406,49 @@ function createHomeMarkers(){
     for(let i=count;i<previous;i++)pool[i].button.hidden=true;
     if(layer.hidden)layer.hidden=false;
   }
+  bindDisplayToggle('toggleHomeArrows','english-town-3d-show-home-arrows',true,value=>{
+    enabled=value;
+    rebuild();
+  });
   return {refresh,position,invalidate,tap};
 }
 const homeMarkers=createHomeMarkers();
-// Sample the game's existing render loop. Keep this browser preference out of town saves.
-function createFpsCounter(){
-  const key='english-town-3d-show-fps';
-  const toggle=document.getElementById('toggleFps');
+// Display preferences stay in this browser, independent of town saves.
+function bindDisplayToggle(id,key,defaultOn,apply){
+  const toggle=document.getElementById(id);
   const label=toggle.querySelector('span');
-  const counter=document.getElementById('fpsCounter');
-  let enabled=false,start=null,frames=0;
-  try{enabled=localStorage.getItem(key)==='1';}catch{/* Storage may be disabled. */}
-  function reset(){
-    start=null;
-    frames=0;
-    if(enabled)counter.textContent='— FPS';
-  }
+  let enabled=defaultOn;
+  try{
+    const saved=localStorage.getItem(key);
+    if(saved==='0'||saved==='1')enabled=saved==='1';
+  }catch{/* Storage may be disabled. */}
   function refresh(){
     toggle.setAttribute('aria-pressed',String(enabled));
     label.textContent=enabled?'オン':'オフ';
-    counter.hidden=!enabled;
-    reset();
+    apply(enabled);
   }
   toggle.addEventListener('click',()=>{
     enabled=!enabled;
     refresh();
     try{localStorage.setItem(key,enabled?'1':'0');}catch{/* Still usable for this session. */}
   });
+  refresh();
+}
+function createFpsCounter(){
+  const counter=document.getElementById('fpsCounter');
+  let enabled=false,start=null,frames=0;
+  function reset(){
+    start=null;
+    frames=0;
+    if(enabled)counter.textContent='— FPS';
+  }
+  bindDisplayToggle('toggleFps','english-town-3d-show-fps',false,value=>{
+    enabled=value;
+    counter.hidden=!enabled;
+    reset();
+  });
   document.addEventListener('visibilitychange',reset);
   window.addEventListener('pageshow',reset);
-  refresh();
   return function recordFrame(now){
     if(!enabled||document.hidden)return;
     if(start===null){start=now;return;}

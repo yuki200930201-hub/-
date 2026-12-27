@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
 const game=fs.readFileSync(path.join(__dirname,'../game.js'),'utf8');
-const counterSource=game.slice(game.indexOf('function createFpsCounter()'),game.indexOf('function init3D()'));
+const counterSource=game.slice(game.indexOf('function bindDisplayToggle('),game.indexOf('function init3D()'));
 
 function setup(storage=new Map()){
   const events={},label={},counter={};

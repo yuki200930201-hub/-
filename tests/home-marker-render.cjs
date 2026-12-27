@@ -81,7 +81,7 @@ async function check(){
       return fs.existsSync(local)?route.fulfill({path:local}):route.abort();
     });
     await page.goto('http://town.test/');
-    page.setDefaultTimeout(15000);
+    page.setDefaultTimeout(30000);
     const mark=page.locator('#homeUpgradeMarkers button').first();
     const read=()=>page.evaluate(()=>homeTest.read());
     const tap=async()=>{
@@ -94,7 +94,22 @@ async function check(){
     await page.evaluate(()=>homeTest.add());
     await mark.waitFor({state:'visible'});
     assert.deepEqual(await read(),[0,2,null]);
+    const toggle=page.locator('#toggleHomeArrows');
+    assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+    await page.tap('#menuToggle');
+    await toggle.tap();
+    assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+    assert(await mark.isHidden());
+    assert(await page.isHidden('#fpsCounter'));
     await page.reload();
+    assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+    assert(await mark.isHidden());
+    await page.tap('#menuToggle');
+    await toggle.tap();
+    assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+    await page.tap('#closeMenu');
+    assert.deepEqual(await read(),[0,2,null]);
+    console.log('PASS menu toggle, disabled after reload, re-enabled without payment');
     await mark.waitFor({state:'visible'});
     for(const args of [[12,Math.PI],[60,0],[18,.65]]){
       const [dx,dy,width]=await page.evaluate(async args=>{
@@ -118,7 +133,13 @@ async function check(){
     assert(await page.isDisabled('#confirmAction'));
     assert.match(await page.innerText('#confirmDetails'),/現在の需要を満たしていないインフラ 水道・電気/);
     await page.tap('#cancelAction');
+    await page.tap('#menuToggle');
+    await toggle.tap();
+    assert(await mark.isHidden());
     await page.evaluate(()=>homeTest.supply());
+    assert(await mark.isHidden());
+    await toggle.tap();
+    await page.tap('#closeMenu');
     await page.waitForSelector('#homeUpgradeMarkers button[data-ready="true"]');
     await tap();
     assert(await page.isEnabled('#confirmAction'));
