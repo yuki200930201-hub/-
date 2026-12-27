@@ -33,7 +33,7 @@ function orient(x,z,turn){
 }
 const quarter=Math.PI/2,half=.315,roadY=.134,walkY=.124;
 const pole=0x364857,ink=0x182939,white=0xfffcf0;
-const headX=.236,headY=.51,headZ=-.388,spacing=.075;
+const headX=.236,headY=.51,headZ=-.452,spacing=.075;
 function paving(style,pattern,modelParts){
   const {ball,block,part,tree,bush,finish}=modelParts(0);
   const {id,surface,walk,edge,line}=style;
@@ -90,12 +90,12 @@ function paving(style,pattern,modelParts){
       const z=(half+.5)/2,depth=.5-half;
       strip(0,walkY,z,half*2,roadY-walkY,depth,surface,dir);
       if(brick)courses(half,.5,half,dir);
-      for(const s of [-1,1])strip(s*(half+.013),walkY,z,.026,.026,depth,edge,dir);
+      for(const s of [-1,1])strip(s*(half+.013),walkY,z,.026,.012,depth,edge,dir);
       for(let j=0;j<7;j++)strip((j-3)*.081,roadY+.003,z,.045,.005,.111,white,dir);
       // One horizontal Japanese signal faces each incoming lane from its far corner.
-      strip(.409,walkY,headZ,.069,.057,.07,pole,dir);
-      strip(.409,walkY,headZ,.032,.457,.032,pole,dir);
-      strip(.35,headY-.014,headZ,.116,.028,.029,pole,dir);
+      strip(.452,walkY,headZ,.058,.057,.058,pole,dir);
+      strip(.452,walkY,headZ,.032,.457,.032,pole,dir);
+      strip(.376,headY-.014,headZ,.165,.028,.029,pole,dir);
       strip(headX,headY-.054,headZ,.236,.108,.074,ink,dir);
       strip(headX,headY+.047,headZ+.011,.25,.017,.081,pole,dir);
     }
@@ -119,54 +119,63 @@ function paving(style,pattern,modelParts){
       block(x,.525,z,.044,.027,.044,iron);
     }else part(ball,x,.45,z,.095,.109,.095,0xfff5bd);
   }
+  // Keep the walking line at 0.38 clear even at signal poles and planters.
+  function streetTree(x,z,color=0x6fb438){
+    block(x,walkY,z,.022,.205,.022,0x89533e);
+    bush(x,.31,z,.127,color);
+    bush(x-.012,.36,z,.086,0x91c953);
+  }
   function planter(x,z,side){
-    block(x,walkY,z,.1,.066,.245,0x9d5a3c);
-    block(x,.18,z,.11,.022,.26,0xe8b576);
-    block(x,.20,z,.1,.038,.24,0x589239);
-    for(let i=-1;i<=1;i++)bush(x+side*i*.018,.222,z+i*.075,.076,[0xff4262,0xffda4c,0xff8cbc][i+1]);
+    block(x,walkY,z,.066,.066,.234,0x9d5a3c);
+    block(x,.18,z,.070,.022,.242,0xe8b576);
+    block(x,.20,z,.066,.038,.23,0x589239);
+    for(let i=-1;i<=1;i++)bush(x+side*i*.004,.222,z+i*.075,.06,[0xff4262,0xffda4c,0xff8cbc][i+1]);
   }
   function blossom(x,z){
-    block(x,walkY,z,.035,.21,.035,0x89533e);
-    bush(x,.26,z,.184,0xff8cb0);
-    bush(x-.034,.32,z+.03,.123,0xffc0d1);
-    bush(x+.038,.292,z-.035,.113,0xffadc6);
+    block(x,walkY,z,.032,.235,.032,0x89533e);
+    bush(x,.312,z,.168,0xff8cb0);
+    bush(x-.034,.362,z+.03,.123,0xffc0d1);
+    bush(x+.038,.33,z-.035,.113,0xffadc6);
   }
-  function bollard(x,z){
-    block(x,walkY,z,.065,.15,.065,0xdceaf3);
-    block(x,.243,z,.069,.04,.069,0x27ffff);
-    block(x,.283,z,.073,.014,.073,white);
+  function bollard(x,z,width=.069){
+    block(x,walkY,z,width-.008,.15,width-.008,0xdceaf3);
+    block(x,.243,z,width-.004,.04,width-.004,0x27ffff);
+    block(x,.283,z,width,.014,width,white);
   }
   if(junction){
-    for(const x of [-.405,.405])for(const z of [-.388,.388]){
-      if(smart)block(x,walkY,z,.135,.012,.14,edge);
-      if(id==='avenue')block(x,walkY,z*1.197,.125,.069,.056,0x7bb63e);
+    for(const x of [-.452,.452])for(const z of [-.452,.452]){
+      if(smart)block(x,walkY,z,.09,.012,.09,edge);
+      if(id==='avenue')block(x,walkY,z*1.052,.062,.055,.038,0x7bb63e);
       if(id==='sakura'){
-        bush(x,.13,z*1.181,.079,0xff87ae);
-        bush(x*.9,.13,z*1.17,.065,0xffc4cf);
+        bush(x,.13,z*1.048,.048,0xff87ae);
+        bush(x*.97,.13,z*1.04,.032,0xffc4cf);
         flat(x*.62,.142,z*.55,.033,.024,0xffaac7);
         flat(x*.54,.142,z*.63,.024,.031,0xffd7e3);
       }
     }
-    if(pattern===7&&id==='avenue')tree(-.412,walkY,0,.24);
-    if(pattern===7&&id==='sakura')blossom(-.407,0);
-    if(pattern===7&&brick)planter(-.416,0,1);
+    if(pattern===7&&id==='avenue')streetTree(-.455,0);
+    if(pattern===7&&id==='sakura')blossom(-.455,0);
+    if(pattern===7&&brick)planter(-.455,0,1);
   }else if(pattern===3){
-    if(id==='avenue'){tree(-.337,walkY,-.23,.33);lamp(.062,-.409);bush(-.416,walkY,.17,.137);}
-    if(brick){lamp(-.37,-.329);planter(-.421,.14,1);lamp(.392,.405);}
+    if(id==='avenue'){tree(-.337,walkY,-.23,.33);lamp(.062,-.409);bush(-.435,walkY,.17,.116);}
+    if(brick){lamp(-.37,-.329);planter(-.455,.14,1);lamp(.469,.469);}
     if(id==='sakura'){blossom(-.34,-.214);blossom(.066,-.395);}
-    if(smart)for(const [x,z] of [[-.42,.27],[.27,-.42],[-.173,-.173],[.418,.418]])bollard(x,z);
+    if(smart){
+      for(const [x,z] of [[-.45,.27],[.27,-.45],[-.198,-.198]])bollard(x,z);
+      bollard(.474,.474,.049);
+    }
   }else{
     for(const s of [-1,1]){
-      const x=s*.42;
-      for(let j=-2;j<=2;j++)flat(x,walkY+.001,j*.2,.155,.008,smart?0x42596a:0xacaaa0);
+      const x=s*.455;
+      for(let j=-2;j<=2;j++)flat(s*.42,walkY+.001,j*.2,.155,.008,smart?0x42596a:0xacaaa0);
       if(id==='avenue'){
-        tree(x,walkY,s*.25,.258,s===1?0x6fb438:0x97c636);
-        block(x,walkY,-s*.26,.104,.08,.31,0x589731);
+        streetTree(x,s*.25,s===1?0x6fb438:0x97c636);
+        block(x,walkY,-s*.26,.068,.08,.31,0x589731);
         lamp(x,-s*.265);
       }
       if(brick){planter(x,s*.23,s);lamp(x,-s*.245);}
       if(id==='sakura'){
-        blossom(s*.404,s*.223);
+        blossom(x,s*.223);
         for(const z of [-.39,-.12])block(s*.475,walkY,s*z,.026,.137,.026,0x815035);
         for(const y of [.157,.211])block(s*.475,y,-s*.255,.022,.026,.312,0xb67649);
         for(let i=0;i<6;i++)flat(s*(.212+i*.043),.14,s*(.31-(i*7%5)*.112),.024,.018,i%2?0xffa1c4:0xffdfe7);

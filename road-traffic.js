@@ -125,13 +125,23 @@ function simulation(cols,random=Math.random){
       }
     }
   }
-  return {cars,rebuild,advance};
+  // A pedestrian using a crosswalk holds the same junction slot as a car.
+  // This covers turns across the zebra stripes, including reserved approaches.
+  function claimCrossing(node){
+    const key=slot(node,0);
+    if(occupied.has(key))return false;
+    occupied.add(key);
+    return true;
+  }
+  function releaseCrossing(node){occupied.delete(slot(node,0))}
+  return {cars,nodes,rebuild,advance,claimCrossing,releaseCrossing};
 }
 
 // Two draws for the whole fleet. Only the body uses per-instance paint,
 // so glass, tyres, headlamps and tail lamps keep their own colours.
 function create(scene,tiles,cols,size,modelParts,focus){
   const sim=simulation(cols),matrix=new THREE.Matrix4(),point={};
+  const pedestrians=TownPedestrians.create(sim,scene,tiles,cols,size,modelParts,focus);
   const body=modelParts(0),trim=modelParts(0);
   const white=0xffffff,rubber=0x101724,glass=0x183647;
   body.block(0,.029,0,.148,.061,.301,white);
@@ -163,15 +173,20 @@ function create(scene,tiles,cols,size,modelParts,focus){
     return mesh;
   }
   const paint=batch(body,'traffic-paint'),details=batch(trim,'traffic-trim');
+  // r128 sizes automatic instanceColor buffers from the current draw count.
+  // Reserve space for later road extensions, even if only one car starts.
+  paint.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(limit*3),3);
   const scale=new THREE.Vector3(size,size,size);
   function rebuild(grid){
     sim.rebuild(grid);
+    pedestrians.rebuild();
     paint.count=details.count=sim.cars.length;
     paint.visible=details.visible=paint.count>0;
     sim.cars.forEach((car,i)=>paint.setColorAt(i,new THREE.Color(car.color)));
     if(paint.count)paint.instanceColor.needsUpdate=true;
   }
   function tick(dt,seconds){
+    pedestrians.tick(dt,seconds);
     if(!sim.cars.length)return;
     sim.advance(dt,seconds);
     for(let i=0;i<sim.cars.length;i++){
