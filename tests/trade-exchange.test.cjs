@@ -14,7 +14,7 @@ for (const level of [15,30,50]) for (let i=0;i<100;i++){
   assert.notEqual(items[o.craftedA].facility,'factory');
   assert.notEqual(items[o.craftedB].facility,'factory');
   for (const k of Object.values(o)) assert.ok(items[k].level<=level);
-  assert.deepEqual(Object.values(x.cost(o)),[3,2,1]);
+  assert.deepEqual(Object.values(x.cost(o)),[3,1,1]);
 }
 const order=x.draw(15,()=>0.2);
 const invalid={...order,craftedB:order.craftedA};
@@ -26,9 +26,9 @@ assert.equal(cleaned.park,1);
 assert.equal(x.cost(invalid),null);
 assert.equal(x.housingCost(invalid),null);
 const base={basic:'iron',craftedA:'nail',craftedB:'board'};
-assert.deepEqual(plain(x.housingCost(base)),{iron:3,nail:2,board:1,electronic_parts:2});
-assert.deepEqual(plain(x.cost(base)),{iron:3,nail:2,board:1});
-assert.deepEqual(plain(x.housingCost({...base,basic:'electronic_parts'})),{electronic_parts:5,nail:2,board:1});
+assert.deepEqual(plain(x.housingCost(base)),{iron:4,nail:2,board:1,electronic_parts:2});
+assert.deepEqual(plain(x.cost(base)),{iron:3,nail:1,board:1});
+assert.deepEqual(plain(x.housingCost({...base,basic:'electronic_parts'})),{electronic_parts:6,nail:2,board:1});
 assert.equal(x.parkValue('iron'),null);
 assert.ok(x.parkValue('burger')>x.parkValue('nail'));
 console.log('Exchange data: 3+2+1 terms, eligible levels and distinct crafts, save normalization, nested park value, three possible housing rewards.');

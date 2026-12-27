@@ -25,7 +25,7 @@ assert.equal(model.nextCost(state,first),1);
 assert.equal(model.nextCost(state),null);
 const savedStarter=model.clean({mode:'starter',bought:['block-7-17'],starterGranted:true},false);
 assert.deepEqual(plain(savedStarter),{mode:'starter',starterSize:16,bought:['block-7-17'],existing:[],starterGranted:true});
-assert.equal(model.nextCost(savedStarter,model.plotAt(49*288+137)),2);
+assert.equal(model.nextCost(savedStarter,model.plotAt(49*288+137)),1);
 assert.deepEqual(plain(model.clean(savedStarter,false)),plain(savedStarter));
 const base=model.baseIds(savedStarter);
 assert.equal(base.length,4);
@@ -72,14 +72,22 @@ assert.equal(model.plotAt(55*288+143),freshNorth);
 assert.equal(model.plotAt(48*288+136),freshNorth);
 assert.equal(model.plotAt(-1),undefined);
 assert.equal(model.nextCost(fresh,freshNorth),1);
-assert.equal(model.nextCost(fresh,model.plotAt(47*288+143)),2);
-assert.equal(model.nextCost(fresh,model.plotAt(47*288+127)),2);
-assert.equal(model.nextCost(fresh,model.plotAt(0)),5);
+assert.equal(model.nextCost(fresh,model.plotAt(47*288+143)),1);
+assert.equal(model.nextCost(fresh,model.plotAt(47*288+127)),1);
+assert.equal(model.nextCost(fresh,model.plotAt(0)),4);
 assert.equal(model.boundaryEdges(freshOpen).length,16);
 freshOpen.add(freshNorth.id);
 assert.ok(!model.available('north',freshOpen,fresh.mode).includes(freshNorth));
-assert.equal(model.nextCost({...fresh,bought:[freshNorth.id]},model.plotAt(47*288+143)),2);
+assert.equal(model.nextCost({...fresh,bought:[freshNorth.id]},model.plotAt(47*288+143)),1);
 assert.equal(model.boundaryEdges(freshOpen).length,18);
 assert.ok(!hasEdge(model.boundaryEdges(freshOpen),56,136,true));
 assert.ok(hasEdge(model.boundaryEdges(freshOpen),48,136,true));
 console.log('Land: centered 32×32 start, adjacent plots, boundary, and preserved 16×16 and legacy saves.');
+
+for(const [d,price] of [0,1,1,2,2,3,3,4,4,4,4,4,4,4,4,4,4].entries()){
+  for(const col of [128-d*8,159+d*8]){
+    const plot=model.plotAt(72*288+col);
+    assert.equal(model.nextCost(fresh,plot),price);
+    assert.equal(model.nextCost({...fresh,bought:[freshNorth.id]},plot),price);
+  }
+}

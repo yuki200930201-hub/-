@@ -2909,7 +2909,7 @@ for(const k of Object.keys(TRADE_EXCHANGE.land)){
 if(Number.isSafeInteger(state.exchange.land[k]+1))state.exchange.land[k]++;
 }
 }
-const landColors=['#3785bc','#46ae76','#edcb4d','#ea8934','#d44d53','#9857c0'];
+const landColors=['#3785bc','#46ae76','#edcb4d','#ea8934','#d44d53'];
 function landCandidates(dir){
 return landMap.available(dir,openLandIds,state.land.mode)
 .sort((a,b)=>landMap.nextCost(state.land,a)-landMap.nextCost(state.land,b));

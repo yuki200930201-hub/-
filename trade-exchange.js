@@ -24,10 +24,10 @@ const TRADE_EXCHANGE = (() => {
     const craftedA=pick(crafted,rng);
     return {basic:pick(basics,rng),craftedA,craftedB:pick(crafted.filter(k=>k!==craftedA),rng)};
   }
-  const cost = o => validOrder(o)?{[o.basic]:3,[o.craftedA]:2,[o.craftedB]:1}:null;
+  const cost = o => validOrder(o)?{[o.basic]:3,[o.craftedA]:1,[o.craftedB]:1}:null;
   function housingCost(order) {
-    const inputs=cost(order);
-    if(!inputs)return null;
+    if(!validOrder(order))return null;
+    const inputs={[order.basic]:4,[order.craftedA]:2,[order.craftedB]:1};
     inputs.electronic_parts=(inputs.electronic_parts??0)+2;
     return inputs;
   }

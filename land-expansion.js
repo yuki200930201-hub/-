@@ -33,8 +33,9 @@ function create(cols,rows){
     if(!plot)return null;
     const marginR=land.mode==='starter'?(high-land.starterSize/SIZE)/2:1;
     const marginC=land.mode==='starter'?(wide-land.starterSize/SIZE)/2:1;
-    return Math.min(5,Math.max(0,marginR-plot.r,plot.r+1-high+marginR,
-      marginC-plot.c,plot.c+1-wide+marginC));
+    const distance=Math.max(0,marginR-plot.r,plot.r+1-high+marginR,
+      marginC-plot.c,plot.c+1-wide+marginC);
+    return Math.min(4,Math.ceil(distance/2));
   }
   const centerDistance=p=>Math.abs(p.r+.5-high/2)+Math.abs(p.c+.5-wide/2);
   for(const path of Object.values(paths))path.sort((a,b)=>centerDistance(a)-centerDistance(b));
