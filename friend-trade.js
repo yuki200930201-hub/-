@@ -71,6 +71,16 @@ function create({materials,land,unlock,center,maxQuantity,levelOf=town=>town.hig
   }
   function connect(fire,db){
     const collection=uid=>fire.collection(db,'friendMarkets',uid,'listings');
+    // Only the seller's own outstanding sales. A successful collection deletes
+    // the listing, so the next result keeps the marker up until the last sale.
+    function watchSales(uid,notify,fail){
+      const q=fire.query(collection(uid),fire.where('status','==','sold'),fire.limit(1));
+      return fire.onSnapshot(q,{includeMetadataChanges:true},snapshot=>{
+        if(snapshot.metadata.hasPendingWrites)return;
+        const doc=snapshot.docs[0];
+        notify(!snapshot.metadata.fromCache&&!!doc&&lotId(doc.id)&&validLot(doc.data()));
+      },fail);
+    }
     async function page(uid,seller,cursor){
       const filters=[];
       if(uid!==seller)filters.push(fire.where('status','==','open'));
@@ -114,7 +124,7 @@ function create({materials,land,unlock,center,maxQuantity,levelOf=town=>town.hig
       }
       return {action,stage};
     }
-    return {page,prepare};
+    return {page,prepare,watchSales};
   }
   return {items,goods,maxQuantity,stock,balances,matches,quote,apply,connect};
 }

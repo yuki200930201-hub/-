@@ -2715,6 +2715,22 @@ function bonusNumber(value,places=2){
 function taxBoostLabel(){
   return '税収 ＋'+bonusNumber(TOWN_TAX.bonusPercent(leisure.total),3)+'%';
 }
+const salesGift=document.getElementById('salesGift'),salesScreen={};
+let salesAnchor=-1,salesReady=false,marketUI=null;
+function salesEnabled(){
+  return !!marketUI&&salesAnchor>=0&&saveWritable&&!guestInfiniteResourcesEnabled()&&
+    state.level>=requiredConstructionLevel(TRADE_CENTER);
+}
+function showSales(ready){
+  salesReady=ready;
+  if(!ready)salesGift.hidden=true;
+}
+salesGift.addEventListener('click',()=>{
+  if(!salesReady||salesGift.hidden||!salesEnabled()||activeVisit||state.selected||
+     placementPreview||restrictedStarterStep!==null||tradeDialog.open)return;
+  openTradeCenter(salesAnchor);
+  if(activeTradeCenter())marketUI.openMine();
+});
 const bankGift=document.getElementById('bankGift');
 const bankScreen={};
 let bankAnchor=-1,bankReady=false,bankWake=null;
@@ -4208,6 +4224,8 @@ currentSupply=satisfaction;
 CityStats.record(state.history,state.population,satisfaction.score,Date.now());
 updateSatisfactionDisplay(satisfaction);
 updateBankTax(satisfaction);
+salesAnchor=state.grid.findIndex(item=>item?.id===TRADE_CENTER.id);
+townCloud?.syncSales?.();
 renderMenu();updateToolStatus();
 }
 let saveWritable=true;
@@ -6937,6 +6955,10 @@ part(new THREE.SphereGeometry(.299,8,6,lon,w,Math.PI/2-lat-h/2,h),0,0,0,1,1,1,go
 }
 });
 globe.position.set(-.244,1.557,.043);
+group.giftAnchor=new THREE.Object3D();
+group.giftAnchor.position.copy(globe.position);
+group.giftAnchor.position.y+=.305;
+site.add(group.giftAnchor);
 updates.push(t=>globe.rotation.y=t*.43);
 }
 group.tickFacility=t=>{for(const update of updates)update(t+phase)};
@@ -8326,7 +8348,7 @@ document.addEventListener('pointerdown',()=>{edgeMouse=null;},true);
 document.documentElement.addEventListener('pointerleave',()=>{edgeMouse=null;});
 document.addEventListener('visibilitychange',()=>{
   edgeMouse=null;
-  if(!document.hidden)refreshBankGift();
+  if(!document.hidden){refreshBankGift();townCloud?.syncSales?.();}
 });
 window.addEventListener('pageshow',refreshBankGift);
 // iPadのSafariでも取りこぼさないよう、マップ領域でpointerdownを捕捉し、
@@ -8682,6 +8704,7 @@ controls.update();updateMapDetail();renderer.render(scene,camera);
 recordFrame(now);
 positionMayorGift();
 if(bankReady)positionCivicMarker(bankGift,bankAnchor,bankReady,bankScreen);
+if(salesReady)positionCivicMarker(salesGift,salesAnchor,salesReady,salesScreen);
 positionRoadPins();
 updateStarterGuideCue(roadLongPressTriggered||mapPointerDown?.fromGoal?mapPointerDown:null);
 showStarterFinish()})();
@@ -9354,12 +9377,12 @@ function applyFriendTrade(change){
 }
 if(typeof window.createTownCloud==='function'){
 townCloud=window.createTownCloud({snapshot:()=>saveWritable?townSnapshot():null,blank:blankTownSnapshot,apply:applyCloudTown,guest:restoreGuestTown,refreshResources:update,guestAvailability:updateGuestAvailability,
-  market:friendTrade,canTrade:()=>saveWritable&&activeTradeCenter()&&!guestInfiniteResourcesEnabled(),applyTrade:applyFriendTrade});
+  salesEnabled,showSales,market:friendTrade,canTrade:()=>saveWritable&&activeTradeCenter()&&!guestInfiniteResourcesEnabled(),applyTrade:applyFriendTrade});
 townCloud.start();
 }else updateGuestAvailability(true);
 if(typeof window.setupTownFriends==='function')window.setupTownFriends(()=>townCloud?.friendSession(),townVisitLayout,window,
   {decode:visitMap?.decode,start:startTownVisit,exit:()=>setMenuOpen(false)});
-if(friendTrade&&window.setupFriendTrade)window.setupFriendTrade({
+if(friendTrade&&window.setupFriendTrade)marketUI=window.setupFriendTrade({
   market:friendTrade,town:()=>state,cloud:townCloud,active:activeTradeCenter,developer:developerResourcesEnabled
 });
 })();

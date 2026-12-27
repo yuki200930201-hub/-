@@ -143,7 +143,33 @@ function needsVerification(u){return !!u&&!u.emailVerified&&(u.providerData||[])
 function clearEmailPasswords(){el('emailPassword').value='';el('emailPasswordConfirm').value='';}
 const dialog=()=>el('accountDialog');
 function status(text){message=text;render();}
+// A map indicator can observe the owner's sales without opening a trading
+// session. All balance changes still go through marketSession().commit().
+let salesWatch=null;
+function syncSales(){
+  const eligible=session&&!session.conflict&&user?.uid===session.uid&&user.emailVerified&&
+    api?.listings?.watchSales&&bridge.salesEnabled?.();
+  const owner=eligible?session:null;
+  if((salesWatch?.owner??null)===owner)return;
+  const previous=salesWatch;
+  salesWatch=null;
+  previous?.stop?.();
+  bridge.showSales(false);
+  if(!owner)return;
+  const watch=salesWatch={owner};
+  const fail=()=>{
+    if(salesWatch!==watch)return;
+    salesWatch=null;
+    bridge.showSales(false);
+  };
+  try{
+    watch.stop=api.listings.watchSales(owner.uid,ready=>{
+      if(salesWatch===watch&&owner===session)bridge.showSales(ready);
+    },fail);
+  }catch{fail();}
+}
 function render(){
+syncSales();
 if(!session||!user?.emailVerified)env.document.getElementById('friendsDialog')?.close();
 el('accountName').textContent=user?(user.displayName||user.email||'アカウント')+(session?'（アカウントの街）':'（ゲストの街を表示中）'):authPending?'ログイン確認中…':'ゲスト';
 el('cloudStatus').textContent=message+(cacheWarning?'\n端末への保存にも失敗したよ。ページを閉じる前にクラウド保存を確認してね。':'');
@@ -490,10 +516,10 @@ el('cloudSaveNow').addEventListener('click',()=>{stopTimer();void flush();});
 el('cloudLoadRemote').addEventListener('click',readRemote);
 el('cloudKeepLocal').addEventListener('click',keepLocal);
 el('googleSignOut').addEventListener('click',logout);
-env.addEventListener('online',()=>{if(session?.dirty&&!session.conflict)void flush();void prepareFriendCode();});
+env.addEventListener('online',()=>{syncSales();if(session?.dirty&&!session.conflict)void flush();void prepareFriendCode();});
 env.addEventListener('pagehide',()=>{if(session?.dirty)persist(session);});
 render();
-return {start,capture,openAccount,marketSession,friendSession:()=>session?verifiedFriends():null,active:()=>!!session,developerResourcesEnabled,login,logout,begin,flush,readRemote,keepLocal,authChanged,inspect:()=>({user,session,known,remote,busy,message})};
+return {start,capture,openAccount,marketSession,syncSales,friendSession:()=>session?verifiedFriends():null,active:()=>!!session,developerResourcesEnabled,login,logout,begin,flush,readRemote,keepLocal,authChanged,inspect:()=>({user,session,known,remote,busy,message})};
 }
 window.createTownCloud=createTownCloud;
 })();

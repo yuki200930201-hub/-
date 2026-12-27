@@ -665,6 +665,8 @@ button.secondary{background:#e9eff4;color:#536273}
 .civic-marker{position:fixed;left:0;top:0;z-index:3;width:44px;height:44px;padding:6px;border:0;border-radius:50%;background:transparent;cursor:pointer;touch-action:manipulation}
 .civic-marker svg{display:block;width:32px;height:32px;padding:2px;border:2px solid #fff6c5;border-radius:50%;background:linear-gradient(#fff9ce,#ffcf62);box-shadow:0 2px 5px #45240c55}
 .civic-marker::after{content:"";position:absolute;left:17px;bottom:2px;border:5px solid transparent;border-bottom:0;border-top:5px solid #fff1aa}
+#salesGift svg{background:linear-gradient(#fff,#9cdcfb);border-color:#e5f7ff}
+#salesGift::after{border-top-color:#bae7ff}
 #bankGift svg{background:linear-gradient(#effff5,#76ddbb);border-color:#f0fff6}
 #bankGift::after{border-top-color:#b2f1d6}
 #missionNotice{position:fixed;z-index:1001;top:max(14%,85px);left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 30px);background:#124b50f5;color:#fff9da;border:1px solid #ffe29b;border-radius:16px;padding:9px 15px;box-shadow:0 4px 18px #102f3640;text-align:center;font-size:13px;font-weight:800;pointer-events:none}

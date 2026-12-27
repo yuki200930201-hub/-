@@ -68,3 +68,29 @@ test('no self-purchase, locked, unknown or invalid trades or unsafe arithmetic',
   assert.throws(()=>model.quote({...t,grid:[]},post,'seller'));
   assert.deepEqual(t,town());
 });
+
+test('sales watch queries only one confirmed sold lot belonging to the active seller',()=>{
+  let emit,failed,stopped=false;
+  const fire={
+    collection:(_,name,owner,sub)=>[name,owner,sub].join('/'),
+    query:(...args)=>args,where:(...args)=>args,limit:n=>n,
+    onSnapshot(query,options,next,error){
+      assert.deepEqual(query,['friendMarkets/alice/listings',['status','==','sold'],1]);
+      assert.equal(options.includeMetadataChanges,true);
+      emit=next;failed=error;
+      return ()=>{stopped=true;};
+    }
+  };
+  const seen=[],fail=()=>seen.push('error');
+  const stop=model.connect(fire,{}).watchSales('alice',value=>seen.push(value),fail);
+  const sold={id:'a'.repeat(20),data:()=>({item:'wood',quantity:1,total:7,status:'sold'})};
+  emit({docs:[],metadata:{}});
+  emit({docs:[sold],metadata:{fromCache:true}});
+  emit({docs:[sold],metadata:{}});
+  emit({docs:[],metadata:{hasPendingWrites:true}});
+  emit({docs:[sold],metadata:{}});
+  emit({docs:[],metadata:{}});
+  failed();
+  assert.deepEqual(seen,[false,false,true,true,false,'error']);
+  stop();assert.equal(stopped,true);
+});

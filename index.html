@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=visit3d-20261227">
+<link rel="stylesheet" href="style.css?v=trade-sales-20261227">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -396,6 +396,15 @@
     <button id="confirmLandExpansion" class="action" type="submit" disabled>8×8マスを解放する</button>
   </form>
 </dialog>
+<button id="salesGift" class="civic-marker" type="button" hidden aria-label="貿易センターで売上を受け取る" aria-controls="friendTradeDialog" aria-haspopup="dialog">
+  <svg viewBox="0 0 40 40" aria-hidden="true">
+    <path d="M4 11 19 4 34 11V28L19 36 4 28Z" fill="#e29942" stroke="#743d22" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M4 11 19 18 34 11 19 4Z" fill="#ffe097" stroke="#743d22" stroke-width="2"/>
+    <path d="M19 18V35M12 8 27 15V21" fill="none" stroke="#874622" stroke-width="2.5"/>
+    <circle cx="28" cy="28" r="10" fill="#ffd34e" stroke="#874622" stroke-width="2.5"/>
+    <path d="M31 24a5 5 0 1 0 0 8" fill="none" stroke="#874622" stroke-width="2.5" stroke-linecap="round"/>
+  </svg>
+</button>
 <button id="bankGift" class="civic-marker" type="button" hidden aria-label="銀行で税収を受け取る" aria-controls="taxDialog" aria-haspopup="dialog">
   <svg viewBox="0 0 40 40" aria-hidden="true">
     <circle cx="20" cy="20" r="18" fill="#ffd34e" stroke="#995315" stroke-width="3"/>
@@ -719,9 +728,9 @@
 <script src="town-visit.js?v=visit3d-20261227"></script>
 <script src="town-visit-view.js?v=visit3d-20261227"></script>
 <script src="friends.js?v=visit3d-20261227"></script>
-<script src="friend-trade.js?v=friend-market-20261226-dev"></script>
-<script src="friend-market-ui.js?v=friend-market-20261226-dev"></script>
-<script src="cloud-save.js?v=friend-market-20261226-dev"></script>
+<script src="friend-trade.js?v=trade-sales-20261227"></script>
+<script src="friend-market-ui.js?v=trade-sales-20261227"></script>
+<script src="cloud-save.js?v=trade-sales-20261227"></script>
 <script src="trade-exchange.js?v=housing-electronics-20261217"></script>
 <script src="land-expansion.js?v=tap-land-expansion"></script>
 <script src="high-tech-data.js?v=reading-cloze-adaptive-1"></script>
@@ -743,6 +752,6 @@
 <script src="mega-tower-designs.js?v=mega-towers-20261225"></script>
 <script src="road-designs.js?v=road-signals-20261223"></script>
 <script src="city-stats.js?v=city-stats-20261225"></script>
-<script src="game.js?v=visit3d-20261227"></script>
+<script src="game.js?v=trade-sales-20261227"></script>
 </body>
 </html>

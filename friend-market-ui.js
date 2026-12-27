@@ -20,6 +20,7 @@ function setupFriendTrade({market,town,cloud,active,developer}){
     return el;
   };
   let api=null,tab='browse',token=0,loading=false,committing=false,review=null;
+  let peersLoaded=false,entry='browse';
   let friends=new Map(),mine=[],offers=[],queue=[],ownCursor=null;
   const valid=n=>n===token&&dialog.open&&active();
   const balance=()=>$('marketBalance').textContent='🪙 '+format(town().coin)+' コイン';
@@ -28,7 +29,7 @@ function setupFriendTrade({market,town,cloud,active,developer}){
     $('marketNotice').dataset.error=String(error);
   };
   function reset(){
-    token++;api=null;loading=false;committing=false;review=null;friends.clear();
+    token++;api=null;loading=false;committing=false;review=null;friends.clear();peersLoaded=false;
     mine=[];offers=[];queue=[];ownCursor=null;
     feed.replaceChildren();own.replaceChildren();seller.replaceChildren();item.replaceChildren();
     $('marketCheckDetails').replaceChildren();
@@ -180,9 +181,10 @@ function setupFriendTrade({market,town,cloud,active,developer}){
     const n=++token;
     lock(true);notice('出品を確認中…');
     try{
-      if(part==='all'){
+      if(part==='all'||(mode==='browse'&&!peersLoaded)){
         const [peers]=await Promise.all([api.friends(),readMine(n)]);
         if(!valid(n))return;
+        peersLoaded=true;
         friends=new Map(peers.map(({uid,name})=>[uid,name]));
         const selected=seller.value,all=make('option',null,'全フレンド（'+friends.size+'人）');
         all.value='';seller.replaceChildren(all);
@@ -249,23 +251,23 @@ function setupFriendTrade({market,town,cloud,active,developer}){
     if(order.kind==='post'){quantity.value='1';total.value='';}
     await refresh(order.kind==='buy'?'browse':'mine','list',message);
   }
-  function open(){
+  function open(mode='browse'){
     if(!active()||committing)return;
-    reset();
+    reset();entry=mode;
     if(!dialog.open)dialog.showModal();
     $('marketDeveloperNote').hidden=!developer();
     if(!cloud)return blocked('アカウントに接続できないよ。もう一度読み込んでね。',false,true);
     try{api=cloud.marketSession();}
     catch(e){problem(e);return;}
-    void refresh('browse');
+    void refresh(mode,mode==='mine'?'list':'all');
   }
   function leave(callback){
     if(committing)return;
     dialog.close();$('tradeDialog').close();callback();
   }
   launcher.hidden=false;
-  launcher.addEventListener('click',open);
-  $('marketRetry').onclick=open;
+  launcher.addEventListener('click',()=>open());
+  $('marketRetry').onclick=()=>open(entry);
   $('marketClose').onclick=()=>dialog.close();
   $('marketAccount').onclick=()=>leave(()=>cloud.openAccount());
   $('marketFriends').onclick=()=>leave(()=>$('openFriends').click());
@@ -282,6 +284,7 @@ function setupFriendTrade({market,town,cloud,active,developer}){
   form.onsubmit=e=>{e.preventDefault();confirmOrder(draft());};
   $('marketBack').onclick=back;
   $('marketConfirm').onclick=()=>void commit();
+  return {openMine:()=>open('mine')};
 }
 root.setupFriendTrade=setupFriendTrade;
 })(globalThis);
