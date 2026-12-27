@@ -394,6 +394,8 @@ test('existing smart home designs keep the original A appearance without rerolli
       assert.equal(cell.residentialLevel,residentialLevel);
       assert.equal(cell.seed,358);
       assert.equal(cell.nextUpgradeCost.iron,3);
+      assert.equal(cell.upgradeCostVersion,undefined);
+      assert.equal(normalizeCell({...cell,upgradeCostVersion:2}).upgradeCostVersion,2);
       assert.ok(!('housePattern' in cell));
     }
   }

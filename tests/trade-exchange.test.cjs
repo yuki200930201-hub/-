@@ -60,8 +60,8 @@ const fixed={
   mega_tower:['reinforced_frame','structure_unit']
 };
 const totals={
-  house:[2,2,3,4,6],tower:[5,5,7,9,12],future_home:[11,14,17,20,23],
-  eco_tower:[14,17,20,23,26],mega_tower:[17,20,23,26,29]
+  house:[2,3,5,7,10],tower:[5,8,12,16,22],future_home:[12,18,25,32,40],
+  eco_tower:[16,24,32,40,50],mega_tower:[20,30,40,50,65]
 };
 for(const [id,counts] of Object.entries(totals)){
   const building=buildings.find(b=>b.id===id);
@@ -84,12 +84,24 @@ for(const [id,counts] of Object.entries(totals)){
     }
     if(id==='house' && target===1)assert.deepEqual(ordinary,{iron:2});
     const [material,token]=fixed[id]||[];
-    const extra=material?{[material]:target,[target===1?'smart_core':token]:1}:{};
+    const extra=material?{[material]:[2,4,6,10,15][i],[target===1?'smart_core':token]:1}:{};
     assert.deepEqual(cost,{...ordinary,...extra});
+    if(material){
+      const legacy={seed:37,nextUpgradeCost:{iron:11}};
+      assert.deepEqual(plain(previewHousingCost(legacy,building,target)),{iron:11,...extra,[material]:target});
+    }
     const restored=plain(item);
     state.level=80;
     assert.deepEqual(plain(previewHousingCost(restored,building,target)),cost);
     assert.deepEqual(plain(getCost(restored,building,target,true)),cost);
+    const limit=units<=6?2:units<=15?3:units<=30?4:units<=50?5:6;
+    for(let seed=1;seed<=100;seed++){
+      const sample=previewHousingCost({seed},building,target);
+      const keys=Object.keys(sample).filter(k=>items[k]);
+      assert.equal(keys.length,limit);
+      assert.equal(keys.reduce((sum,k)=>sum+sample[k],0),units);
+      assert(keys.filter(k=>items[k].facility!=='factory').length<=1);
+    }
     assert.equal(saves,before+1);
   });
 }

@@ -154,41 +154,42 @@ const BUILDING_CATEGORIES=[
 ];
 const RESIDENTIAL_LEVELS={
 future_home:[
-{playerLevel:30,materials:{iron:5,glass:4,electronic_parts:2}},
-{playerLevel:33,pop:130,serviceDemand:140,materials:{iron:6,glass:5,electronic_parts:3}},
-{playerLevel:36,pop:160,serviceDemand:170,materials:{iron:7,glass:6,electronic_parts:4}},
-{playerLevel:39,pop:200,serviceDemand:210,materials:{iron:8,glass:7,electronic_parts:5}},
-{playerLevel:42,pop:240,serviceDemand:250,materials:{iron:9,glass:8,electronic_parts:6}}
+{playerLevel:30,materialCount:12},
+{playerLevel:33,materialCount:18,pop:130,serviceDemand:140},
+{playerLevel:36,materialCount:25,pop:160,serviceDemand:170},
+{playerLevel:39,materialCount:32,pop:200,serviceDemand:210},
+{playerLevel:42,materialCount:40,pop:240,serviceDemand:250}
 ],
 eco_tower:[
-{playerLevel:40,materials:{iron:6,glass:5,electronic_parts:3}},
-{playerLevel:43,pop:180,serviceDemand:125,materials:{iron:7,glass:6,electronic_parts:4}},
-{playerLevel:46,pop:220,serviceDemand:150,materials:{iron:8,glass:7,electronic_parts:5}},
-{playerLevel:49,pop:260,serviceDemand:175,materials:{iron:9,glass:8,electronic_parts:6}},
-{playerLevel:52,pop:300,serviceDemand:200,materials:{iron:10,glass:9,electronic_parts:7}}
+{playerLevel:40,materialCount:16},
+{playerLevel:43,materialCount:24,pop:180,serviceDemand:125},
+{playerLevel:46,materialCount:32,pop:220,serviceDemand:150},
+{playerLevel:49,materialCount:40,pop:260,serviceDemand:175},
+{playerLevel:52,materialCount:50,pop:300,serviceDemand:200}
 ],
 mega_tower:[
-{playerLevel:50,materials:{iron:7,glass:6,electronic_parts:4}},
-{playerLevel:53,pop:250,serviceDemand:250,materials:{iron:8,glass:7,electronic_parts:5}},
-{playerLevel:56,pop:300,serviceDemand:300,materials:{iron:9,glass:8,electronic_parts:6}},
-{playerLevel:59,pop:350,serviceDemand:350,materials:{iron:10,glass:9,electronic_parts:7}},
-{playerLevel:62,pop:400,serviceDemand:400,materials:{iron:11,glass:10,electronic_parts:8}}
+{playerLevel:50,materialCount:20},
+{playerLevel:53,materialCount:30,pop:250,serviceDemand:250},
+{playerLevel:56,materialCount:40,pop:300,serviceDemand:300},
+{playerLevel:59,materialCount:50,pop:350,serviceDemand:350},
+{playerLevel:62,materialCount:65,pop:400,serviceDemand:400}
 ],
 house:[
-{playerLevel:1},
-{playerLevel:2,wood:2,coin:1,pop:8,serviceDemand:12},
-{playerLevel:4,wood:3,coin:2,pop:12,serviceDemand:15},
-{playerLevel:7,wood:4,coin:3,pop:16,serviceDemand:18},
-{playerLevel:10,wood:6,coin:4,pop:20,serviceDemand:20}
+{playerLevel:1,materialCount:2},
+{playerLevel:2,materialCount:3,pop:8,serviceDemand:12},
+{playerLevel:4,materialCount:5,pop:12,serviceDemand:15},
+{playerLevel:7,materialCount:7,pop:16,serviceDemand:18},
+{playerLevel:10,materialCount:10,pop:20,serviceDemand:20}
 ],
 tower:[
-{playerLevel:3},
-{playerLevel:5,wood:5,coin:4,pop:35,serviceDemand:40},
-{playerLevel:8,wood:7,coin:5,pop:45,serviceDemand:50},
-{playerLevel:11,wood:9,coin:7,pop:60,serviceDemand:65},
-{playerLevel:15,wood:12,coin:9,pop:80,serviceDemand:80}
+{playerLevel:3,materialCount:5},
+{playerLevel:5,materialCount:8,pop:35,serviceDemand:40},
+{playerLevel:8,materialCount:12,pop:45,serviceDemand:50},
+{playerLevel:11,materialCount:16,pop:60,serviceDemand:65},
+{playerLevel:15,materialCount:22,pop:80,serviceDemand:80}
 ]
 };
+const DEDICATED_MATERIAL_COUNTS=[0,2,4,6,10,15];
 const UPGRADE_SERVICES=[
 {level:2,label:'水道',capacityKey:'waterCapacity'},
 {level:2,label:'電気',capacityKey:'powerCapacity'},
@@ -2340,7 +2341,7 @@ return legacyCost(b);
 }
 // Save only ordinary materials. Dedicated items are derived from the target level.
 function rollHousingMaterials(item,b,target,next){
-const units=next.materials?Object.values(next.materials).reduce((sum,n)=>sum+n,0):target===1?b.wood:next.wood;
+const units=next.materialCount;
 const rand=seededRandom((item.seed>>>0)^Math.imul(target,0x9e3779b1));
 const draw=pool=>pool.splice(Math.floor(rand()*pool.length),1)[0];
 function available(k){
@@ -2360,7 +2361,9 @@ if(goods.length&&rand()<.5){
 cost[draw(goods)]=1;
 remaining--;
 }
-const kinds=Math.min(basic.length,remaining,units>=7?3:2);
+// The crafted item counts towards the ordinary material variety limit.
+const limit=units<=6?2:units<=15?3:units<=30?4:units<=50?5:6;
+const kinds=Math.min(basic.length,remaining,limit-Object.keys(cost).length);
 for(let i=kinds;i>0;i--){
 const quantity=i===1?remaining:1+Math.floor(rand()*(remaining-i+1));
 cost[draw(basic)]=quantity;
@@ -2387,15 +2390,17 @@ const next=RESIDENTIAL_LEVELS[b.id][target-1];
 if(!item.nextUpgradeCost){
 if(!remember||state.level<next.playerLevel)return null;
 item.nextUpgradeCost=rollHousingMaterials(item,b,target,next);
+if(HIGH_TECH_BY_HOUSING[b.id])item.upgradeCostVersion=2;
 save(false);
 }
-return housingCostWithExtras(item.nextUpgradeCost,b,target);
+// Pre-update quotes did not store a version and cost one dedicated unit per level.
+return housingCostWithExtras(item.nextUpgradeCost,b,target,item.upgradeCostVersion===2);
 }
-function housingCostWithExtras(ordinary,b,target){
+function housingCostWithExtras(ordinary,b,target,current=true){
 const highTech=HIGH_TECH_BY_HOUSING[b.id];
 if(!highTech)return ordinary;
 const token=target===1?'smart_core':FUTURE_UPGRADE_ITEM[b.id];
-return {...ordinary,[token]:1,[highTech]:target};
+return {...ordinary,[token]:1,[highTech]:current?DEDICATED_MATERIAL_COUNTS[target]:target};
 }
 function developerResourcesEnabled(){return townCloud?.developerResourcesEnabled?.()===true;}
 // Guest opt-in is local to this page; never store the flag or synthetic balances.
@@ -4350,7 +4355,10 @@ if(RESIDENTIAL_LEVELS[normalizedId]){
 cell.residentialLevel=residentialLevel({...item,id:normalizedId});
 if(cell.residentialLevel===0)cell.constructionCost={};
 const cost=cleanCost(item.nextUpgradeCost,{});
-if(Object.keys(cost).length&&Object.keys(cost).every(k=>Object.hasOwn(PRODUCTION_ITEMS,k)))cell.nextUpgradeCost=cost;
+if(Object.keys(cost).length&&Object.keys(cost).every(k=>Object.hasOwn(PRODUCTION_ITEMS,k))){
+  cell.nextUpgradeCost=cost;
+  if(item.upgradeCostVersion===2)cell.upgradeCostVersion=2;
+}
 }
 return cell;
 }
@@ -9186,6 +9194,7 @@ return;
 if(!pay(cost))return;
 if(target===1)item.constructionCost=infiniteResourcesEnabled()?{}:{...cost};
 delete item.nextUpgradeCost;
+delete item.upgradeCostVersion;
 const previousLevel=state.level;
 state.population+=next.pop-residentialStats(item,b).pop;
 refreshTownLevel();
