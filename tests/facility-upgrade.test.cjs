@@ -5,7 +5,7 @@ const source=readFileSync(join(__dirname,'../game.js'),'utf8');
 const slice=(from,to)=>source.slice(source.indexOf(from),source.indexOf(to,source.indexOf(from)));
 const game=vm.runInNewContext(`
 const MAP_COLS=20,MAX=400;
-const INFRA_UNLOCK_LEVELS={wind_plant:2,koban:4};
+const INFRA_UNLOCK_LEVELS={plant:2,wind_plant:2,koban:4};
 const INFRA_CATEGORY_UNLOCK_LEVELS={powerCapacity:2,policeCapacity:12};
 const BUILDINGS=[{id:'wind_plant',powerCapacity:30,coin:4,cols:2,rows:2},
  {id:'koban',policeCapacity:100,coverage:8,coverageType:'police',coin:2,cols:1,rows:1},
@@ -13,16 +13,18 @@ const BUILDINGS=[{id:'wind_plant',powerCapacity:30,coin:4,cols:2,rows:2},
 const RESIDENTIAL_LEVELS={},PRODUCTION_ITEMS={};
 const legacyCost=()=>({}),cleanCost=(value,fallback)=>value??fallback;
 const residentialStats=(_,building)=>building;
-const state={grid:Array(MAX).fill(null),level:2,coin:14};
+const state={grid:Array(MAX).fill(null),level:2,coin:4};
 let saveWritable=true,saveAllowed=true;
+const document={getElementById:()=>({focus(){}})},resourceLabel=()=>state.coin,canPay=c=>state.coin>=c.coin;
+const showActionConfirm=(title,msg,details,label,confirm)=>{state.dialog={details,confirm}};
 const pay=({coin})=>{if(state.coin<coin)return false;state.coin-=coin;return true};
 const save=()=>saveAllowed,toast=()=>{},sync=()=>{},update=()=>{};
 `+
 slice('const MAX_INFRASTRUCTURE_LEVEL=','// 最初に建てられる施設')+
 slice('function normalizeCell(','function putMigratedCell(')+
 slice('function calculateDemandSupply(','function calculateWaterSupply(')+
-slice('function upgradeInfrastructure(','function checkResidentialUpgrade(')+
-`({state,BUILDINGS,createSupplyPreview,normalizeCell,upgradeInfrastructure,calculateDemandSupply,collectSupply,allocateSupply,infrastructureLevel,setSave(v){saveAllowed=v}})`);
+slice('function showInfrastructureDetails(','function checkResidentialUpgrade(')+
+`({state,BUILDINGS,showInfrastructureDetails,createSupplyPreview,normalizeCell,upgradeInfrastructure,calculateDemandSupply,collectSupply,allocateSupply,infrastructureLevel,setSave(v){saveAllowed=v}})`);
 test('upgrading raises actual allocation capacity and saves independently of the design seed',()=>{
  const item=game.normalizeCell({id:'wind_farm',seed:11});
  assert.equal(game.infrastructureLevel(item),1);
@@ -30,15 +32,15 @@ test('upgrading raises actual allocation capacity and saves independently of the
  const supply=()=>game.calculateDemandSupply('powerCapacity',null);
  assert.equal(supply().capacity,30);assert.equal(supply().servedDemand,0);
  assert.equal(game.upgradeInfrastructure(22,item,2),true);
- assert.equal(game.state.coin,12);assert.equal(supply().capacity,35);
+ assert.equal(game.state.coin,3);assert.equal(supply().capacity,38);
  assert.equal(game.upgradeInfrastructure(22,item,2),false);
  assert.equal(game.upgradeInfrastructure(22,item,3),true);
- assert.equal(game.state.coin,9);assert.equal(supply().capacity,40);assert.equal(supply().servedDemand,40);
+ assert.equal(game.state.coin,2);assert.equal(supply().capacity,45);assert.equal(supply().servedDemand,40);
  assert.equal(game.upgradeInfrastructure(22,item,5),false);
  assert.equal(game.upgradeInfrastructure(22,item,4),true);
- assert.equal(game.state.coin,5);assert.equal(supply().capacity,45);
+ assert.equal(game.state.coin,1);assert.equal(supply().capacity,53);
  assert.equal(game.upgradeInfrastructure(22,item,5),true);
- assert.equal(game.state.coin,0);assert.equal(supply().capacity,50);
+ assert.equal(game.state.coin,0);assert.equal(supply().capacity,60);
  assert.equal(game.upgradeInfrastructure(22,item,6),false);
  const loaded=game.normalizeCell(JSON.parse(JSON.stringify(item)));
  assert.equal(loaded.infrastructureLevel,5);assert.equal(loaded.seed,11);
@@ -115,8 +117,24 @@ test('new and upgraded providers share demand, resolving ties in final map order
  const site=game.BUILDINGS.find(b=>b.id==='koban');
  const {source,supply}=game.createSupplyPreview(site);
  const preview=game.allocateSupply(supply,site.coverageType,source,204);
- assert.equal(preview.capacity,260);
+ assert.equal(preview.capacity,300);
  assert.deepEqual([...preview.servedBySelected],[208]);
  assert.equal(preview.servedHomes,2);
  assert.equal(preview.servedAnchors.has(211),true);
+});
+
+test('confirmation uses the same price as payment on a large facility',()=>{
+ game.BUILDINGS.push({id:'plant',powerCapacity:500,coin:15,upgradeBase:7});
+ const item={id:'plant'};
+ game.state.grid[0]=item;
+ game.state.coin=17;
+ game.setSave(true);
+ for(const fee of [3,4,5,5]){
+   const before=game.state.coin;
+   game.showInfrastructureDetails(0);
+   assert(game.state.dialog.details.includes('費用：コイン '+fee+'（'));
+   game.state.dialog.confirm();
+   assert.equal(game.state.coin,before-fee);
+ }
+ assert.equal(item.infrastructureLevel,5);
 });

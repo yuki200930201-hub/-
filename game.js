@@ -3310,13 +3310,12 @@ const value=item?.infrastructureLevel;
 return Number.isInteger(value)&&value>=1&&value<=MAX_INFRASTRUCTURE_LEVEL?value:1;
 }
 function infrastructureCapacity(building,key,level){
-const base=building[key];
-const increase=Math.round(base*0.15/5)*5;
-return base+(level-1)*increase;
+// Round only the final capacity so Lv.5 always doubles the base.
+return Math.round(building[key]*(level+3)/4);
 }
-// Keep upgrade prices and legacy refunds independent of new construction prices.
+const INFRA_UPGRADE_PERCENT=[0,0,20,25,30,35];
 function infrastructureUpgradeCost(building,target){
-return {coin:Math.max(1,Math.ceil((building.upgradeBase??building.coin)*target/4))};
+return {coin:Math.max(1,Math.round(building.coin*INFRA_UPGRADE_PERCENT[target]/100))};
 }
 function requiredConstructionLevel(b){
 const facilityLevel=INFRA_UNLOCK_LEVELS[b.id];

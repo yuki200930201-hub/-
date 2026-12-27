@@ -77,12 +77,16 @@ test('unavailable services retain their full satisfaction score until their unlo
  }
 });
 
-test('construction and supply balance for all 25 facilities, preserving upgrade prices',()=>{
- const old={powerCapacity:[4,6,7,5,8,12,16],waterCapacity:[3,5,7],policeCapacity:[8,4,2],
-   healthCapacity:[2,5,8],fireCapacity:[2,4,8],garbageCapacity:[2,6,10],sewageCapacity:[2,5,9]};
- for(const [key,prices] of Object.entries(old)){
+test('construction, upgrade costs and capacity across all 25 facilities',()=>{
+ for(const key of Object.keys(expected)){
    const sites=api.BUILDINGS.filter(b=>b[key]);
-   sites.forEach((site,i)=>assert.equal(api.infrastructureUpgradeCost(site,4).coin,prices[i]));
+   for(const site of sites){
+     const prices=[2,3,4,5].map(level=>api.infrastructureUpgradeCost(site,level).coin);
+     assert.deepEqual(prices,[20,25,30,35].map(p=>Math.max(1,Math.floor((site.coin*p+50)/100))));
+     if(site.coin===15)assert.deepEqual(prices,[3,4,5,5]);
+     const capacities=[1,2,3,4,5].map(level=>api.infrastructureCapacity(site,key,level));
+     assert.deepEqual(capacities,[1,1.25,1.5,1.75,2].map(f=>Math.round(site[key]*f)));
+   }
    const pairs=sites.map(b=>[api.constructionCost(b).coin,api.infrastructureCapacity(b,key,1)]).sort((a,b)=>a[1]-b[1]);
    assert.deepEqual(Array.from(pairs),key==='powerCapacity'?[[4,40],[6,70],[8,100],[10,140],[13,200],[19,320],[26,500]]:[[3,100],[7,220],[15,500]]);
  }
