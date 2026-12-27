@@ -54,7 +54,7 @@ const TownAchievements=(()=>{
     const tabs=document.querySelectorAll('#achievementTabs button');
     const status=document.getElementById('achievementStatus');
     const number=n=>n.toLocaleString('ja-JP');
-    let category='all',best,unlocked;
+    let category='all',best,unlocked,fresh;
     function append(parent,tag,cls,text){
       const el=document.createElement(tag);
       el.className=cls;
@@ -69,7 +69,8 @@ const TownAchievements=(()=>{
       const heading=append(item,'div','badge-heading','');
       append(heading,'span','badge-medal',b.icon).setAttribute('aria-hidden','true');
       const title=append(heading,'div','badge-title','');
-      append(title,'small','',categories[b.category]+(done?'　✓ 獲得済み':'　未獲得'));
+      const label=append(title,'small','',categories[b.category]+(done?'　✓ 獲得済み':'　未獲得'));
+      if(fresh.has(b))append(label,'span','badge-new','新着');
       append(title,'h3','',b.name);
       for(const g of b.goals){
         const value=Math.min(g.target,best[g.key]||0);
@@ -86,7 +87,7 @@ const TownAchievements=(()=>{
     function render(){
       for(const tab of tabs)tab.setAttribute('aria-pressed',String(tab.dataset.category===category));
       const pool=badges.filter(b=>category==='all'||b.category===category);
-      const done=pool.filter(b=>unlocked.has(b));
+      const done=pool.filter(b=>unlocked.has(b)).sort((a,b)=>Number(fresh.has(b))-Number(fresh.has(a)));
       const remaining=pool.filter(b=>!unlocked.has(b));
       const visible=status.value==='earned'?done:status.value==='locked'?remaining:[...done,...remaining];
       document.getElementById('achievementSummary').textContent=(categories[category]||'全実績')+'　'+done.length+' / '+pool.length+' 獲得';
@@ -101,8 +102,9 @@ const TownAchievements=(()=>{
       const r=dialog.getBoundingClientRect();
       if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();
     });
-    return function open(records){
-      if(dialog.open)return;
+    return function open(records,unseen=[]){
+      if(dialog.open)return false;
+      fresh=new Set(unseen);
       best=records;
       unlocked=new Set(earned(best));
       category='all';
@@ -113,6 +115,7 @@ const TownAchievements=(()=>{
       document.getElementById('achievementPercent').textContent=Math.floor(100*unlocked.size/badges.length)+'%';
       render();
       dialog.showModal();
+      return true;
     };
   }
   return {badges,earned,createDialog};

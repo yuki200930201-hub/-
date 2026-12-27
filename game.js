@@ -4127,13 +4127,32 @@ update();
 save(false);
 }
 // Only completed actions and restored towns reach this path. Preview meshes never vote.
-const openAchievements=TownAchievements.createDialog();
+const showAchievementDialog=TownAchievements.createDialog();
+const residenceGift=document.getElementById('residenceGift'),residenceScreen={};
+let residenceAnchor=-1;
+residenceGift.addEventListener('click',()=>{
+  if(residenceGift.hidden||activeVisit||state.selected||placementPreview||restrictedStarterStep!==null||
+     state.grid[residenceAnchor]?.id!=='mayor_residence')return;
+  openAchievements(state.missions.best);
+});
 let achievements=null;
+let newAchievements=[];
+function openAchievements(records){
+  closeLeisureDetails();setMenuOpen(false);mayorDialog.dismissNotice();
+  if(!showAchievementDialog(records,newAchievements)||!newAchievements.length)return;
+  state.seenAchievements=achievements.map(b=>b.name);
+  newAchievements=[];
+  residenceGift.hidden=true;
+  save(false);
+}
 function updateAchievements(){
   const next=TownAchievements.earned(state.missions.best);
   // Initial load and switching towns establish the baseline without replaying old notices.
   if(achievements&&next.length>achievements.length&&!starterGuideOpen&&!starterFinishPending)
     mayorDialog.notifyAchievements(next.filter(b=>!achievements.includes(b)));
+  // Old saves have no read history. Baseline them only after town records are rebuilt.
+  if(state.seenAchievements==null)state.seenAchievements=next.map(b=>b.name);
+  newAchievements=next.filter(b=>!state.seenAchievements.includes(b.name));
   achievements=next;
 }
 const missionTypes=new Map(BUILDINGS.map(b=>[b.id,{
@@ -4220,6 +4239,8 @@ const satisfaction=calculateResidentSatisfaction({water,power,police,sewage,heal
 leisure=TownLeisure.summarize(water.homes,state.grid,MAP_COLS);
 updateMissions(satisfaction);
 updateAchievements();
+residenceAnchor=newAchievements.length?state.grid.findIndex(item=>item?.id==='mayor_residence'):-1;
+if(residenceAnchor<0)residenceGift.hidden=true;
 currentSupply=satisfaction;
 CityStats.record(state.history,state.population,satisfaction.score,Date.now());
 updateSatisfactionDisplay(satisfaction);
@@ -4230,8 +4251,8 @@ renderMenu();updateToolStatus();
 }
 let saveWritable=true;
 let townCloud=null;
-function townSnapshot(){return JSON.stringify({missions:state.missions,mastery:state.mastery,tax:state.tax,history:state.history,wordMistakes:state.wordMistakes,reviews:state.reviews,townName:state.townName,starterGuide:state.starterGuide,starterGuideRestrictions:state.starterGuideRestrictions,materials:state.materials,exchange:state.exchange,land:state.land,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.highestTownLevel,highestTownLevel:state.highestTownLevel,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending,pendingUnlockLevels:state.pendingUnlockLevels});}
-function blankTownSnapshot(){return JSON.stringify({missions:MayorMissions.clean(),tax:TOWN_TAX.clean(),history:CityStats.clean(),townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,highestTownLevel:1,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[]});}
+function townSnapshot(){return JSON.stringify({missions:state.missions,seenAchievements:state.seenAchievements,mastery:state.mastery,tax:state.tax,history:state.history,wordMistakes:state.wordMistakes,reviews:state.reviews,townName:state.townName,starterGuide:state.starterGuide,starterGuideRestrictions:state.starterGuideRestrictions,materials:state.materials,exchange:state.exchange,land:state.land,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.highestTownLevel,highestTownLevel:state.highestTownLevel,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending,pendingUnlockLevels:state.pendingUnlockLevels});}
+function blankTownSnapshot(){return JSON.stringify({missions:MayorMissions.clean(),seenAchievements:[],tax:TOWN_TAX.clean(),history:CityStats.clean(),townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,highestTownLevel:1,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[]});}
 function save(show,requireLocal=false){
 if(!saveWritable){if(show)toast('読み込めないセーブは上書きしません');return false;}
 try{
@@ -4315,6 +4336,8 @@ state.reviews=restoreReviews(d.reviews);
 state.wordMistakes=restoreWordMistakes(d.wordMistakes,state.reviews);
 state.mastery=restoreMastery(d.mastery,state.wordMistakes,state.reviews);
 state.missions=MayorMissions.clean(d.missions);
+state.seenAchievements=Array.isArray(d.seenAchievements)
+  ?TownAchievements.badges.map(b=>b.name).filter(name=>d.seenAchievements.includes(name)):null;
 const waiting=new Set(Object.values(state.reviews).flat().map(q=>q.prompt));
 const corrected=state.wordMistakes.filter(([word])=>!waiting.has(word)).map(([word])=>wordNumbers.get(word));
 MayorMissions.measureWords(state.missions,state.mastery,WORDS_PER_TIER,corrected);
@@ -6714,9 +6737,12 @@ const id=spec.id,town=id==='town_office',city=id==='city_hall',villa=id==='mayor
 store=id==='storage_center',bank=id==='bank',trade=id==='trade_center';
 const roofBase=1.06,roofHeight=.286,roofZ=-.34;
 const bankRidgeY=1.403,bankRidgeHeight=.037,bankRidgeZ=-.185;
-if(town||bank){
+const villaRoofBase=1.086,villaRoofZ=.051,villaRoofHeight=.291;
+if(town||bank||villa){
   group.giftAnchor=new THREE.Object3D();
-  group.giftAnchor.position.set(0,bank?bankRidgeY+bankRidgeHeight:roofBase+roofHeight,bank?bankRidgeZ:roofZ);
+  if(villa)group.giftAnchor.position.set(0,villaRoofBase+villaRoofHeight,villaRoofZ);
+  else if(bank)group.giftAnchor.position.set(0,bankRidgeY+bankRidgeHeight,bankRidgeZ);
+  else group.giftAnchor.position.set(0,roofBase+roofHeight,roofZ);
   site.add(group.giftAnchor);
 }
 const ivory=0xffefd4,white=0xfffdf4,stone=0xdcc6a5,wood=0x804525,ink=0x253344,glass=0x296894,
@@ -6798,7 +6824,7 @@ block(.454,.107,.493,.097,.238,.113,0xd3361d);
 block(.454,.313,.493,.137,.062,.136,red);
 block(.454,.313,.565,.082,.019,.012,white);
 }else{
-roof(0,1.086,.051,.655,.638,.291,tile,.26);
+roof(0,villaRoofBase,villaRoofZ,.655,.638,villaRoofHeight,tile,.26);
 windows(0,.715,.286,.316,.242,3,white);
 block(0,.601,.313,.604,.05,.263,white);
 for(let j=-5;j<=5;j++)block(j*.05,.64,.424,.02,.105,.021,ivory);
@@ -8417,10 +8443,7 @@ if(item?.id==='city_hall'){
 }
 if(item?.id==='bank'){openTownTax(anchor);return;}
 if(item?.id==='town_office'){openTownMissions();return;}
-if(item?.id==='mayor_residence'){
-  closeLeisureDetails();setMenuOpen(false);mayorDialog.dismissNotice();
-  openAchievements(state.missions.best);return;
-}
+if(item?.id==='mayor_residence'){openAchievements(state.missions.best);return;}
 if(item?.id==='storage_center'){openMaterialInventory();return;}
 const facility=TownLeisure.byId.get(item?.id);
 if(facility){showLeisureDetails(anchor,facility);return;}
@@ -8703,6 +8726,7 @@ ocean.material.uniforms.time.value=performance.now()*.001;
 controls.update();updateMapDetail();renderer.render(scene,camera);
 recordFrame(now);
 positionMayorGift();
+if(newAchievements.length&&residenceAnchor>=0)positionCivicMarker(residenceGift,residenceAnchor,true,residenceScreen);
 if(bankReady)positionCivicMarker(bankGift,bankAnchor,bankReady,bankScreen);
 if(salesReady)positionCivicMarker(salesGift,salesAnchor,salesReady,salesScreen);
 positionRoadPins();

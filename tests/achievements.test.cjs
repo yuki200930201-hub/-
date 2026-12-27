@@ -103,3 +103,34 @@ test('a shared notice preserves simultaneous achievements and missions, and clea
   assert.doesNotMatch(notice.parts.join(''),/実績獲得/);
   assert.match(notice.parts.join(''),/町役場を建てよう/);
 });
+
+test('only unseen medals trigger a marker, even if earned before the residence is built',()=>{
+  const state={missions:M.clean({best:{solved:1}}),grid:[]};
+  let saves=0,opened=false;
+  const marker={hidden:true};
+  const ctx={state,TownAchievements:A,starterGuideOpen:false,starterFinishPending:false,
+    residenceGift:marker,residenceAnchor:-1,closeLeisureDetails(){},setMenuOpen(){},
+    mayorDialog:{notifyAchievements(){},dismissNotice(){}},showAchievementDialog:()=>opened,
+    save(){saves++;return true;}};
+  const src=game.slice(game.indexOf('let achievements=null;'),game.indexOf('const missionTypes='));
+  const refresh=game.slice(game.indexOf('updateAchievements();'),game.indexOf('currentSupply=satisfaction;'));
+  const api=vm.runInNewContext(src+'({openAchievements,refresh(){'+refresh+
+    'return Array.from(newAchievements,b=>b.name)}})',ctx);
+  const fresh=()=>[...api.refresh()];
+  assert.deepEqual(fresh(),[],'do not replay old records');
+  Object.assign(state.missions.best,{solved:10,population:5,streak:15});
+  assert.deepEqual(fresh(),['集中の達人','新米市長']);
+  assert.equal(ctx.residenceAnchor,-1);
+  state.grid.push({id:'mayor_residence'});fresh();assert.equal(ctx.residenceAnchor,0);
+  state.grid.unshift(null);fresh();assert.equal(ctx.residenceAnchor,1);
+  state.grid.fill(null);fresh();assert.equal(ctx.residenceAnchor,-1);
+  state.grid[0]={id:'mayor_residence'};fresh();
+  api.openAchievements(state.missions.best);
+  assert.equal(saves,0,'a dialog that failed to open leaves medals unread');
+  assert.equal(fresh().length,2);
+  opened=true;api.openAchievements(state.missions.best);
+  assert.equal(saves,1);assert.deepEqual(fresh(),[]);
+  api.openAchievements(state.missions.best);assert.equal(saves,1);
+  state.missions.best.days=14;state.missions.best.solved=70;
+  assert.deepEqual(fresh(),['学びの習慣']);
+});
