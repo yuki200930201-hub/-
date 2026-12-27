@@ -19,10 +19,10 @@ assert.equal(Object.values(items).filter(m => m.facility === 'factory').length, 
 assert.equal(items.stone, undefined);
 assert.equal(items.chemicals.name, '化学物質');
 assert.deepEqual(plain(recipes.nail.cost), { iron: 2 });
-assert.deepEqual(plain(recipes.adhesive.cost), { plastic: 1, chemicals: 2 });
-assert.deepEqual(plain(recipes.burger.cost), { meat: 1, bread_roll: 1, barbecue_grill: 1 });
-assert.deepEqual(plain(recipes.popcorn.cost), { seed: 3, barbecue_grill: 1, seasoning: 1 });
-assert.deepEqual(plain(recipes.microwave.cost), { plastic: 1, glass: 2, electronic_parts: 3 });
+assert.deepEqual(plain(recipes.adhesive.cost), { plastic: 2, chemicals: 2 });
+assert.deepEqual(plain(recipes.burger.cost), { meat: 1, bread_roll: 1, vegetables: 1 });
+assert.deepEqual(plain(recipes.popcorn.cost), { corn: 2, seasoning: 2, cookware: 1 });
+assert.deepEqual(plain(recipes.microwave.cost), { iron: 4, glass: 3, electronic_parts: 5 });
 
 const gates = new Map([['factory', 1], ...stores.map(s => [s.id, s.unlockLevel])]);
 const visited = new Set();
@@ -52,3 +52,15 @@ for (const s of stores) {
   assert.equal(first, s.unlockLevel, s.name + ' must have a product at opening');
 }
 console.log('Production data: 9 shops, 62 items, 51 acyclic recipes, all ingredient gates valid.');
+
+assert.deepEqual(Object.keys(recipes).map(k=>items[k].level),[2, 3, 9, 12, 15, 17, 4, 6, 8, 16, 20, 28, 8, 13, 16, 23, 24, 26, 27, 11, 15, 22, 29, 36, 14, 16, 21, 30, 38, 18, 20, 24, 28, 32, 35, 21, 23, 29, 34, 39, 25, 31, 35, 27, 41, 46, 29, 37, 33, 44, 48]);
+const game=fs.readFileSync(path.join(__dirname,'../game.js'),'utf8');
+const state={level:31,exchange:{landOrder:{basic:'iron',craftedA:'burger',craftedB:'fries'}},
+  grid:[null,{nextUpgradeCost:{iron:3,burger:1}}]};
+const repair=vm.runInNewContext(game.slice(game.indexOf('function repairLockedProducts('),game.indexOf('function applyTownSave('))+'repairLockedProducts',
+ {state,RECIPES:recipes,PRODUCTION_ITEMS:items,STORE_BY_ID:new Map(stores.map(s=>[s.id,s])),resourceUnlocked:k=>items[k].level<=state.level});
+repair();
+assert.deepEqual(state.exchange.landOrder,{basic:'iron',craftedA:'chocolate_pie',craftedB:'fries'});
+assert.deepEqual(state.grid[1].nextUpgradeCost,{iron:3,chocolate_pie:1});
+repair();
+assert.equal(state.grid[1].nextUpgradeCost.chocolate_pie,1);

@@ -4425,6 +4425,32 @@ if(cells.some(index=>state.grid[index]))return;
 state.grid[i]=item;cells.slice(1).forEach(index=>{state.grid[index]={id:'occupied',anchor:i};});
 });
 }
+// A saved request may predate a later unlock. Keep the requested quantity
+// and the other ingredients, including the second distinct trade product.
+function repairLockedProducts(){
+  const available=Object.keys(RECIPES).filter(k=>resourceUnlocked(k)&&STORE_BY_ID.get(PRODUCTION_ITEMS[k].facility).unlockLevel<=state.level);
+  if(!available.length)return;
+  function replacement(k,used){
+    if(!Object.hasOwn(RECIPES,k)||resourceUnlocked(k))return null;
+    return available.find(id=>!used.includes(id)&&PRODUCTION_ITEMS[id].facility===PRODUCTION_ITEMS[k].facility)
+      ??available.find(id=>!used.includes(id));
+  }
+  for(const order of [state.exchange.landOrder,state.exchange.housingOrder]){
+    if(!order)continue;
+    for(const key of ['craftedA','craftedB']){
+      const id=replacement(order[key],Object.values(order));
+      if(id)order[key]=id;
+    }
+  }
+  for(const cell of state.grid){
+    const cost=cell?.nextUpgradeCost;
+    if(!cost)continue;
+    for(const k of Object.keys(cost)){
+      const id=replacement(k,Object.keys(cost));
+      if(id){cost[id]=cost[k];delete cost[k];}
+    }
+  }
+}
 function applyTownSave(d){
 if(!d||!Array.isArray(d.grid))throw Error('invalid-save');
 const layout=PREVIOUS_LAYOUTS.get(d.grid.length);
@@ -4465,6 +4491,7 @@ if(item&&item.id!=='occupied')putMigratedCell(item,Math.floor(i/size)*scale+rowS
 });
 if(scale===1)rebuildOccupancy();
 }
+repairLockedProducts();
 carryExistingLand();
 setTownEntrance(d.entranceAnchor);
 }
