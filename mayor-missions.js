@@ -1,14 +1,18 @@
 'use strict';
 // Stable topic + stage IDs belong to a town, independent of buildings and UI order.
 const MayorMissions = (() => {
-  const coins = [0, 1, 3, 5, 10, 20];
+  const rewards = {
+    study:{coins:[0,2,5,10,20,40], materials:[0,2,3,5,8,12]},
+    town:{coins:[0,1,2,4,8,15], materials:[0,1,2,3,5,8]}
+  };
   const normal = [1, 2, 3, 4, 5], advanced = [2, 3, 3, 4, 5], expert = [3, 4, 4, 5, 5];
   const landBonus = {survey_map:1, land_deed:1, development_permit:1};
   const themes = [];
   function add(category, key, title, icon, goal, unit, targets, ranks=normal, material='iron', bonus='') {
+    const {coins,materials}=rewards[category];
     const stages = targets.map((target, i) => {
       const stars = ranks[i];
-      const reward = {coin:coins[stars], [material]:stars};
+      const reward = {coin:coins[stars], [material]:materials[stars]};
       if (bonus==='land' && i===4) Object.assign(reward, landBonus);
       if (bonus==='medals' && i>=3) reward.park_coin = i===3 ? 3 : 5;
       return {id:key+'-'+(i+1), target, stars, reward};

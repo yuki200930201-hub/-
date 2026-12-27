@@ -45,15 +45,15 @@ test('40 topics, 200 distinct achievable stages, with exact thresholds and rank 
   assert.equal(M.total,200);
   assert.equal(M.themes.filter(t=>t.category==='study').length,20);
   assert.equal(M.themes.filter(t=>t.category==='town').length,20);
-  for(const {key,goal,stages} of M.themes){
+  for(const {category,key,goal,stages} of M.themes){
     assert.equal(goal.split('{}').length,2);
     assert.deepEqual(copy(stages.map(s=>s.target)),targets[key]);
     stages.forEach(({id,target,stars,reward},index)=>{
       assert.ok(!ids.has(id));ids.add(id);
       assert.equal(done(M.clean({best:{[key]:target-1}})),index,key);
       assert.equal(done(M.clean({best:{[key]:target}})),index+1,key);
-      assert.equal(reward.coin,[0,1,3,5,10,20][stars]);
-      assert.equal(reward.iron||reward.wood||reward.electronic_parts,stars);
+      assert.equal(reward.coin,(category==='study'?[0,2,5,10,20,40]:[0,1,2,4,8,15])[stars]);
+      assert.equal(reward.iron||reward.wood||reward.electronic_parts,(category==='study'?[0,2,3,5,8,12]:[0,1,2,3,5,8])[stars]);
       assert.equal(reward.survey_map,reward.land_deed);
       assert.equal(reward.land_deed,reward.development_permit);
     });
@@ -157,14 +157,14 @@ test('individual and bulk rewards are atomic, safe on failed storage, idempotent
   assert.ok(M.collect(s,'fake',ok).error);
   assert.equal(saves,0);
   const gain=M.collect(s,'solved-1',ok).gain;
-  assert.deepEqual(copy(gain),{coin:1,iron:1});
-  assert.equal(s.coin,4);
+  assert.deepEqual(copy(gain),{coin:2,iron:2});
+  assert.equal(s.coin,5);
   assert.ok(M.collect(s,'solved-1',ok).error);
   assert.equal(saves,1);
   assert.equal(M.collect(s,'all',ok).count,199);
   assert.equal(saves,2);
-  assert.equal(s.coin,3+1724);
-  assert.equal(s.materials.iron+s.materials.wood+s.materials.electronic_parts,4+654);
+  assert.equal(s.coin,3+2414);
+  assert.equal(s.materials.iron+s.materials.wood+s.materials.electronic_parts,4+1075);
   assert.equal(s.exchange.park,32);
   assert.deepEqual(copy(s.exchange.land),{survey_map:8,land_deed:8,development_permit:8});
   assert.equal(s.exchange.landOrder.basic,'iron');

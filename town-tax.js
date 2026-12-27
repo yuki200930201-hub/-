@@ -11,7 +11,12 @@ const TOWN_TAX=(()=>{
   const bonusPercent=points=>Number.isFinite(points)?Math.min(10,Math.max(0,points))/2:0;
   function cap(population,satisfaction,points=0){
     if(!validTime(population)||!Number.isFinite(satisfaction))return 0;
-    const base=Math.floor(population*Math.max(0,Math.min(100,satisfaction))/1000);
+    // Marginal rates in hundredths of a coin. Round down only after satisfaction.
+    const cents=10*Math.min(population,100)
+      +4*Math.min(Math.max(population-100,0),300)
+      +2*Math.min(Math.max(population-400,0),1000)
+      +Math.max(population-1400,0);
+    const base=Math.floor(cents*Math.max(0,Math.min(100,satisfaction))/10000);
     return cleanNumber(base+base*bonusPercent(points)/100,maxCap);
   }
   function clean(raw){

@@ -6,6 +6,13 @@ const CityStats=vm.runInNewContext(fs.readFileSync(require.resolve('../city-stat
 const now=1_800_000_000_000,p=tax.periodMs;
 const fresh=()=>tax.reconcile(null,now,true,tax.cap(100,80));
 assert.equal(tax.cap(100,80),8);
+for(const [pop,cap] of [[50,5],[99,9],[100,10],[101,10],[195,13],[399,21],[400,22],[401,22],[675,27],[1399,41],[1400,42],[1401,42],[2500,53],[4000,68],[6625,94]]){
+  assert.equal(tax.cap(pop,100),cap);
+}
+assert.equal(tax.cap(400,80,10),17.85);
+const migrated=tax.reconcile({cap:400,units:300*48,at:now},now,true,tax.cap(4000,100));
+assert.equal(tax.collect(migrated,now).amount,300);
+assert.equal(migrated.cap,68);
 assert.equal(tax.cap(0,100),0);
 assert.equal(tax.cap(19,99),1);
 assert.equal(tax.quote(fresh(),now+p*5).amount,0);
@@ -36,10 +43,10 @@ const {test}=require('node:test');
 test('apply leisure after flooring the infrastructure base, cap the uplift at 5%',()=>{
   assert.equal(tax.cap(100,80,10),8.4);
   assert.equal(tax.cap(19,99,10),1.05);
-  assert.equal(tax.cap(10000,100,5),1025);
-  assert.equal(tax.cap(10000,100,10),1050);
-  assert.equal(tax.cap(10000,100,100),1050);
-  assert.equal(tax.cap(10000,100,-1),1000);
+  assert.equal(tax.cap(10000,100,5),131.2);
+  assert.equal(tax.cap(10000,100,10),134.4);
+  assert.equal(tax.cap(10000,100,100),134.4);
+  assert.equal(tax.cap(10000,100,-1),128);
   assert.equal(tax.cap(10000,0,10),0);
   assert.equal(tax.cap(100,100,.5),10.025);
 });

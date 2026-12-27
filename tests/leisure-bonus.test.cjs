@@ -37,7 +37,7 @@ test('a saved theme park reaches a house 40 cells away and clips its overlay at 
   const bonus=L.summarize([house(43,3),house(43,6)],grid,cols);
   assert.equal(bonus.covered,1);
   assert.equal(bonus.entertainment,3);
-  assert.equal(tax.cap(1000,100,bonus.total),101.5);
+  assert.equal(tax.cap(1000,100,bonus.total),34.51);
   const ranks=vm.runInNewContext(section('function forEachCoverageCell(','function calculateDemandSupply(')+
     "calculateCoverage('entertainment')",
     {MAP_COLS:cols,MAP_ROWS:cols,TOTAL:cols*cols,state:{grid},BUILDINGS:L.sites});
@@ -63,7 +63,7 @@ test('maximum within each category, additive across categories, demand weighting
   assert.equal(s.park,.75);
   assert.equal(s.entertainment,1.25);
   assert.equal(s.total,2);
-  assert.equal(tax.cap(1000,100,s.total),101);
+  assert.equal(tax.cap(1000,100,s.total),34.34);
   const preview=id=>L.coverageView(s.byHome,L.byId.get(id),cols,{anchor:at(29,32),preview:true});
   assert.equal(preview('park').applied.size,0);
   assert.equal(preview('central_park').applied.size,1);
