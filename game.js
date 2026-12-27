@@ -7804,7 +7804,7 @@ return g;
 return g;
 }
 function isRoad(i){return !!state.grid[i]&&state.grid[i].id==='road'}
-// Only the paving joins the north entrance. Traffic and building access read the real grid.
+// The north arm joins the highway. Building access still reads only the real grid.
 function displayRoadMask(i,grid){
 const mask=TownRoads.mask(grid,i,MAP_COLS);
 return grid===state.grid&&state.entrance?.anchor===i?mask|4:mask;
@@ -8411,7 +8411,7 @@ else animatedBuildings.push(m);
 if(roadsDirty){
   rebuildRoadBatches();
   roadTraffic??=TownTraffic.create(scene,tiles,MAP_COLS,CELL_SPACING,modelParts,categoryFocus);
-  roadTraffic.rebuild(state.grid,state.population);
+  roadTraffic.rebuild(state.grid,state.population,entranceView?.link);
 }else roadTraffic?.setPopulation(state.population);
 refreshPoliceCoverage();
 refreshHealthCoverage();

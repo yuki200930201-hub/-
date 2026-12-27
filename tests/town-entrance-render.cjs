@@ -7,8 +7,11 @@ assert.equal(THREE.REVISION,'128');
 const read=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8');
 const game=read('game.js');
 const parts=game.slice(game.indexOf('function modelParts('),game.indexOf('// Static structures share'));
-const {TownEntrance,modelParts}=vm.runInNewContext(
-  read('road-traffic.js')+'\n'+read('town-entrance.js')+'\n'+parts+'\n({TownEntrance,modelParts})',{THREE});
+let seed=17;
+const scripts=['road-designs.js','road-pedestrians.js','road-traffic.js','town-entrance.js'];
+const {TownEntrance,TownTraffic,modelParts}=vm.runInNewContext(
+  scripts.map(read).join('\n')+'\n'+parts+'\n({TownEntrance,TownTraffic,modelParts})',
+  {THREE,Math:Object.assign(Object.create(Math),{random:()=>((seed=seed*16807%2147483647)/2147483647)})});
 
 const scene=new THREE.Scene(),tracked=new Set();
 const view=TownEntrance.create(scene,1,modelParts,{track(m,id){assert.equal(id,'road');tracked.add(m);}});
@@ -18,7 +21,7 @@ const paint=scene.getObjectByName('highway-paint'),details=scene.getObjectByName
 for(const mesh of [group,paint,details])assert.ok(tracked.has(mesh));
 assert.equal(paint.count,16);
 assert.equal(paint.count,details.count);
-assert.ok(paint.instanceColor.array.every(v=>Number.isFinite(v)&&v>0));
+assert.ok(paint.instanceColor.array.slice(0,paint.count*3).every(v=>Number.isFinite(v)&&v>0));
 const geometry=crossing.geometry;
 geometry.computeBoundingBox();
 assert.equal(geometry.boundingBox.max.z,0);
@@ -49,7 +52,7 @@ for(const [population,count] of [[0,16],[5,20],[24,20],[25,24],[100,28],[300,32]
   assert.equal(paint.count,count);
   assert.equal(details.count,count);
   assert.deepEqual(paint.instanceMatrix.array.slice(0,16*16),passing);
-  assert.equal(paint.instanceMatrix.count,40);
+  assert.equal(paint.instanceMatrix.count,40+TownTraffic.limit);
 }
 
 // Follow the fleet past both bends and under the viaduct, including wraps.
@@ -104,4 +107,71 @@ for(const row of [0,56,64,8,0]){
     assert.equal(box.max.z,0);
   }
 }
-console.log('Coastal interchange: bridge clearance, open water, four lanes, opposite flows and saved joins passed.');
+
+// Follow the actual rendered vehicles across the seam and both decks. The
+// two batches use different origins; compare in the same world coordinates.
+const tiles=Array.from({length:72},(_,i)=>new THREE.Vector3(0,0,i+.5));
+const town=TownTraffic.create(scene,tiles,1,1,modelParts,{track(){}});
+const street=scene.getObjectByName('traffic-paint'),trim=scene.getObjectByName('traffic-trim');
+function cars(){
+  const result=[];
+  for(const batch of [paint,street]){
+    for(let i=0;i<batch.count;i++){
+      batch.getMatrixAt(i,matrix);
+      const m=matrix.elements;
+      const name=batch.instanceColor.array.slice(i*3,i*3+3).join(',');
+      result.push({x:m[12],y:m[13],z:m[14],dx:m[8],dz:m[10],name});
+    }
+  }
+  return result;
+}
+for(const row of [0,56]){
+  const entry={row,anchor:row};
+  const grid=tiles.map((_,i)=>i>=row&&i<row+10?{id:'road'}:null);
+  view.update(entry,tiles,50);
+  town.rebuild(grid,50,view.link);
+  let last=[],up=0,down=0;
+  const ramps=new Set();
+  for(let frame=0;frame<1650;frame++){
+    town.tick(.1,frame*.1);
+    view.tick(.1);
+    assert.equal(paint.count+street.count,24+3);
+    assert.equal(trim.count,street.count);
+    assert.equal(details.count,paint.count);
+    const current=cars();
+    for(const car of current){
+      const {x,y,z,dx,dz,name}=car;
+      if(Math.abs(x)>15)continue;
+      assert.ok(Number.isFinite(x+y+z+dx+dz));
+      if(last.length)assert.ok(last.some(c=>c.name===name&&Math.hypot(c.x-x,c.y-y,c.z-z)<.27),
+        'a vehicle jumped or changed colour');
+      if(y>1.25&&Math.abs(x)<.3&&Math.abs(z+6)<.2)ramps.add(dz>0?'loop':'bypass');
+      if(Math.abs(Math.abs(x)-3)<.2&&z>-4.5&&z<-3)ramps.add(dx<0&&x>0?'in':'out');
+      if(Math.abs(z-row)<.14&&Math.abs(x)<.22){
+        if(dz<0&&x<0)up++;
+        if(dz>0&&x>0)down++;
+      }
+    }
+    last=current;
+  }
+  assert.ok(up>0&&down>0);
+  assert.equal(ramps.size,4);
+  for(const [population,budget] of [[1000,39],[5,21],[0,16],[8,22],[50,27]]){
+    view.update(entry,tiles,population);
+    town.setPopulation(population);
+    for(let f=0;f<120;f++){
+      town.tick(.1,f*.1);view.tick(.1);
+      assert.equal(paint.count+street.count,budget);
+      if(!population)assert.equal(street.count,0);
+    }
+  }
+  grid[row]=null;
+  town.rebuild(grid,50,view.link);
+  for(let frame=0;frame<200;frame++){
+    town.tick(.1,frame*.1);view.tick(.1);
+    assert.equal(street.count,3);
+    assert.equal(paint.count,24);
+    assert.ok(cars().every(c=>c.z<-4.8||c.z>row+.9));
+  }
+}
+console.log('Coastal and inland connections: all four ramps, both flows, continuity and disconnection passed.');

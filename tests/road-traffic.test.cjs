@@ -7,6 +7,75 @@ const {simulation,pose}=vm.runInNewContext(read('road-designs.js')+'\n'+read('ro
 const road={id:'road'};
 function rng(seed=1){return ()=>((seed=seed*16807%2147483647)/2147483647)}
 
+function bridge(anchor){
+  return {
+    anchor,active:false,departures:[],arrivals:0,waiting:true,
+    connect(active){this.active=active},
+    clear(){return this.active},
+    depart(color,distance){this.departures.push({color,distance})},
+    arrive(){
+      if(!this.waiting)return null;
+      this.arrivals++;
+      return {color:0x123456,distance:-.21};
+    }
+  };
+}
+
+test('a connected town exchanges actual cars and restores its budget on disconnection',()=>{
+  const grid=[road,null,road,road,null,road,null,null,null,null];
+  const link=bridge(0),sim=simulation(5,rng());
+  sim.rebuild(grid,0,link);
+  assert.ok(!link.active);
+  assert.equal(sim.cars.length,0);
+  sim.setPopulation(5);
+  assert.ok(link.active);
+  const car=sim.cars[0];
+  assert.equal(car.node.i,0); // The other streets are disconnected.
+  assert.equal(car.exit,2);
+  link.waiting=false;
+  for(let i=0;i<35;i++)sim.advance(.05,i*.05);
+  assert.equal(sim.cars.length,0);
+  assert.equal(link.departures[0].color,car.color);
+  assert.ok(link.departures[0].distance>=0&&link.departures[0].distance<.06);
+  sim.rebuild(grid,5,link);
+  assert.equal(sim.cars.length,0);
+  link.waiting=true;
+  sim.advance(.05,2);
+  assert.equal(sim.cars.length,1);
+  assert.equal(sim.cars[0].color,0x123456);
+  assert.equal(sim.cars[0].dir,0);
+  assert.equal(sim.cars[0].next.i,5);
+  assert.deepEqual([pose(sim.cars[0],{}).x,pose(sim.cars[0],{}).z],[.145,-.71]);
+  grid[0]=null;
+  sim.rebuild(grid,5,link);
+  assert.ok(!link.active);
+  assert.equal(sim.cars.length,1);
+  for(let i=0;i<120;i++)sim.advance(.1,i*.1);
+  assert.equal(link.departures.length,1);
+  assert.equal(link.arrivals,1);
+});
+
+test('a motorway arrival waits for a green light and a clear pedestrian crossing',()=>{
+  const sim=simulation(3,()=>0),link=bridge(1);
+  sim.rebuild([road,road,road],5,link);
+  const gate=sim.nodes.get(1);
+  assert.equal(gate.mask,14);
+  assert.equal(gate.junction,true);
+  for(let i=0;i<80&&!link.departures.length;i++)sim.advance(.1,8);
+  assert.equal(link.departures.length,1);
+  assert.equal(link.arrivals,0);
+  for(const red of [5.2,6.9,8,12.5,13.9])sim.advance(.1,red);
+  assert.equal(link.arrivals,0);
+  assert.ok(sim.claimCrossing(gate));
+  sim.advance(.1,14.2);
+  assert.equal(link.arrivals,0);
+  sim.releaseCrossing(gate);
+  sim.advance(.1,14.3);
+  assert.equal(link.arrivals,1);
+  assert.equal(sim.claimCrossing(gate),false);
+  assert.ok([0,2].includes(sim.cars[0].next.i));
+});
+
 test('isolated tiles, diagonal neighbours and row wraps do not spawn cars',()=>{
   const sim=simulation(3);
   sim.rebuild([null,null,road,road,null,null,null,road,null],5000);

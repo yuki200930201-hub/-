@@ -73,6 +73,27 @@ test('a dense population still needs connected streets and room to manoeuvre',()
   assert.equal(t.cars.length+p.walkers.length,0);
 });
 
+test('walkers never follow a car onto the northern approach, for every entrance shape',()=>{
+  for(const arms of [1,2,3,8,9,10,11]){
+    const grid=[arms&8?road:null,road,arms&2?road:null,null,arms&1?road:null,null];
+    let seed=3;
+    const {t,p}=town(3,()=>((seed=seed*16807%2147483647)/2147483647));
+    const link={anchor:1,waiting:true,connect(){},clear:()=>true,depart(){},arrive:()=>({color:1,distance:-.21})};
+    t.rebuild(grid,25,link);
+    p.rebuild(25);
+    for(let i=0;i<1500;i++){
+      p.advance(.05,.05*i);
+      t.advance(.05,.05*i);
+      for(const w of p.walkers){
+        assert.ok(grid[w.node.i]);
+        if(w.node.i!==1)continue;
+        assert.notEqual(w.path.exit,2);
+        if(w.crossing)assert.ok(!t.cars.some(c=>c.node.i===1||c.reserved&&c.next.i===1));
+      }
+    }
+  }
+});
+
 test('all approaches and turns follow connected sidewalks with continuous position and heading',()=>{
   for(let mask=1;mask<16;mask++)for(let from=0;from<4;from++){
     if(!(mask&(1<<from)))continue;

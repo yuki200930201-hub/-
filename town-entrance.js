@@ -1,4 +1,4 @@
-// A permanent scenic approach. Only the player's road at the join belongs to the road graph.
+// The permanent approach is outside the buildable grid.
 const TownEntrance=(()=>{
 'use strict';
 function plan(cols,{top,left,right},grid,open,savedAnchor){
@@ -42,6 +42,7 @@ const street=.134,grade=.34,deckHeight=1.32,axis=5.9,median=.66,asphalt=0x343f50
 const white=0xfaf6df,amber=0xffc351,steel=0x476178,concrete=0xb3c3cc;
 const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 const rise=n=>street+(deckHeight-street)*smooth((n-1.86)/3.56);
+const split=8.92;
 
 // Distance along the highway increases towards the east. Two circular bends
 // carry the ends back out to sea. The straight section passes below the ramps.
@@ -73,7 +74,28 @@ function ramp(start,legs,height){
   return {at,length};
 }
 
-function interchange(modelParts){
+// Painting and driving share the same centre lines, including the grades.
+function slipRoads(){
+  function direct(side){
+    return ramp([side*.21,.56],[
+      [side*.23,2.8,side*2.4,4.07,side*4.45,4.36],
+      [side*6.12,4.60,side*7.8,5.05,side*9.4,5.05]
+    ],t=>street+.005+(grade-street)*smooth((t-.15)/.34));
+  }
+  const loop=ramp([-.12,6.75],[
+    [1.09,6.75,2.43,6.8,3.4,7.43],
+    [5.5,8.79,4.44,11.35,2.38,11.35],
+    [1.03,11.35,.225,10.42,.225,split]
+  ],t=>grade+.005+(deckHeight-grade-.005)*smooth((t-.24)/.69));
+  const bypass=ramp([-.225,split],[
+    [-.225,11.2,.66,12.42,2.45,12.42],
+    [5.6,12.42,5.95,8.61,8.79,7.47],
+    [10,6.98,11.3,6.75,12.7,6.75]
+  ],t=>deckHeight-(deckHeight-grade-.005)*smooth((t-.08)/.73));
+  return {east:direct(1),west:direct(-1),loop,bypass};
+}
+
+function interchange(modelParts,roads){
   const {part,block,finish}=modelParts(0),shadows=modelParts(0);
   // Sweep a strip across the road's local right vector. A vertical strip
   // with coincident lateral offsets forms the fascia of a bridge or rail.
@@ -172,7 +194,6 @@ function interchange(modelParts){
 
   // Merge the two slip roads on the town side into a one-cell approach.
   const trunk=n=>({x:0,n,h:rise(n),dx:0,dn:.70+.30*smooth(n/.73)});
-  const split=8.92;
   block(0,-.05,-.37,1,.174,.74,0xb7c3cd);
   slab(trunk,0,split,0,.45);
   shadow(trunk,0,split,.5);
@@ -180,11 +201,7 @@ function interchange(modelParts){
   for(const side of [-1,1]){
     rail(trunk,0,.73,side*.45,side);
     barrier(trunk,2.2,split,side*.45,side);
-    const direct=ramp([side*.21,.56],[
-      [side*.23,2.8,side*2.4,4.07,side*4.45,4.36],
-      [side*6.12,4.60,side*7.8,5.05,side*9.4,5.05]
-    ],t=>street+.005+(grade-street)*smooth((t-.15)/.34));
-    const {at,length}=direct;
+    const {at,length}=side>0?roads.east:roads.west;
     slab(at,0,length,0,.225);
     shadow(at,0,length,.26);
     arrow(at,3.12,-side);
@@ -197,16 +214,7 @@ function interchange(modelParts){
   for(const side of [-1,1])arrow(trunk,5.94,-side,side*.207);
   // The far lane leaves the main line after passing underneath, wraps
   // through 270 degrees and joins the right half of the elevated deck.
-  const loop=ramp([-.12,6.75],[
-    [1.09,6.75,2.43,6.8,3.4,7.43],
-    [5.5,8.79,4.44,11.35,2.38,11.35],
-    [1.03,11.35,.225,10.42,.225,split]
-  ],t=>grade+.005+(deckHeight-grade-.005)*smooth((t-.24)/.69));
-  const bypass=ramp([-.225,split],[
-    [-.225,11.2,.66,12.42,2.45,12.42],
-    [5.6,12.42,5.95,8.61,8.79,7.47],
-    [10,6.98,11.3,6.75,12.7,6.75]
-  ],t=>deckHeight-(deckHeight-grade-.005)*smooth((t-.08)/.73));
+  const {loop,bypass}=roads;
   for(const {at,length} of [loop,bypass]){
     slab(at,0,length,0,.225);
     shadow(at,0,length,.275);
@@ -256,45 +264,219 @@ function interchange(modelParts){
   return {structure:finish(),shadows:shadows.finish()};
 }
 
-// Independent scenery, with no entries in the street graph or the save.
-// Use the same centreline and lateral offsets as the four painted lanes.
-function motorwayTraffic(junction,modelParts,categoryFocus){
-  // Each row adds one vehicle per lane. Fill gaps rather than shifting the
-  // cars already passing the town when housing changes.
+// Distances run outwards from the coast. Inbound cars read the same road
+// backwards. Bake the cubic curves once rather than evaluating them per car.
+function drivingPath(curve,lane,inbound,join){
+  const far=lane===1,start=far?split:.56,side=inbound?1:-1;
+  const length=start+curve.length,steps=Math.ceil(length*20);
+  const points=[];
+  for(let i=0;i<=steps;i++){
+    const d=length*i/steps;
+    if(d<start){
+      const x=side*(.145+((far?.225:.21)-.145)*smooth((d-.21)/((far?1.8:start)-.21)));
+      points.push({x,n:d,h:rise(d)});
+    }else{
+      const s=d-start;
+      const p=curve.at(far&&inbound?curve.length-s:s);
+      points.push(p);
+    }
+  }
+  function pose(d,out){
+    if(d<0){
+      out.x=side*.145;out.n=d;out.h=street;
+      out.yaw=inbound?0:Math.PI;out.pitch=0;
+      return;
+    }
+    const u=Math.min(steps,d*steps/length),i=Math.min(steps-1,Math.floor(u)),t=u-i;
+    const a=points[i],b=points[i+1],dx=b.x-a.x,dn=b.n-a.n;
+    out.x=a.x+dx*t;out.n=a.n+dn*t;out.h=a.h+(b.h-a.h)*t;
+    out.yaw=Math.atan2(-side*dx,side*dn);
+    out.pitch=side*Math.atan2(b.h-a.h,Math.hypot(dx,dn));
+  }
+  return {lane,inbound,join,length,pose};
+}
+
+// A vehicle changes ownership at the north edge of the player's road.
+// Main-line traffic, both ramps and any long inland approach share one batch.
+function motorwayTraffic(junction,modelParts,categoryFocus,roads){
+  // Use signed distance along each carriageway. Both outer lanes travel
+  // towards increasing u, even though their world directions are opposite.
+  const incoming=[null,drivingPath(roads.loop,1,true,-.12),null,drivingPath(roads.east,3,true,-9.4)];
+  const outgoing=[null,drivingPath(roads.bypass,1,false,12.7),null,drivingPath(roads.west,3,false,9.4)];
   const positions=[0,30,57,86,16,43,72,6,19,47];
   const thresholds=[5,25,100,300,1000,3000];
   const colors=[0xffcf35,0x39ace5,0xfff7e2,0xe24e36,0x49ccb4,0x8998b6,0xfd9250];
-  const capacity=positions.length*4,span=96;
-  const {paint,details}=TownTraffic.createFleet(junction,modelParts,categoryFocus,capacity,'highway');
-  for(let i=0;i<capacity;i++)paint.setColorAt(i,new THREE.Color(colors[i%colors.length]));
-  paint.instanceColor.needsUpdate=true;
-  const matrix=new THREE.Matrix4(),rotation=new THREE.Euler(),scale=new THREE.Vector3();
-  let elapsed=0;
-  function tick(dt){
-    elapsed+=Math.min(dt,.1);
-    for(let i=0;i<paint.count;i++){
-      const lane=i%4,dir=lane<2?1:-1;
-      const offset=-dir*(lane%2 ? .85 : .47);
-      const speed=lane%2 ? 1.65 : 2.21;
-      const distance=positions[Math.floor(i/4)]+lane*23+speed*elapsed;
-      const s=dir*(distance%span-span/2),p=highway(s);
-      rotation.set(-Math.atan(p.gradient*dir),Math.atan2(dir*p.dx,-dir*p.dn),0,'YXZ');
-      const size=1.22*smooth((span/2-Math.abs(s))/5);
-      matrix.makeRotationFromEuler(rotation).scale(scale.setScalar(size));
-      matrix.setPosition(p.x+p.dn*offset,p.h+.008,-p.n+p.dx*offset);
+  const capacity=positions.length*4,span=96,speed=1.65,stop=.21;
+  const {paint,details}=TownTraffic.createFleet(junction,modelParts,categoryFocus,capacity+TownTraffic.limit,'highway');
+  const matrix=new THREE.Matrix4(),rotation=new THREE.Euler(),scale=new THREE.Vector3(),point={};
+  const fleet=[];
+  let anchor=null,row=0,total=0,connected=false,elapsed=0,changed=false,waiting=false;
+  function mainCar(i){
+    const lane=i%4;
+    return {lane,u:(positions[Math.floor(i/4)]+lane*23+(lane%2?speed:2.21)*elapsed)%span-span/2,
+      color:colors[i%colors.length],path:null};
+  }
+  function reset(){
+    fleet.length=0;
+    for(let i=0;i<total;i++)fleet.push(mainCar(i));
+    connected=waiting=false;
+    changed=true;
+  }
+  function update(entry,population){
+    const count=capacity-4*thresholds.filter(min=>population<min).length;
+    if(anchor!==entry?.anchor||row!==entry?.row||!connected&&total!==count){
+      anchor=entry?.anchor;row=entry?.row??0;total=count;
+      reset();
+      draw();
+      return;
+    }
+    // Keep journeys in progress when homes are upgraded or demolished.
+    while(total<count){
+      const car=mainCar(total++);
+      car.u=gap(car.lane);
+      fleet.push(car);
+      changed=true;
+    }
+    while(total>count){
+      const lane=--total%4;
+      const index=fleet.findIndex(c=>!c.path&&c.lane===lane);
+      fleet.splice(index<0?fleet.findIndex(c=>c.lane%2&&!c.path):index,1);
+      changed=true;
+    }
+  }
+  function connect(active,away){
+    if(!active){
+      if(connected)reset();
+      return;
+    }
+    if(!connected){
+      // Seed a trip already on its way, even on the 56-tile inland approach.
+      const first=fleet.find(c=>c.lane===3);
+      first.path=incoming[3];
+      first.d=4.8;
+      connected=true;
+    }
+    while(fleet.length>total+away){
+      const i=fleet.findIndex(c=>c.path&&!c.path.inbound);
+      fleet.splice(i<0?fleet.findIndex(c=>c.lane%2):i,1);
+      changed=true;
+    }
+  }
+  function gap(lane){
+    const us=fleet.filter(c=>c.lane===lane&&(!c.path||!c.path.inbound&&c.d>=row+c.path.length-4))
+      .map(c=>c.path?c.path.join+c.d-row-c.path.length:c.u).sort((a,b)=>a-b);
+    let best=0,u=0;
+    for(let i=0;i<us.length;i++){
+      const width=(us[i+1]??us[0]+span)-us[i];
+      if(width>best){best=width;u=us[i]+width/2;}
+    }
+    return u>=span/2?u-span:u;
+  }
+  function laneCount(lane){
+    let n=0;
+    for(const c of fleet)if(c.lane===lane&&!c.path?.inbound)n++;
+    return n;
+  }
+  function clear(){
+    return !fleet.some(c=>c.path&&!c.path.inbound&&c.d<.8);
+  }
+  function depart(color,d){
+    const lane=laneCount(1)<laneCount(3)?1:3;
+    fleet.push({lane,path:outgoing[lane],d,color,departing:true});
+    changed=true;
+  }
+  function arrive(){
+    if(!waiting)return null;
+    const i=fleet.findIndex(c=>c.path?.inbound&&c.d<=stop);
+    if(i<0)return null;
+    changed=true;
+    const car=fleet.splice(i,1)[0];
+    waiting=false;
+    return {color:car.color,distance:-stop};
+  }
+  function advance(dt){
+    const step=speed*dt;
+    // Compute the merge gap before moving any vehicles. In the last four
+    // tiles a merging car travels parallel to the outer lane at its speed.
+    for(const car of fleet){
+      const {path,lane}=car;
+      if(!path)continue;
+      if(car.departing){car.departing=false;continue;}
+      const end=row+path.length;
+      const delta=(1+(speed-1)*smooth(car.d/3))*dt;
+      if(path.inbound){
+        let d=Math.max(stop,car.d-delta);
+        for(const other of fleet)if(other.path?.inbound&&other.d<car.d)d=Math.max(d,other.d+.85);
+        car.d=Math.min(car.d,d);
+      }else{
+        let d=car.d+delta;
+        for(const other of fleet)if(other.path&&!other.path.inbound&&other.d>car.d)d=Math.min(d,other.d-.85);
+        if(car.d<=end-4&&d>end-4&&fleet.some(c=>!c.path&&c.lane===lane&&Math.abs(c.u-(path.join+car.d-end))<1)){
+          d=end-4;
+        }
+        car.d=Math.max(car.d,d);
+      }
+    }
+    let approaching=0;
+    waiting=false;
+    for(const c of fleet)if(c.path?.inbound){
+      approaching++;
+      if(c.d<=stop)waiting=true;
+    }
+    for(const car of fleet){
+      if(car.path){
+        if(!car.path.inbound&&car.d>=row+car.path.length){
+          car.u=car.path.join+car.d-row-car.path.length;
+          car.path=null;
+        }
+        continue;
+      }
+      const path=incoming[car.lane],before=car.u;
+      car.u+=path?step:2.21*dt;
+      if(car.u>=span/2)car.u-=span;
+      // Anticipate one departure. Further arrivals replace cars already
+      // outside the town, keeping the combined population budget constant.
+      if(!connected||!path||before>path.join||car.u<=path.join||approaching>fleet.length-total)continue;
+      const d=row+path.length-(car.u-path.join);
+      if(laneCount(car.lane)<=2||fleet.some(c=>c.path?.inbound&&Math.abs(c.d-d)<1.5))continue;
+      car.path=path;car.d=d;approaching++;
+    }
+  }
+  function draw(){
+    if(changed){
+      paint.count=details.count=fleet.length;
+      fleet.forEach((c,i)=>paint.setColorAt(i,new THREE.Color(c.color)));
+      paint.instanceColor.needsUpdate=true;
+      changed=false;
+    }
+    for(let i=0;i<fleet.length;i++){
+      const {lane,u,path,d}=fleet[i];
+      if(path){
+        path.pose(d-row,point);
+        rotation.set(point.pitch,point.yaw,0,'YXZ');
+        matrix.makeRotationFromEuler(rotation).scale(scale.setScalar(1+.22*smooth((d-row)/4)));
+        matrix.setPosition(point.x,point.h+.008,-point.n);
+      }else{
+        const dir=lane<2?1:-1,offset=-dir*(lane%2?.85:.47);
+        const p=highway(dir*u);
+        rotation.set(-Math.atan(p.gradient*dir),Math.atan2(dir*p.dx,-dir*p.dn),0,'YXZ');
+        const size=1.22*smooth((span/2-Math.abs(u))/5);
+        matrix.makeRotationFromEuler(rotation).scale(scale.setScalar(size));
+        matrix.setPosition(p.x+p.dn*offset,p.h+.008,-p.n+p.dx*offset);
+      }
       paint.setMatrixAt(i,matrix);
       details.setMatrixAt(i,matrix);
     }
     paint.instanceMatrix.needsUpdate=details.instanceMatrix.needsUpdate=true;
   }
-  function setPopulation(population){
-    const count=capacity-4*thresholds.filter(min=>population<min).length;
-    if(count===paint.count)return;
-    paint.count=details.count=count;
-    tick(0);
+  function tick(dt){
+    dt=Math.min(dt,.1);
+    elapsed+=dt;
+    advance(dt);
+    draw();
   }
-  setPopulation(0);
-  return {tick,setPopulation};
+  update(null,0);
+  return {tick,update,link:{get anchor(){return anchor},get waiting(){return waiting},connect,clear,depart,arrive}};
 }
 
 // Coordinates are in tiles, with z=0 at the seam with the first buildable road.
@@ -345,7 +527,8 @@ function create(scene,spacing,modelParts,categoryFocus){
     group.add(mesh);
     return mesh;
   }
-  const {structure,shadows}=interchange(modelParts);
+  const roads=slipRoads();
+  const {structure,shadows}=interchange(modelParts,roads);
   const junction=add(structure);
   const shade=new THREE.Mesh(shadows,new THREE.MeshBasicMaterial({
     color:0x13283b,transparent:true,opacity:.31,depthWrite:false
@@ -355,13 +538,13 @@ function create(scene,spacing,modelParts,categoryFocus){
   let road=null,length=null;
   scene.add(group);
   categoryFocus.track(group,'road');
-  const traffic=motorwayTraffic(junction,modelParts,categoryFocus);
+  const traffic=motorwayTraffic(junction,modelParts,categoryFocus,roads);
   return {
-    tick:traffic.tick,
+    tick:traffic.tick,link:traffic.link,
     update(entry,tiles,population=0){
       group.visible=!!entry;
+      traffic.update(entry,population);
       if(!entry)return;
-      traffic.setPopulation(population);
       const join=tiles[entry.anchor];
       group.position.set(join.x,.08,join.z-spacing/2);
       if(entry.row===length)return;

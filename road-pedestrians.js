@@ -19,8 +19,8 @@ function sample(segment,d,out){
 
 // Start on the right-hand sidewalk looking into the tile. Following the
 // pavement edge gives continuous paths on both sides, even on tight curves.
-function route(mask,from,cross){
-  const key=mask*8+from*2+Number(cross);
+function route(mask,from,cross,entranceEnd=false){
+  const key=mask*8+from*2+Number(cross)+(entranceEnd?128:0);
   if(routes.has(key))return routes.get(key);
   const segments=[],a=from*quarter;
   const p={x:walk*Math.cos(a)+.5*Math.sin(a),z:.5*Math.cos(a)-walk*Math.sin(a),yaw:a+Math.PI};
@@ -35,7 +35,7 @@ function route(mask,from,cross){
   const pattern=TownRoads.forms[mask].pattern;
   if(pattern===1){
     // Wrap around the end curb at z=-.34 without setting foot on asphalt.
-    add(.85);bend(.06);add(2*(walk-.06));bend(.06);add(.85);
+    add(.85);bend(.06);add(2*(walk-.06),0,entranceEnd);bend(.06);add(.85);
   }else if(pattern===5){
     exit=2;add(1);
   }else if(pattern===3){
@@ -85,7 +85,14 @@ function simulation(traffic,cols,random=Math.random){
   }
   function enter(w,node,from){
     w.node=node;
-    w.path=route(node.mask,from,node.junction&&random()<.48);
+    const cross=node.junction&&random()<.48;
+    // The north arm has no sidewalk. Turn back at the last curb, or
+    // follow a different arm of the junction across a marked crossing.
+    if(node.gate&&!node.junction)w.path=route(node.mask&~4,from,false,true);
+    else{
+      w.path=route(node.mask,from,cross);
+      if(node.gate&&w.path.exit===2)w.path=route(node.mask,from,!cross);
+    }
     w.part=0;
     w.distance=0;
     w.crossing=false;
@@ -129,7 +136,7 @@ function simulation(traffic,cols,random=Math.random){
         // Match the signal parallel to our walking direction. Leave time
         // to clear the street, and hold the junction even on a slow frame.
         const axis=Math.abs(Math.sin(part.yaw))>.5?1:0;
-        if(lights[axis]!==0||seconds%7+part.length/crossSpeed>5)continue;
+        if(w.node.junction&&(lights[axis]!==0||seconds%7+part.length/crossSpeed>5))continue;
         const end=sample(part,part.length,nextPoint);
         w.endX=w.node.i%cols+end.x;
         w.endZ=Math.floor(w.node.i/cols)+end.z;
