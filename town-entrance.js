@@ -1,7 +1,6 @@
 // A permanent scenic approach. Only the player's road at the join belongs to the road graph.
 const TownEntrance=(()=>{
 'use strict';
-const beachLength=8;
 function plan(cols,{top,left,right},grid,open,savedAnchor){
   function route(anchor){
     if(!Number.isSafeInteger(anchor))return null;
@@ -37,13 +36,266 @@ function plan(cols,{top,left,right},grid,open,savedAnchor){
   return null;
 }
 
+// North (n) points out to sea, so local Z = -n. The interchange always
+// starts at the coast, outside the grid. Old inland towns retain their link.
+const street=.134,grade=.34,deckHeight=1.32,axis=5.9,median=.66,asphalt=0x343f50;
+const white=0xfaf6df,amber=0xffc351,steel=0x476178,concrete=0xb3c3cc;
+const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+const rise=n=>street+(deckHeight-street)*smooth((n-1.86)/3.56);
+
+// Distance along the highway increases towards the east. Two circular bends
+// carry the ends back out to sea. The straight section passes below the ramps.
+function highway(s){
+  const side=Math.sign(s),d=Math.max(0,Math.abs(s)-(s<0?10:13));
+  const radius=8,angle=Math.min(d/radius,.92),tail=d-angle*radius;
+  const sin=Math.sin(angle),cos=Math.cos(angle),slope=Math.min(1,d/7);
+  return {
+    x:s+side*(radius*sin+tail*cos-d),n:axis+radius*(1-cos)+tail*sin,
+    dx:cos,dn:side*sin,h:grade+.28*smooth(slope),gradient:side*.24*slope*(1-slope)
+  };
+}
+
+// Sample cubic ramps by arc length so stripe spacing is independent of turn radius.
+function ramp(start,legs,height){
+  const path=new THREE.CurvePath();
+  let p=new THREE.Vector2(...start);
+  for(const [x1,n1,x2,n2,x,n] of legs){
+    const q=new THREE.Vector2(x,n);
+    path.add(new THREE.CubicBezierCurve(p,new THREE.Vector2(x1,n1),new THREE.Vector2(x2,n2),q));
+    p=q;
+  }
+  const length=path.getLength();
+  function at(s){
+    const t=Math.max(0,Math.min(1,s/length));
+    const pt=path.getPoint(t),v=path.getTangent(t);
+    return {x:pt.x,n:pt.y,dx:v.x,dn:v.y,h:height(t)};
+  }
+  return {at,length};
+}
+
+function interchange(modelParts){
+  const {part,block,finish}=modelParts(0),shadows=modelParts(0);
+  // Sweep a strip across the road's local right vector. A vertical strip
+  // with coincident lateral offsets forms the fascia of a bridge or rail.
+  function strip(at,from,to,left,right,up,color,down=up,step=.18,parts=null){
+    const count=Math.max(1,Math.ceil((to-from)/step)),vertices=[],indices=[];
+    for(let i=0;i<=count;i++){
+      const {x,n,dx,dn,h}=at(from+(to-from)*i/count);
+      vertices.push(x+dn*left,h+up,-n+dx*left,x+dn*right,h+down,-n+dx*right);
+      if(i){
+        const j=i*2;
+        indices.push(j-2,j-1,j,j,j-1,j+1);
+      }
+    }
+    const shape=new THREE.BufferGeometry();
+    shape.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+    shape.setIndex(indices);
+    shape.computeVertexNormals();
+    (parts||part)(shape,0,0,0,1,1,1,color);
+  }
+  function rail(at,from,to,edge,side,step){
+    const k=edge+side*.052;
+    strip(at,from,to,Math.min(edge,k),Math.max(edge,k),.08,concrete,.08,step);
+    strip(at,from,to,k,k,side>0?.08:-.11,steel,side>0?-.11:.08,step);
+    strip(at,from,to,edge,edge,side>0?0:.08,concrete,side>0?.08:0,step);
+  }
+  function slab(at,from,to,center,half,step){
+    const a=center-half,b=center+half;
+    strip(at,from,to,a,b,0,asphalt,0,step);
+    strip(at,from,to,a,a,-.16,steel,0,step);
+    strip(at,from,to,b,b,0,steel,-.16,step);
+    strip(at,from,to,b,a,-.16,steel,-.16,step);
+  }
+  function line(at,from,to,offset,width,color=white,step){
+    strip(at,from,to,offset-width/2,offset+width/2,.012,color,.012,step);
+  }
+  function dashes(at,from,to,offset){
+    for(let s=from;s<to;s+=.67)line(at,s,Math.min(s+.38,to),offset,.032);
+  }
+  function arrow(at,s,dir=1,offset=0){
+    const vertices=[];
+    for(const [x,y] of [[-.027,-.31],[.027,-.31],[.027,.055],[.106,.055],[0,.285],[-.106,.055],[-.027,.055]]){
+      const p=at(s+y*dir),t=offset+x*dir;
+      vertices.push(p.x+p.dn*t,p.h+.019,-p.n+p.dx*t);
+    }
+    const shape=new THREE.BufferGeometry();
+    shape.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+    shape.setIndex([0,1,2,0,2,6,3,4,5]);
+    shape.computeVertexNormals();
+    part(shape,0,0,0,1,1,1,white);
+  }
+  function barrier(at,from,to,offset,side,step){
+    line(at,from,to,offset-.054*side,.025,white,step);
+    rail(at,from,to,offset,side,step);
+  }
+  function lamp(x,h,n){
+    block(x,h,-n,.096,.19,.096,steel);
+    block(x,h+.16,-n,.046,.71,.046,steel);
+    block(x,h+.86,-n,.052,.04,.83,steel);
+    for(const side of [-1,1]){
+      block(x,h+.818,-n+side*.4,.112,.063,.23,amber);
+      block(x,h+.88,-n+side*.4,.122,.028,.24,steel);
+    }
+  }
+
+  // Local shadows fall on the original beach and water. The upper deck
+  // casts a second, shorter shadow across the lower pair of carriageways.
+  function shadow(at,from,to,width,level=-.023,step=.22){
+    const project=s=>{
+      const p=at(s),height=p.h-level;
+      return {...p,x:p.x-height*.43,n:p.n+height*.55,h:level};
+    };
+    strip(project,from,to,-width,width,0,white,0,step,shadows.part);
+  }
+  // Two lanes each way with a concrete median. All four openings are
+  // outside the through lanes so guardrails never cross a vehicle path.
+  for(const [from,to,step] of [[-650,-70,600],[-70,-18,1],[-18,21,.16],[21,70,1],[70,650,600]]){
+    strip(highway,from,to,-.22,.22,-.02,steel,-.02,step);
+    shadow(highway,from,to,1.17,-.023,step);
+    for(const side of [-1,1]){
+      const center=side*median;
+      slab(highway,from,to,center,.45,step);
+      line(highway,from,to,center-side*.376,.026,amber,step);
+      rail(highway,from,to,center-side*.45,-side,step);
+      if(to<=-18||from>=21)barrier(highway,from,to,center+side*.45,side,step);
+    }
+  }
+  for(const offset of [-median,median])dashes(highway,-70,70,offset);
+  for(const side of [-1,1]){
+    for(const x of [-11.3,10.8])arrow(highway,x,-side,side*.47);
+    arrow(highway,-side*3.26,-side,side*.85);
+  }
+  // End each outside rail where the corresponding curved ramp edge meets it.
+  for(const [from,to] of [[-18,-8.59],[-5.67,5.67],[8.59,21]])barrier(highway,from,to,1.11,1);
+  for(const [from,to] of [[-18,1.10],[3.09,9.41],[11.77,21]])barrier(highway,from,to,-1.11,-1);
+  for(const x of [-9,-5.5,-2.2,2.2,5.5,9,12.3])lamp(x,grade,axis);
+
+  // Merge the two slip roads on the town side into a one-cell approach.
+  const trunk=n=>({x:0,n,h:rise(n),dx:0,dn:.70+.30*smooth(n/.73)});
+  const split=8.92;
+  block(0,-.05,-.37,1,.174,.74,0xb7c3cd);
+  slab(trunk,0,split,0,.45);
+  shadow(trunk,0,split,.5);
+  shadow(trunk,4.13,6.57,.51,grade+.027);
+  for(const side of [-1,1]){
+    rail(trunk,0,.73,side*.45,side);
+    barrier(trunk,2.2,split,side*.45,side);
+    const direct=ramp([side*.21,.56],[
+      [side*.23,2.8,side*2.4,4.07,side*4.45,4.36],
+      [side*6.12,4.60,side*7.8,5.05,side*9.4,5.05]
+    ],t=>street+.005+(grade-street)*smooth((t-.15)/.34));
+    const {at,length}=direct;
+    slab(at,0,length,0,.225);
+    shadow(at,0,length,.26);
+    arrow(at,3.12,-side);
+    barrier(at,.17,length-.82,side*.225,side);
+    barrier(at,1.66,length-3.73,-side*.225,-side);
+    const p=at(5.6);
+    block(p.x,-.17,-p.n,.31,p.h+.01,.32,steel);
+  }
+  line(trunk,0,split,0,.033,amber);
+  for(const side of [-1,1])arrow(trunk,5.94,-side,side*.207);
+  // The far lane leaves the main line after passing underneath, wraps
+  // through 270 degrees and joins the right half of the elevated deck.
+  const loop=ramp([-.12,6.75],[
+    [1.09,6.75,2.43,6.8,3.4,7.43],
+    [5.5,8.79,4.44,11.35,2.38,11.35],
+    [1.03,11.35,.225,10.42,.225,split]
+  ],t=>grade+.005+(deckHeight-grade-.005)*smooth((t-.24)/.69));
+  const bypass=ramp([-.225,split],[
+    [-.225,11.2,.66,12.42,2.45,12.42],
+    [5.6,12.42,5.95,8.61,8.79,7.47],
+    [10,6.98,11.3,6.75,12.7,6.75]
+  ],t=>deckHeight-(deckHeight-grade-.005)*smooth((t-.08)/.73));
+  for(const {at,length} of [loop,bypass]){
+    slab(at,0,length,0,.225);
+    shadow(at,0,length,.275);
+  }
+  barrier(loop.at,1.22,loop.length,-.225,-1);
+  barrier(loop.at,3.18,loop.length-.97,.225,1);
+  barrier(bypass.at,0,bypass.length-.93,-.225,-1);
+  barrier(bypass.at,.94,bypass.length-3.27,.225,1);
+  arrow(loop.at,loop.length*.60);
+  arrow(bypass.at,bypass.length*.38);
+
+  // Support the flyover on both shoulders, clear of the traffic lanes.
+  function pier(x,n,h){
+    block(x,-.22,-n,.47,.39,.49,concrete);
+    block(x,.16,-n,.265,h-.35,.28,0x909fa9);
+    block(x,h-.32,-n,.53,.16,.47,steel);
+  }
+  for(const n of [3.95,7.66])pier(0,n,rise(n));
+  for(const path of [loop,bypass])for(let s=1.4;s<path.length-1;s+=2.08){
+    const p=path.at(s);
+    if(p.h>.53&&p.n>7.58)pier(p.x,p.n,p.h);
+  }
+
+  // Cable-stayed seaward span. The towers straddle both carriageways.
+  for(const s of [-34,-24]){
+    const p=highway(s);
+    for(const side of [-1,1]){
+      const x=p.x+side*1.34*p.dn,n=p.n-side*1.34*p.dx;
+      block(x,-.26,-n,.61,p.h+.39,.61,steel);
+      block(x,p.h+.13,-n,.26,3.5,.26,white);
+      block(x,p.h+3.63,-n,.26,.13,.26,0xff8e31);
+      for(const d of [-4,-2.5,-1.2,1.2,2.5,4]){
+        const h=2.54+.19*Math.abs(d),cable=new THREE.CylinderGeometry(.024,.024,Math.hypot(d,h),5);
+        cable.rotateZ(Math.atan2(d,h)).rotateY(Math.atan2(p.dn,p.dx));
+        part(cable,x+p.dx*d/2,p.h+.12+h/2,-n-p.dn*d/2,1,1,1,white);
+      }
+    }
+    const crossbar=new THREE.BoxGeometry(.25,.22,2.69).rotateY(Math.atan2(p.dn,p.dx));
+    part(crossbar,p.x,p.h+2.87,-p.n,1,1,1,white);
+  }
+  for(let s=-110;s<=110;s+=4){
+    const p=highway(s);
+    block(p.x,-.34,-p.n,.45,p.h+.16,.45,steel);
+    const beam=new THREE.BoxGeometry(.44,.145,1.9).rotateY(Math.atan2(p.dn,p.dx));
+    part(beam,p.x,p.h-.23,-p.n,1,1,1,concrete);
+  }
+  return {structure:finish(),shadows:shadows.finish()};
+}
+
+// Independent scenery, with no entries in the street graph or the save.
+// Use the same centreline and lateral offsets as the four painted lanes.
+function motorwayTraffic(junction,modelParts,categoryFocus){
+  const positions=[0,6,16,19,30,43,47,57,72,86];
+  const colors=[0xffcf35,0x39ace5,0xfff7e2,0xe24e36,0x49ccb4,0x8998b6,0xfd9250];
+  const count=positions.length*4,span=96;
+  const {paint,details}=TownTraffic.createFleet(junction,modelParts,categoryFocus,count,'highway');
+  paint.count=details.count=count;
+  for(let i=0;i<count;i++)paint.setColorAt(i,new THREE.Color(colors[i%colors.length]));
+  paint.instanceColor.needsUpdate=true;
+  const matrix=new THREE.Matrix4(),rotation=new THREE.Euler(),scale=new THREE.Vector3();
+  let elapsed=0;
+  function tick(dt){
+    elapsed+=Math.min(dt,.1);
+    for(let i=0;i<count;i++){
+      const lane=i%4,dir=lane<2?1:-1;
+      const offset=-dir*(lane%2 ? .85 : .47);
+      const speed=lane%2 ? 1.65 : 2.21;
+      const distance=positions[Math.floor(i/4)]+lane*23+speed*elapsed;
+      const s=dir*(distance%span-span/2),p=highway(s);
+      rotation.set(-Math.atan(p.gradient*dir),Math.atan2(dir*p.dx,-dir*p.dn),0,'YXZ');
+      const size=1.22*smooth((span/2-Math.abs(s))/5);
+      matrix.makeRotationFromEuler(rotation).scale(scale.setScalar(size));
+      matrix.setPosition(p.x+p.dn*offset,p.h+.008,-p.n+p.dx*offset);
+      paint.setMatrixAt(i,matrix);
+      details.setMatrixAt(i,matrix);
+    }
+    paint.instanceMatrix.needsUpdate=details.instanceMatrix.needsUpdate=true;
+  }
+  tick(0);
+  return tick;
+}
+
 // Coordinates are in tiles, with z=0 at the seam with the first buildable road.
 // Match the pavement, asphalt and curb heights in road-designs.js.
 function approach(length,modelParts){
   const {part,block,finish}=modelParts(0);
   const steel=0x415368,white=0xf5f3df;
   const flat=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
-  const end=length+beachLength;
+  const end=length;
   block(0,-.05,-end/2,1,.174,end,0xb7c3cd);
   block(0,.124,-end/2,.63,.01,end,0x414e60);
   for(const s of [-1,1]){
@@ -74,33 +326,6 @@ function approach(length,modelParts){
   return finish();
 }
 
-// Beyond the beach the same road continues out of view, outside playable land.
-function offshore(modelParts){
-  const {part,block,finish}=modelParts(0);
-  const rail=0xe2e5d7,steel=0x315575;
-  const length=660;
-  block(0,-.065,-length/2,1,.189,length,steel);
-  block(0,.124,-length/2,.63,.01,length,0x414e60);
-  block(0,.134,-length/2,.029,.004,length,0xffc74d);
-  for(const s of [-1,1]){
-    block(s*.408,.124,-length/2,.184,.026,length,rail);
-    block(s*.46,.15,-length/2,.081,.135,length,steel);
-    block(s*.46,.285,-length/2,.091,.04,length,rail);
-    for(const z of [-5,-15]){
-      block(s*.58,-.35,z,.48,.66,.81,steel);
-      block(s*.58,.31,z,.19,2.74,.28,rail);
-      block(s*.58,3.05,z,.19,.11,.28,0xff9250);
-      for(const d of [-4,-2,2,4]){
-        const height=2.24+.095*Math.abs(d);
-        const cable=new THREE.CylinderGeometry(.021,.021,Math.hypot(d,height),5);
-        part(cable,s*.54,.31+height/2,z+d/2,1,1,1,rail,-Math.atan2(d,height));
-      }
-    }
-  }
-  for(const z of [-5,-15])block(0,2.34,z,1.22,.15,.25,steel);
-  return finish();
-}
-
 function create(scene,spacing,modelParts,categoryFocus){
   const group=new THREE.Group();
   group.name='town-entrance';
@@ -112,11 +337,19 @@ function create(scene,spacing,modelParts,categoryFocus){
     group.add(mesh);
     return mesh;
   }
-  const bridge=add(offshore(modelParts));
+  const {structure,shadows}=interchange(modelParts);
+  const junction=add(structure);
+  const shade=new THREE.Mesh(shadows,new THREE.MeshBasicMaterial({
+    color:0x13283b,transparent:true,opacity:.31,depthWrite:false
+  }));
+  junction.add(shade);
+  junction.name='coastal-interchange';
   let road=null,length=null;
   scene.add(group);
   categoryFocus.track(group,'road');
+  const tick=motorwayTraffic(junction,modelParts,categoryFocus);
   return {
+    tick,
     update(entry,tiles){
       group.visible=!!entry;
       if(!entry)return;
@@ -125,8 +358,8 @@ function create(scene,spacing,modelParts,categoryFocus){
       if(entry.row===length)return;
       length=entry.row;
       if(road){group.remove(road);road.geometry.dispose();}
-      road=add(approach(length,modelParts));
-      bridge.position.z=-length-beachLength;
+      road=length?add(approach(length,modelParts)):null;
+      junction.position.z=-length;
     }
   };
 }

@@ -139,9 +139,7 @@ function simulation(cols,random=Math.random){
 
 // Two draws for the whole fleet. Only the body uses per-instance paint,
 // so glass, tyres, headlamps and tail lamps keep their own colours.
-function create(scene,tiles,cols,size,modelParts,focus){
-  const sim=simulation(cols),matrix=new THREE.Matrix4(),point={};
-  const pedestrians=TownPedestrians.create(sim,scene,tiles,cols,size,modelParts,focus);
+function createFleet(scene,modelParts,focus,capacity,prefix){
   const body=modelParts(0),trim=modelParts(0);
   const white=0xffffff,rubber=0x101724,glass=0x183647;
   body.block(0,.029,0,.148,.061,.301,white);
@@ -163,7 +161,7 @@ function create(scene,tiles,cols,size,modelParts,focus){
   trim.block(0,.044,-.151,.041,.019,.007,white);
   function batch(parts,name){
     const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.64});
-    const mesh=new THREE.InstancedMesh(parts.finish(),material,limit);
+    const mesh=new THREE.InstancedMesh(parts.finish(),material,capacity);
     mesh.name=name;
     mesh.frustumCulled=false;
     mesh.count=0;
@@ -172,10 +170,16 @@ function create(scene,tiles,cols,size,modelParts,focus){
     scene.add(mesh);
     return mesh;
   }
-  const paint=batch(body,'traffic-paint'),details=batch(trim,'traffic-trim');
+  const paint=batch(body,prefix+'-paint'),details=batch(trim,prefix+'-trim');
   // r128 sizes automatic instanceColor buffers from the current draw count.
   // Reserve space for later road extensions, even if only one car starts.
-  paint.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(limit*3),3);
+  paint.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(capacity*3),3);
+  return {paint,details};
+}
+function create(scene,tiles,cols,size,modelParts,focus){
+  const sim=simulation(cols),matrix=new THREE.Matrix4(),point={};
+  const pedestrians=TownPedestrians.create(sim,scene,tiles,cols,size,modelParts,focus);
+  const {paint,details}=createFleet(scene,modelParts,focus,limit,'traffic');
   const scale=new THREE.Vector3(size,size,size);
   function rebuild(grid){
     sim.rebuild(grid);
@@ -201,5 +205,5 @@ function create(scene,tiles,cols,size,modelParts,focus){
   }
   return {rebuild,tick};
 }
-return {create,simulation,pose};
+return {create,createFleet,simulation,pose};
 })();

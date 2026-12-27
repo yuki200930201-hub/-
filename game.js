@@ -9090,6 +9090,7 @@ updateEdgePan(Math.min(dt,.05));
 previousFrame=now;
 TownRoads.tick(seconds);
 roadTraffic?.tick(dt,seconds);
+entranceView?.tick(dt);
 placementGhost?.tickFacility?.(seconds);
 // Compact in place so finished spawn animations leave the frame loop.
 let active=0;

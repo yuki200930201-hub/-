@@ -1,0 +1,94 @@
+// node tests/town-entrance-render.cjs /path/to/three.min.js (Three.js r128)
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const assert=require('node:assert/strict');
+const THREE=require(path.resolve(process.argv[2]||'three.min.js'));
+assert.equal(THREE.REVISION,'128');
+const read=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8');
+const game=read('game.js');
+const parts=game.slice(game.indexOf('function modelParts('),game.indexOf('// Static structures share'));
+const {TownEntrance,modelParts}=vm.runInNewContext(
+  read('road-traffic.js')+'\n'+read('town-entrance.js')+'\n'+parts+'\n({TownEntrance,modelParts})',{THREE});
+
+const scene=new THREE.Scene(),tracked=new Set();
+const view=TownEntrance.create(scene,1,modelParts,{track(m,id){assert.equal(id,'road');tracked.add(m);}});
+const group=scene.getObjectByName('town-entrance');
+const crossing=scene.getObjectByName('coastal-interchange');
+const paint=scene.getObjectByName('highway-paint'),details=scene.getObjectByName('highway-trim');
+for(const mesh of [group,paint,details])assert.ok(tracked.has(mesh));
+assert.ok(paint.count>0);
+assert.equal(paint.count,details.count);
+assert.ok(paint.instanceColor.array.every(v=>Number.isFinite(v)&&v>0));
+const geometry=crossing.geometry;
+geometry.computeBoundingBox();
+assert.equal(geometry.boundingBox.max.z,0);
+for(const attr of Object.values(geometry.attributes))assert.ok(attr.array.every(Number.isFinite));
+
+// There must be two navigable levels under the flyover and open water
+// inside the loop. Probe the actual triangles before adding the map offset.
+crossing.updateMatrixWorld(true);
+function heights(x,n){
+  const ray=new THREE.Raycaster(new THREE.Vector3(x,6,-n),new THREE.Vector3(0,-1,0));
+  return ray.intersectObject(crossing,false).map(hit=>hit.point.y);
+}
+for(const n of [5.25,6.55]){
+  const y=heights(.16,n);
+  assert.ok(y.some(v=>v>.3&&v<.4)&&y.some(v=>v>1.15));
+}
+assert.equal(heights(2.35,9.5).length,0);
+assert.equal(heights(-3,3).length,0);
+assert.ok(heights(0,.1).some(y=>Math.abs(y-.134)<.001));
+
+// Follow the fleet past both bends and under the viaduct, including wraps.
+const lanes=new Set(),matrix=new THREE.Matrix4(),previous=new THREE.Matrix4();
+const positions=[];
+let turns=0,wraps=0;
+for(let frame=0;frame<700;frame++){
+  view.tick(.1);
+  for(let i=0;i<paint.count;i++){
+    paint.getMatrixAt(i,matrix);
+    details.getMatrixAt(i,previous);
+    assert.ok(matrix.equals(previous));
+    assert.ok(matrix.elements.every(Number.isFinite));
+    const m=matrix.elements,x=m[12],z=m[14],height=m[13];
+    assert.ok(height>.34&&height<.64);
+    if(Math.abs(x)<9){
+      const direction=z<-5.9?1:-1;
+      assert.ok(m[8]*direction>1);
+      assert.ok(Math.abs(z+5.9)>.3&&Math.abs(z+5.9)<1);
+      lanes.add(z.toFixed(2));
+    }
+    const last=positions[i];
+    if(last){
+      const dx=x-last.x,dz=z-last.z;
+      if(Math.hypot(dx,dz)>1){
+        assert.ok(Math.abs(x)>28&&Math.abs(last.x)>28);
+        wraps++;
+      }else{
+        assert.ok(dx*m[8]+dz*m[10]>0);
+        if(Math.abs(m[10])>.25)turns++;
+      }
+    }
+    positions[i]={x,z};
+  }
+}
+assert.equal(lanes.size,4);
+assert.ok(turns>0&&wraps>=paint.count);
+
+// Switching between coastal and inland saves must never move the highway
+// into playable land or duplicate its meshes.
+for(const row of [0,56,64,8,0]){
+  view.update({row,anchor:0},[new THREE.Vector3(0,0,row+.5)]);
+  scene.updateMatrixWorld(true);
+  assert.equal(crossing.getWorldPosition(new THREE.Vector3()).z,0);
+  assert.equal(group.children.length,row?2:1);
+  if(row){
+    const link=group.children.find(m=>m!==crossing);
+    link.geometry.computeBoundingBox();
+    const box=link.geometry.boundingBox;
+    assert.ok(box.min.x>=-.5&&box.max.x<=.5);
+    assert.equal(box.min.z,-row);
+    assert.equal(box.max.z,0);
+  }
+}
+console.log('Coastal interchange: bridge clearance, open water, four lanes, opposite flows and saved joins passed.');
