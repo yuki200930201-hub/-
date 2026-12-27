@@ -4,6 +4,9 @@ html,body{width:100%;height:100%;min-height:100%;margin:0;overflow:hidden}
 body{background:#a9e0fb;color:var(--ink);font-family:"M PLUS Rounded 1c",sans-serif}
 #world{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;overflow:hidden;background:linear-gradient(#a9e0fb,#e7f8ff);touch-action:none}
 #world canvas{display:block;width:100%;height:100%;outline:none}
+body[data-focus-category]:not(.touring) #world{background:#f8f9fa}
+body[data-focus-category]:not([data-focus-category="住宅"]) #homeUpgradeMarkers,
+body[data-focus-category]:not([data-focus-category="行政"])>.civic-marker{filter:grayscale(1) brightness(1.4);opacity:.52}
 #fpsCounter{position:fixed;z-index:4;left:calc(12px + env(safe-area-inset-left,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));min-width:8ch;padding:6px 10px;border-radius:9px;background:#162b3ceb;color:#d5ffde;font:700 14px/1.2 ui-monospace,monospace;text-align:center;pointer-events:none;user-select:none;-webkit-user-select:none}
 #gameMenu .menu-heading{gap:6px}
 .display-toggles{display:flex;gap:6px;margin-left:auto}
@@ -172,6 +175,26 @@ button.secondary{background:#e9eff4;color:#536273}
 .category-detail-heading strong{font-size:14px}
 .category-detail-heading small{font-size:10px;color:#8293a2}
 .category-detail-top+.buildings{margin-top:6px}
+/* Keep the map centre visible on narrow screens. Tutorial cues have their own layout. */
+@media(max-width:900px) and (orientation:portrait){
+  body[data-focus-category]:not(.starter-guide-guided) #gameMenu{
+    top:auto;bottom:max(9px,env(safe-area-inset-bottom));max-height:41dvh;
+    left:9px;right:9px;width:min(540px,100vw - 18px);margin-inline:auto;
+  }
+}
+@media(max-width:900px) and (orientation:landscape){
+  body[data-focus-category]:not(.starter-guide-guided) #gameMenu{width:max(300px,44vw)}
+}
+@media(max-width:470px),(max-width:900px) and (orientation:landscape){
+  body[data-focus-category]:not(.starter-guide-guided) #gameMenu .menu-heading strong{display:none}
+}
+@media(max-width:900px){
+  body[data-focus-category]:not(.starter-guide-guided) #gameMenu .menu-heading{padding-block:8px;margin-bottom:6px}
+  body[data-focus-category]:not(.starter-guide-guided) #constructionMenu>h2{display:none}
+  body[data-focus-category]:not(.starter-guide-guided) #gameMenu .display-toggles{order:0;flex:1;justify-content:flex-end}
+  body[data-focus-category]:not(.starter-guide-guided) #constructionMenu{display:flex;flex-direction:column}
+  body[data-focus-category]:not(.starter-guide-guided) #constructionMenu>p.sub{order:1;margin-top:8px}
+}
 
 /* レイアウト修正：カテゴリ選択と建物一覧を親グリッドの1セルに閉じ込めない */
 .building-menu-content{display:block;width:100%;min-width:0}

@@ -3036,6 +3036,7 @@ function openMaterialInventory(){materialsDialog.showModal();updateMaterialInven
 let scene,camera,renderer,controls,raycaster,mouse,tiles=[],moveFootprint,meshes=Array(TOTAL).fill(null),down=null;
 const landscapeBatches=[];
 let activeVisit=null;
+let categoryFocus=null;
 let cameraPanActive=false;
 const MAP_DRAG_THRESHOLD=10;
 let previewGesture=null;
@@ -4440,6 +4441,11 @@ function coverageLegend(applied,other,missing='未適用'){
   }
   return key;
 }
+function homeEdgeLegend(applied,missing){
+  const key=coverageLegend(applied,null,missing);
+  key.prepend('住宅の足元');
+  return key;
+}
 function leisureMenuInfo(group){
   const note=document.createElement('div'),summary=document.createElement('strong');
   const toggle=document.createElement('button');
@@ -4460,7 +4466,7 @@ function leisureMenuInfo(group){
     updateToggle();
     refreshResidentialServiceStatus();
   });
-  note.append(toggle,summary,coverageLegend('適用中'),'住宅ごとに'+group.name+'の最高点を適用。公園と娯楽は合計されるよ。');
+  note.append(toggle,summary,homeEdgeLegend('適用中','未適用'),'住宅ごとに'+group.name+'の最高点を適用。公園と娯楽は合計されるよ。');
   return note;
 }
 function buildingRangeLabel(b){
@@ -4579,6 +4585,7 @@ const root=document.getElementById('buildings');root.className='building-menu-co
 const target=starterGuideSteps[restrictedStarterStep]?.tool;
 const groups=restrictedStarterStep===null?BUILDING_CATEGORIES:BUILDING_CATEGORIES.map(group=>({...group,ids:group.ids.filter(starterGuideAllowsTool)})).filter(group=>group.ids.length);
 const active=groups.find(group=>group.name===renderMenu.activeCategory);
+root.dataset.category=active?.name||'';
 const satisfactionSection=document.getElementById('residentSatisfactionSection');
 if(satisfactionSection)satisfactionSection.hidden=Boolean(active);
 renderInfraGuideLink(root);
@@ -4687,6 +4694,8 @@ if(capacityKey&&!infrastructureUnlocked(capacityKey)){
 const notice=document.createElement('p');notice.className='sub infra-unlock-notice';
 notice.textContent='🔒 街 Lv.'+infrastructureUnlockLevel(capacityKey)+' で解放されるよ。解放までは住宅の昇級条件・満足度の減点には含まれないよ。';
 root.appendChild(notice);
+}else if(capacityKey){
+root.appendChild(homeEdgeLegend('対応済み','未対応'));
 }
 if(active.ids.includes('road')){
   const grid=document.createElement('div');grid.className='buildings category-buildings road-choices';
@@ -7984,7 +7993,7 @@ new THREE.MeshBasicMaterial({color:0xe6ff80,transparent:true,opacity:.66,depthWr
 }
 return infrastructureCoverageMaterials;
 }
-let installedCoverageGeometry=null;
+let installedCoverageGeometry=null,categoryCoverageGeometry=null;
 function refreshCoverageOverlay(previous,type,category,visible,height,renderOrder,onlyAnchor=null){
 if(!scene||!tiles.length)return previous;
 if(previous){
@@ -7997,12 +8006,15 @@ if(!visible||(onlyAnchor===null&&!categoryOpen))return null;
 const materials=coverageMaterials();
 const cellsByRank=materials.map(()=>[]);
 calculateCoverage(type,onlyAnchor).forEach((rank,index)=>{if(rank)cellsByRank[rank].push(index);});
-installedCoverageGeometry??=new THREE.PlaneGeometry(CELL_SIZE*.96,CELL_SIZE*.96).rotateX(-Math.PI/2);
+// Keep the white ground visible under range guides in the category menu.
+const geometry=categoryOpen&&onlyAnchor===null
+  ? categoryCoverageGeometry??=new THREE.RingGeometry(CELL_SIZE*.59,CELL_SIZE*.68,4,1,Math.PI/4).rotateX(-Math.PI/2)
+  : installedCoverageGeometry??=new THREE.PlaneGeometry(CELL_SIZE*.96,CELL_SIZE*.96).rotateX(-Math.PI/2);
 const group=new THREE.Group(),matrix=new THREE.Matrix4();
 for(let rank=1;rank<materials.length;rank++){
 const cells=cellsByRank[rank];
 if(!cells.length)continue;
-const overlay=new THREE.InstancedMesh(installedCoverageGeometry,materials[rank],cells.length);
+const overlay=new THREE.InstancedMesh(geometry,materials[rank],cells.length);
 overlay.frustumCulled=false;
 overlay.renderOrder=renderOrder;
 cells.forEach((index,i)=>{
@@ -8130,6 +8142,7 @@ function showLeisureDetails(anchor,site){
 function refreshResidentialServiceStatus(){
 const menu=document.getElementById('gameMenu');
 let category=menu&&menu.classList.contains('open')?renderMenu.activeCategory:null;
+categoryFocus?.select(category);
 const group=TownLeisure.categories.find(c=>c.name===category);
 const inspected=inspectedLeisureAnchor===null?null:TownLeisure.byId.get(state.grid[inspectedLeisureAnchor]?.id);
 const preview=TownLeisure.byId.get(placementBuildingId);
@@ -8142,7 +8155,8 @@ if(group||inspected||leisureCoverageGroup){
 }
 if(group||inspected){
   const view=TownLeisure.coverageView(leisure.byHome,inspected||group,MAP_COLS,{anchor:inspectedLeisureAnchor});
-  tintLeisureHomes(view);
+  if(group)categoryFocus?.markHomes(view.applied);
+  else tintLeisureHomes(view);
   if(inspected){
     document.getElementById('leisureCounts').textContent='範囲内の住宅 '+view.inside+'軒 ／ この施設が最高点の住宅 '+view.applied.size+'軒（同点含む）';
   }else{
@@ -8183,6 +8197,7 @@ else if(category==='発電')supply=calculatePowerSupply();
 const capacityKey=INFRA_CATEGORY_CAPACITY[category];
 if(capacityKey&&!infrastructureUnlocked(capacityKey))supply=null;
 const served=supply?supply.servedAnchors:null;
+if(served&&categoryFocus?.markHomes(served))return;
 meshes.forEach((mesh,anchor)=>{
 if(!mesh)return;
 const item=state.grid[anchor];
@@ -8273,6 +8288,7 @@ const target=id==='road'?1:1.3;
 m.userData.targetScale=target;
 m.userData.cellIndex=i;
 m.userData.buildingId=id;
+categoryFocus.track(m,id);
 // 道路は最初から1マス分の実寸で表示し、出現アニメーションで縮んで見える状態を避ける。
 if(id==='road')m.scale.set(1,1,1);else m.scale.set(.02,.02,.02);
 scene.add(m);meshes[i]=m;
@@ -8288,6 +8304,95 @@ refreshGarbageIndicators();
 refreshSewageIndicators();
 updateMoveHighlight();
 refreshResidentialServiceStatus();
+}
+// Whiten the final shaded pixel, including vertex and instance colours. The
+// original meshes, textures, signal lights and animated materials stay intact.
+function createCategoryFocus(){
+  const categories=new Map(BUILDING_CATEGORIES.filter(c=>c.name!=='ツール').map(c=>[c.name,c]));
+  const masks=new Map(),tracked=new WeakSet();
+  let current=null,edges=null;
+  function track(root,id=null){
+    if(!masks.has(id))masks.set(id,{value:false});
+    const mask=masks.get(id);
+    root.traverse(part=>{
+      if(!part.material)return;
+      if(Array.isArray(part.material))part.material.forEach(material=>attach(material,part));
+      else attach(part.material,part);
+    });
+    function attach(material,part){
+      if(tracked.has(material))return;
+      tracked.add(material);
+      // Chain the coastline cutout and keep its shader cache key distinct.
+      const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
+      const ground=part.name==='landscape-ground';
+      const boundary=part.name==='land-unlock-boundary';
+      const tone=ground?'0.86 + 0.14 * min(1.0, brightness * 1.48)':
+        boundary?'0.62':'0.74 + 0.26 * brightness';
+      material.customProgramCacheKey=()=>key+':category:'+tone;
+      material.onBeforeCompile=function(shader,renderer){
+        compile.call(this,shader,renderer);
+        shader.uniforms.townWhite=mask;
+        shader.fragmentShader='uniform bool townWhite;\n'+shader.fragmentShader.replace(
+          '#include <fog_fragment>',`#include <fog_fragment>
+          if (townWhite) {
+            float brightness = clamp(dot(gl_FragColor.rgb, vec3(0.299,0.587,0.114)),0.0,1.0);
+            gl_FragColor.rgb = vec3(${tone});
+          }`);
+      };
+      material.needsUpdate=true;
+    }
+  }
+  function select(name){
+    if(edges)edges.visible=false;
+    const choice=categories.get(name);
+    const active=choice&&document.getElementById('buildings').dataset.category===name?choice:null;
+    if(active===current)return;
+    current=active;
+    if(active){
+      document.body.dataset.focusCategory=active.name;
+      if(placementPreview)track(placementPreview,placementBuildingId);
+      if(roadPreviewGroup)track(roadPreviewGroup,'road');
+    }else delete document.body.dataset.focusCategory;
+    document.getElementById('gameMenu').scrollTop=0;
+  }
+  // Supply is still visible at each completed home's footprint without
+  // colouring the whole building. Outside the menu use the usual home tint.
+  function markHomes(served){
+    const homes=leisure.byHome;
+    if(!current||!homes.size)return false;
+    if(!edges||edges.instanceMatrix.count<homes.size){
+      const geometry=edges?.geometry||new THREE.RingGeometry(.605,.705,4,1,Math.PI/4).rotateX(-Math.PI/2);
+      const material=edges?.material||new THREE.MeshBasicMaterial();
+      if(edges){scene.remove(edges);edges.dispose();}
+      edges=new THREE.InstancedMesh(geometry,material,THREE.MathUtils.ceilPowerOfTwo(homes.size));
+      edges.frustumCulled=false;edges.name='category-home-edges';scene.add(edges);
+    }
+    const matrix=new THREE.Matrix4();
+    let count=0;
+    for(const anchor of homes.keys()){
+      const mesh=meshes[anchor];
+      tintHome(mesh,null);
+      if(!mesh?.visible)continue;
+      const spec=roadFacingBuildings.get(mesh.userData.buildingId);
+      if(!spec)continue;
+      matrix.makeScale(spec.cols*CELL_SPACING,1,spec.rows*CELL_SPACING);
+      edges.setMatrixAt(count,matrix.setPosition(mesh.position.x,.17,mesh.position.z));
+      edges.setColorAt(count++,served.has(anchor)?suppliedColor:unsuppliedColor);
+    }
+    edges.count=count;edges.visible=count>0;
+    edges.instanceMatrix.needsUpdate=true;
+    if(edges.instanceColor)edges.instanceColor.needsUpdate=true;
+    return true;
+  }
+  function render(){
+    if(!current){renderer.render(scene,camera);return;}
+    // Batches and the separate visit scene share some materials. Activate
+    // the uniforms only for the local map's own render pass.
+    for(const [id,mask] of masks)mask.value=!current.ids.includes(id);
+    try{renderer.render(scene,camera);}
+    finally{for(const mask of masks.values())mask.value=false;}
+  }
+  return {track,select,markHomes,render};
 }
 // Only project homes whose materials are complete. Keep expensive supply checks
 // in update(), using its city-wide results even when hundreds of homes qualify.
@@ -8496,6 +8601,10 @@ for(let r=0;r<MAP_ROWS;r++)for(let c=0;c<MAP_COLS;c++){
 tiles.push(new THREE.Vector3(c*CELL_SPACING-MAP_OFFSET_X,0,r*CELL_SPACING-MAP_OFFSET_Z));
 }
 createLandscape();createLandOverlay();
+categoryFocus=createCategoryFocus();
+for(const part of scene.children){
+  if(part.name.startsWith('landscape-')||part===landOverlay||part===landBoundary||part===moveFootprint)categoryFocus.track(part);
+}
 raycaster=new THREE.Raycaster();mouse=new THREE.Vector2();
 const canvas=renderer.domElement;
 canvas.style.touchAction='none';
@@ -8876,7 +8985,7 @@ for(const m of animatedBuildings){
 }
 animatedBuildings.length=active;
 ocean.material.uniforms.time.value=performance.now()*.001;
-controls.update();updateMapDetail();renderer.render(scene,camera);
+controls.update();updateMapDetail();categoryFocus.render();
 recordFrame(now);
 positionMayorGift();
 if(newAchievements.length&&residenceAnchor>=0)positionCivicMarker(residenceGift,residenceAnchor,true,residenceScreen);
@@ -9506,7 +9615,7 @@ function startTownVisit(data,surface,onError){
   const previousOverview=overview;
   function restore(){
     setMapOverview(previousOverview);
-    renderer.render(scene,camera);
+    categoryFocus.render();
   }
   const options={
     data,surface,renderer,scene,landscapeBatches,spacing:CELL_SPACING,buildings:BUILDINGS,
