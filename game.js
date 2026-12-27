@@ -20,8 +20,6 @@ const PREVIOUS_LAYOUTS=new Map([
 [9*9,{size:9,scale:4,offset:0}],
 [5*5,{size:5,scale:4,offset:8}]
 ]);
-// プレイヤーの人口レベル設定。Lv.1のみチュートリアル用の必要人口。
-const FIRST_LEVEL_POPULATION=5,POPULATION_PER_LEVEL=15,POPULATION_LEVEL_INTERVAL=5,POPULATION_LEVEL_INCREMENT=5;
 const FUTURE_UPGRADE_ITEM={future_home:'smart_core',eco_tower:'eco_module',mega_tower:'structure_unit'};
 const HOUSING_TOKENS=Object.fromEntries(Object.entries(TRADE_EXCHANGE.housing).map(([id,name])=>[id,{name,emoji:'🔷',level:0,facility:'housing_tokens'}]));
 const PRODUCTION_CATALOG={...PRODUCTION_ITEMS,...HIGH_TECH_ITEMS};
@@ -32,23 +30,50 @@ const STORE_BY_ID=new Map(PRODUCTION_STORES.map(store=>[store.id,store]));
 const PRODUCTION_FACILITIES=new Set(['factory',HIGH_TECH_FACTORY.id,...STORE_BY_ID.keys()]);
 const INDUSTRY_BUILD_LIMIT=1;
 function initialMaterials(){return Object.fromEntries(Object.keys(MATERIALS).map(k=>[k,k==='iron'?4:0]));}
-function populationForNextLevel(level){
-return level===1?FIRST_LEVEL_POPULATION:POPULATION_PER_LEVEL+Math.floor((level-1)/POPULATION_LEVEL_INTERVAL)*POPULATION_LEVEL_INCREMENT;
+// 各行は [現在の街Lv.の下限, 次のLv.までに増やす人口]。高い順に判定する。
+const TOWN_POPULATION_STEPS=[
+  [45,160],[40,140],[35,120],[30,100],
+  [25,80],[20,65],[15,55],[12,45],[8,35],[5,25],[2,15],[1,5]
+];
+function populationForNextLevel(level,curveStart=1){
+  // 旧セーブで既に通過した区間だけは以前の必要人口を維持する。
+  if(level<curveStart)return level===1?5:15+Math.floor((level-1)/5)*5;
+  if(level>=50)return 200+Math.floor((level-50)/5)*25;
+  return TOWN_POPULATION_STEPS.find(([from])=>level>=from)[1];
 }
-function townLevel(population){
-let level=1,remaining=Number.isFinite(population)?Math.max(0,population):0;
-let required=populationForNextLevel(level);
-while(remaining>=required){remaining-=required;level++;required=populationForNextLevel(level);}
-return level;
+function townLevel(population,curveStart=1){
+  let level=1,remaining=Number.isFinite(population)?Math.max(0,population):0;
+  while(level<TOTAL){
+    const required=populationForNextLevel(level,curveStart);
+    if(remaining<required)break;
+    remaining-=required;
+    level++;
+  }
+  return level;
 }
-function reachedTownLevel(population,savedHighest){
-const previous=Number.isSafeInteger(savedHighest)&&savedHighest>=1&&savedHighest<=TOTAL?savedHighest:1;
-return Math.max(previous,townLevel(population));
+function validTownLevel(level){
+  return Number.isSafeInteger(level)&&level>=1&&level<=TOTAL;
 }
-function levelThreshold(level){
-let population=0;
-for(let current=1;current<level;current++)population+=populationForNextLevel(current);
-return population;
+function reachedTownLevel(population,savedHighest,curveStart=1){
+  const previous=validTownLevel(savedHighest)?savedHighest:1;
+  return Math.max(previous,townLevel(population,curveStart));
+}
+function restoreTownLevel(saved){
+  // Fix the transition once per town. Demolition still requires replacing the
+  // lost population, and reloads never move the transition forward.
+  const start=saved.populationCurveStart;
+  if(start===undefined){
+    state.populationCurveStart=reachedTownLevel(state.population,saved.highestTownLevel,TOTAL);
+  }else{
+    state.populationCurveStart=validTownLevel(start)&&validTownLevel(saved.highestTownLevel)&&start<=saved.highestTownLevel?start:1;
+  }
+  state.highestTownLevel=reachedTownLevel(state.population,saved.highestTownLevel,state.populationCurveStart);
+  state.level=state.highestTownLevel;
+}
+function levelThreshold(level,curveStart=1){
+  let population=0;
+  for(let current=1;current<level;current++)population+=populationForNextLevel(current,curveStart);
+  return population;
 }
 // インフラ施設の解放レベル。施設ごとの数値を変更すると建築・表示・満足度に反映される。
 const INFRA_UNLOCK_LEVELS={
@@ -2295,7 +2320,7 @@ quiz.number=index+1;
 quiz.tier=tier;
 return quiz;
 }
-let state={missions:MayorMissions.clean(),mastery:{},tax:TOWN_TAX.clean(),history:CityStats.clean(),wordMistakes:[],reviews:{},townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),highestTownLevel:1,level:1,selected:null,moveSource:null,current:null,answered:false,activeFactory:null,activeMaterial:null,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[],infraGuideFocus:[]};
+let state={missions:MayorMissions.clean(),mastery:{},tax:TOWN_TAX.clean(),history:CityStats.clean(),wordMistakes:[],reviews:{},townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),highestTownLevel:1,populationCurveStart:1,level:1,selected:null,moveSource:null,current:null,answered:false,activeFactory:null,activeMaterial:null,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[],infraGuideFocus:[]};
 // wood/coin の旧定義は旧建物の返金互換に使い、新しい費用はこの関数で管理。
 function legacyCost(b){return Object.fromEntries(Object.entries({wood:b.wood||0,coin:b.coin||0}).filter(([,n])=>n>0))}
 function constructionCost(b){
@@ -2387,7 +2412,7 @@ if(wasActive&&!guestUnlimited)update();
 const DEVELOPER_TOWN_LEVEL=80;
 // Only the existing verified developer town is overridden at runtime.
 function refreshTownLevel(){
-state.highestTownLevel=reachedTownLevel(state.population,state.highestTownLevel);
+state.highestTownLevel=reachedTownLevel(state.population,state.highestTownLevel,state.populationCurveStart);
 state.level=developerResourcesEnabled()?DEVELOPER_TOWN_LEVEL:state.highestTownLevel;
 return state.level;
 }
@@ -4271,8 +4296,8 @@ renderMenu();updateToolStatus();
 }
 let saveWritable=true;
 let townCloud=null;
-function townSnapshot(){return JSON.stringify({missions:state.missions,seenAchievements:state.seenAchievements,mastery:state.mastery,tax:state.tax,history:state.history,wordMistakes:state.wordMistakes,reviews:state.reviews,townName:state.townName,starterGuide:state.starterGuide,starterGuideRestrictions:state.starterGuideRestrictions,materials:state.materials,exchange:state.exchange,land:state.land,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.highestTownLevel,highestTownLevel:state.highestTownLevel,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending,pendingUnlockLevels:state.pendingUnlockLevels});}
-function blankTownSnapshot(){return JSON.stringify({missions:MayorMissions.clean(),seenAchievements:[],tax:TOWN_TAX.clean(),history:CityStats.clean(),townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,highestTownLevel:1,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[]});}
+function townSnapshot(){return JSON.stringify({missions:state.missions,seenAchievements:state.seenAchievements,mastery:state.mastery,tax:state.tax,history:state.history,wordMistakes:state.wordMistakes,reviews:state.reviews,townName:state.townName,starterGuide:state.starterGuide,starterGuideRestrictions:state.starterGuideRestrictions,materials:state.materials,exchange:state.exchange,land:state.land,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.highestTownLevel,highestTownLevel:state.highestTownLevel,populationCurveStart:state.populationCurveStart,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending,pendingUnlockLevels:state.pendingUnlockLevels});}
+function blankTownSnapshot(){return JSON.stringify({missions:MayorMissions.clean(),seenAchievements:[],tax:TOWN_TAX.clean(),history:CityStats.clean(),townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,highestTownLevel:1,populationCurveStart:1,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[]});}
 function save(show,requireLocal=false){
 if(!saveWritable){if(show)toast('読み込めないセーブは上書きしません');return false;}
 try{
@@ -4370,8 +4395,7 @@ state.townName=typeof d.townName==='string'?d.townName.trim():'';
 state.starterGuide=['active','paused',COMPLETED_STARTER_GUIDE].includes(d.starterGuide)?d.starterGuide:'paused';
 state.materials=Object.fromEntries(Object.keys(MATERIALS).map(k=>[k,Math.max(0,Math.floor(Number(d.materials?.[k]??(k==='wood'?d.wood:0))||0))]));state.coin=Math.max(0,Number(d.coin)||0);
 state.population=Math.max(0,Number(d.population)||0);state.solved=Math.max(0,Number(d.solved)||0);
-state.highestTownLevel=reachedTownLevel(state.population,d.highestTownLevel);
-state.level=state.highestTownLevel;
+restoreTownLevel(d);
 state.starterGuideRestrictions=typeof d.starterGuideRestrictions==='boolean'?d.starterGuideRestrictions:d.starterGuide==='active'&&state.level<=2;
 // 旧セーブは現在解放済みの施設を案内済みとして扱い、大量の通知を避ける。
 state.infraGuideSeen=Array.isArray(d.infraGuideSeen)?validInfraGuideIds(d.infraGuideSeen):BUILDINGS.filter(b=>Object.prototype.hasOwnProperty.call(INFRA_UNLOCK_LEVELS,b.id)&&requiredConstructionLevel(b)<=state.level).map(b=>b.id);
@@ -7852,8 +7876,9 @@ if(document.getElementById('satisfactionDialog').open)renderSatisfactionDetails(
 }
 // 常時表示HUDと詳細ダイアログで同じ人口進捗を使用する。
 function levelProgressData(){
-const startPopulation=levelThreshold(state.level),targetPopulation=levelThreshold(state.level+1);
-const required=targetPopulation-startPopulation;
+const startPopulation=levelThreshold(state.level,state.populationCurveStart);
+const required=populationForNextLevel(state.level,state.populationCurveStart);
+const targetPopulation=startPopulation+required;
 const progress=Math.max(0,Math.min(required,state.population-startPopulation));
 const remaining=Math.max(0,targetPopulation-state.population);
 return {targetPopulation,required,progress,remaining};
