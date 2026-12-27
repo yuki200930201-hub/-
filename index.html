@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=bank-gift-20261227">
+<link rel="stylesheet" href="style.css?v=visit3d-20261227">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -251,20 +251,62 @@
       </form>
       <div class="friend-actions">
         <button id="publishVisitTown" class="action secondary" type="button">今の街をフレンドに見せる</button>
+        <button id="previewVisitTown" class="action secondary" type="button" hidden>公開中の街を見る</button>
         <button id="unpublishVisitTown" class="action secondary" type="button" hidden>街を非公開にする</button>
         <button id="refreshFriends" class="action secondary" type="button">一覧を更新</button>
       </div>
-      <p class="sub">フレンドに見せるのは配置の写しだけ。セーブや所持アイテムは共有されないよ。</p>
+      <p class="sub" id="visitPublishHelp">承認済みのフレンドに、道路と建物の配置・外観だけを公開するよ。セーブや所持品、学習記録は共有されません。変更を見せるには見学用の街を更新してね。</p>
       <div id="friendList"></div>
     </section>
   </section>
   <section id="friendVisit" hidden>
-    <button id="leaveVisit" class="action secondary" type="button">フレンド一覧に戻る</button>
+    <div class="friend-actions">
+      <button id="enterVisit3D" class="action" type="button">3Dで見る</button>
+      <button id="leaveVisit" class="action secondary" type="button">フレンド一覧に戻る</button>
+    </div>
     <h3 id="friendVisitTitle"></h3>
     <p class="sub">見学専用。横・縦にスクロールして街を見渡せるよ。</p>
     <label for="friendZoom">拡大</label> <input id="friendZoom" type="range" min="1" max="8" value="1">
     <div class="friend-map"><canvas id="friendMap" aria-label="道路と建物の配置を示す地図"></canvas></div>
     <p class="sub">灰色：道路　橙：住宅　黄：建設予定地　青：商業・産業　紫：施設　緑：公園</p>
+  </section>
+  <section id="townTour" hidden aria-labelledby="tourName">
+    <div id="tourSurface" tabindex="0" role="region" aria-label="3Dの街。矢印キーで移動、Shiftと矢印で回転、プラスとマイナスでズーム"></div>
+    <div class="tour-top">
+      <div class="tour-title tour-glass">
+        <button id="tourBack" type="button" aria-label="フレンド一覧に戻る" title="フレンド一覧に戻る">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7M7 12h13"/></svg>
+        </button>
+        <div><span id="tourKind">3D見学中</span><h2 id="tourName" dir="auto"></h2></div>
+      </div>
+      <button type="button" id="tourMap" class="tour-glass">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2ZM9 3v16m6-14v16"/></svg>
+        2D地図
+      </button>
+      <button type="button" id="tourExit" class="tour-glass" aria-label="見学を終了して自分の街に戻る" title="自分の街に戻る">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+      </button>
+    </div>
+    <p id="tourNote" role="status" hidden></p>
+    <div class="tour-zoom tour-glass">
+      <button id="tourIn" type="button" aria-label="拡大"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg></button>
+      <button id="tourOut" type="button" aria-label="縮小"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16"/></svg></button>
+    </div>
+    <div class="tour-bottom">
+      <p id="tourHelp">ドラッグで移動・ピンチでズーム</p>
+      <div class="tour-tools tour-glass" role="group" aria-label="見学カメラ">
+        <button id="tourPan" type="button" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h20M12 2v20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3m14-6 3 3-3 3"/></svg>移動
+        </button>
+        <button id="tourRotate" type="button" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 17c-4-1-6-3-6-5.5C2 8.5 6.5 6 12 6s10 2.5 10 5.5c0 2.8-3.4 5-8 5.5m3-3-3 3 3 3"/></svg>回転
+        </button>
+        <button id="tourFit" type="button" title="街全体を表示">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M8 11l4-3 4 3v5H8Z"/></svg>全景
+        </button>
+      </div>
+    </div>
+    <div id="tourLoading" role="status">街を準備中…</div>
   </section>
 </dialog>
 <dialog id="accountDialog" class="hud-dialog" aria-labelledby="accountTitle">
@@ -674,7 +716,9 @@
 <div id="starterGuideShade" aria-hidden="true" hidden></div>
 <div id="starterGuideCue" aria-hidden="true" hidden><span id="starterRoadTrail"></span><span id="starterGuideCueLabel"></span></div>
 <script src="production-data.js?v=production-20261214"></script>
-<script src="friends.js?v=friend-market-20261226-dev"></script>
+<script src="town-visit.js?v=visit3d-20261227"></script>
+<script src="town-visit-view.js?v=visit3d-20261227"></script>
+<script src="friends.js?v=visit3d-20261227"></script>
 <script src="friend-trade.js?v=friend-market-20261226-dev"></script>
 <script src="friend-market-ui.js?v=friend-market-20261226-dev"></script>
 <script src="cloud-save.js?v=friend-market-20261226-dev"></script>
@@ -699,6 +743,6 @@
 <script src="mega-tower-designs.js?v=mega-towers-20261225"></script>
 <script src="road-designs.js?v=road-signals-20261223"></script>
 <script src="city-stats.js?v=city-stats-20261225"></script>
-<script src="game.js?v=bank-gift-20261227"></script>
+<script src="game.js?v=visit3d-20261227"></script>
 </body>
 </html>

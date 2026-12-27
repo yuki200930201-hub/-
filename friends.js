@@ -102,18 +102,21 @@ function createTownFriendAPI(fire,db,uid,alive){
     async hide(){enforce();await fire.deleteDoc(townRef(uid));enforce();}
   };
 }
-function setupTownFriends(session,townLayout,env=root){
+function setupTownFriends(session,townLayout,env=root,viewer={}){
   const $=id=>env.document.getElementById(id),dialog=$('friendsDialog');
   if(!dialog||!$('openFriends'))return;
   const notice=text=>{$('friendNotice').textContent=text;};
   let token=0,current=null,busy=false,visited=null;
+  let tour=null,opening=null,listScroll=0,opener=null;
   const clean=()=>{
+    stopTour();
+    opener=null;
     token++; current=null;busy=false;visited=null;
     $('friendVisit').hidden=true;$('friendPanel').hidden=true;
     $('retryFriendCode').hidden=true;
     $('friendManagement').hidden=true;$('friendList').replaceChildren();
     $('friendAlias').value='';$('friendCodeInput').value='';$('myFriendCode').textContent='';
-    $('friendVisitTitle').textContent='';$('friendMap').width=1;
+    $('tourName').textContent=$('friendVisitTitle').textContent='';$('friendMap').width=1;
   };
   const valid=t=>t===token&&dialog.open&&current&&current.uid===session()?.uid;
   const run=async (operation)=>{
@@ -124,6 +127,7 @@ function setupTownFriends(session,townLayout,env=root){
     catch(e){if(valid(t)){
       $('retryFriendCode').hidden=!!$('myFriendCode').textContent;
       notice(msg[e?.code]||(e?.code?'操作できなかったよ。少し待ってから試してね。':e.message||'操作できなかったよ。'));
+      $('friendNotice').scrollIntoView({block:'nearest'});
     }}
     finally{if(valid(t))busy=false;}
   };
@@ -148,12 +152,11 @@ function setupTownFriends(session,townLayout,env=root){
         const row=env.document.createElement('div');row.className='friend-row';
         const alias=env.document.createElement('strong');alias.textContent=name;row.append(alias);
         if(r.status==='pending'&&incoming)row.append(makeButton('承認',async(api,t)=>{await api.accept(r.id);await refresh(api,t,'フレンドに追加したよ。');}));
-        if(r.status==='accepted')row.append(makeButton('街を見る',async(api,t)=>{
-          const layout=await api.town(peer);
-          if(!valid(t))return;
-          if(!layout){notice('このフレンドはまだ街を公開していないよ。');return;}
-          openVisit(layout,name);
-        }));
+        if(r.status==='accepted'){
+          const visit=makeButton('3Dで街を見る',(api,t)=>loadVisit(api,t,peer,name,visit));
+          visit.classList.add('friend-view');
+          row.append(visit);
+        }
         const removeLabel=r.status==='accepted'?'フレンド解除':incoming?'拒否':'申請を取り消す';
         row.append(makeButton(removeLabel,async(api,t)=>{
           if(r.status==='accepted'&&!env.confirm('このフレンドとのつながりを解除する？'))return;
@@ -172,27 +175,112 @@ function setupTownFriends(session,townLayout,env=root){
     const [rows,own]=await Promise.all([f.rows(),f.town(f.uid)]);
     if(!valid(t))return;
     $('unpublishVisitTown').hidden=!own;
+    $('previewVisitTown').hidden=!own;
     $('publishVisitTown').textContent=own?'見学用の街を更新':'今の街をフレンドに見せる';
     renderRows(f,rows);notice(status||'コードを知っている相手にフレンド申請できるよ。');
   }
-  function draw(){
+  function draw(reset=false){
     const map=$('friendMap');
     if(!visited)return;
-    const {cols,rows,layout}=visited, zoom=Number($('friendZoom').value);
+    const {cols,rows,colors,bounds}=visited, zoom=Number($('friendZoom').value);
+    const box=map.parentElement;
+    // Keep the settlement in view when the enlarged map starts scrolling.
+    const x=!reset&&map.clientWidth>box.clientWidth?(box.scrollLeft+box.clientWidth/2)*cols/map.clientWidth:
+      bounds?(bounds.left+bounds.right)/2:cols/2;
+    const y=!reset&&map.clientHeight>box.clientHeight?(box.scrollTop+box.clientHeight/2)*rows/map.clientHeight:
+      bounds?(bounds.top+bounds.bottom)/2:rows/2;
+    map.style.width=(cols*zoom)+'px';
+    if(reset){
+      paintMap(map,cols,rows,colors);
+    }
+    box.scrollLeft=x*zoom-box.clientWidth/2;
+    box.scrollTop=y*zoom-box.clientHeight/2;
+  }
+  function paintMap(map,cols,rows,colors){
     const scale=2;
     map.width=cols*scale;map.height=rows*scale;
-    map.style.width=(cols*zoom)+'px';
     const ctx=map.getContext('2d');
     for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
-      ctx.fillStyle=COLORS[Number(layout[r*cols+c])]||COLORS[0];
+      ctx.fillStyle=COLORS[colors[r*cols+c]]||COLORS[0];
       ctx.fillRect(c*scale,r*scale,scale,scale);
     }
   }
-  function openVisit(data,name){
-    if(data.cols!==288||data.rows!==144||typeof data.layout!=='string'||!/^[0-6]{41472}$/.test(data.layout))throw Error('この街の地図は表示できなかったよ。');
-    visited=data;$('friendPanel').hidden=true;$('friendVisit').hidden=false;
-    $('friendZoom').value='1';$('friendVisitTitle').textContent=name+'の街';
-    draw();notice('見学中。自分や相手の街は変更されないよ。');
+  async function loadVisit(api,t,peer,name,button){
+    const own=peer===api.uid;
+    const original=button.textContent;
+    button.textContent='読み込み中…';
+    try{
+      const data=await api.town(peer);
+      if(!valid(t))return;
+      if(!data){
+        notice(own?'公開中の街はありません。一覧を更新してね。':'このフレンドはまだ街を公開していないよ。');
+        $('friendNotice').scrollIntoView({block:'nearest'});return;
+      }
+      if(!viewer.decode)throw Error('見学機能を読み込めなかったよ。ページを再読み込みしてね。');
+      visited=viewer.decode(data);
+      listScroll=dialog.scrollTop;opener=button;
+      $('friendPanel').hidden=true;
+      $('friendZoom').value='1';
+      const title=own?'自分の公開中の街':name.endsWith('の街')?name:name+'の街';
+      $('tourName').textContent=$('friendVisitTitle').textContent=title;
+      $('tourKind').textContent=visited.legacy?'簡易3D見学中':'3D見学中';
+      const note=!visited.bounds?'この街にはまだ道路や建物がありません。':visited.legacy?
+        (own?'以前の地図を簡易表示中。「見学用の街を更新」で外観も公開できます。':
+        '以前の地図を簡易表示中。フレンドが地図を更新すると実際の外観が見られます。'):'';
+      $('tourNote').textContent=note;$('tourNote').hidden=!note;
+      enterTour();
+    }finally{button.textContent=original;}
+  }
+  function stopTour(){
+    if(opening!==null){env.cancelAnimationFrame(opening);opening=null;}
+    const previous=tour;tour=null;
+    env.document.body.classList.remove('touring');
+    dialog.classList.remove('is-touring');
+    dialog.setAttribute('aria-labelledby','friendsTitle');
+    $('townTour').hidden=true;
+    previous?.close();
+  }
+  function showMap(message){
+    stopTour();
+    if(!visited||!dialog.open)return;
+    $('friendVisit').hidden=false;
+    draw(true);dialog.scrollTop=0;
+    notice(message||'見学中。自分や相手の街は変更されないよ。');
+    $('enterVisit3D').focus({preventScroll:true});
+  }
+  function mode(pan){
+    tour?.pan(pan);
+    $('tourPan').setAttribute('aria-pressed',String(pan));
+    $('tourRotate').setAttribute('aria-pressed',String(!pan));
+    $('tourHelp').textContent='ドラッグで'+(pan?'移動':'回転')+'・'+
+      (env.matchMedia('(pointer:coarse)').matches?'ピンチ':'ホイール')+'でズーム';
+  }
+  function enterTour(){
+    if(tour||opening!==null||!visited||!valid(token))return;
+    const t=token,surface=$('tourSurface');
+    $('friendVisit').hidden=true;$('townTour').hidden=false;
+    $('tourLoading').hidden=false;
+    env.document.body.classList.add('touring');
+    dialog.classList.add('is-touring');
+    dialog.setAttribute('aria-labelledby','tourName');
+    dialog.scrollTop=0;
+    const fallback=()=>showMap('3Dを表示できなかったので、地図を表示しています。');
+    opening=env.requestAnimationFrame(()=>{
+      opening=null;
+      if(!valid(t)||!visited){stopTour();return;}
+      try{
+        tour=viewer.start(visited,surface,fallback);
+        mode(true);$('tourLoading').hidden=true;
+        surface.focus({preventScroll:true});
+      }catch(e){fallback();}
+    });
+  }
+  function leaveVisit(){
+    stopTour();visited=null;$('friendMap').width=1;
+    $('friendVisit').hidden=true;$('friendPanel').hidden=false;
+    $('tourName').textContent=$('friendVisitTitle').textContent='';
+    notice('フレンド一覧に戻ったよ。');
+    dialog.scrollTop=listScroll;opener?.focus({preventScroll:true});opener=null;
   }
   $('openFriends').addEventListener('click',()=>{
     clean();
@@ -202,6 +290,9 @@ function setupTownFriends(session,townLayout,env=root){
     notice('読み込み中…');void run(refresh);
   });
   dialog.addEventListener('close',()=>{if(!dialog.open)clean();});
+  dialog.addEventListener('cancel',e=>{
+    if(visited){e.preventDefault();leaveVisit();}
+  });
   $('friendNameForm').addEventListener('submit',e=>{
     e.preventDefault();void run(async(f,t)=>{
       const name=$('friendAlias').value.trim();
@@ -226,12 +317,21 @@ function setupTownFriends(session,townLayout,env=root){
   $('refreshFriends').onclick=()=>void run(refresh);
   $('retryFriendCode').onclick=()=>void run(refresh);
   $('publishVisitTown').onclick=()=>void run(async(f,t)=>{
-    if(!env.confirm('今の街の配置を、承認済みのフレンドだけに見せる？'))return;
+    if(!env.confirm('道路の種類と、建物の配置・外観を3D見学用にコピーして、承認済みのフレンドだけに見せる？ 所持品や学習記録は共有されないよ。'))return;
     await f.publish(townLayout());await refresh(f,t,'フレンドが街を見学できるようになったよ。');
   });
   $('unpublishVisitTown').onclick=()=>void run(async(f,t)=>{await f.hide();await refresh(f,t,'街を非公開にしたよ。');});
-  $('leaveVisit').onclick=()=>{visited=null;$('friendMap').width=1;$('friendVisit').hidden=true;$('friendPanel').hidden=false;notice('フレンド一覧に戻ったよ。');};
-  $('friendZoom').oninput=draw;
+  $('previewVisitTown').onclick=()=>void run((api,t)=>loadVisit(api,t,api.uid,'',$('previewVisitTown')));
+  $('leaveVisit').onclick=$('tourBack').onclick=leaveVisit;
+  $('tourExit').onclick=()=>{leaveVisit();dialog.close();viewer.exit?.();};
+  $('tourMap').onclick=()=>showMap();
+  $('enterVisit3D').onclick=enterTour;
+  $('tourIn').onclick=()=>tour?.zoom(.75);
+  $('tourOut').onclick=()=>tour?.zoom(1/.75);
+  $('tourFit').onclick=()=>tour?.fit();
+  $('tourPan').onclick=()=>mode(true);
+  $('tourRotate').onclick=()=>mode(false);
+  $('friendZoom').oninput=()=>draw();
 }
 root.createTownFriendAPI=createTownFriendAPI;
 root.setupTownFriends=setupTownFriends;

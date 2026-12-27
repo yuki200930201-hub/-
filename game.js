@@ -3002,6 +3002,7 @@ if(section.childElementCount>1)root.append(section);
 function openMaterialInventory(){materialsDialog.showModal();updateMaterialInventory();}
 let scene,camera,renderer,controls,raycaster,mouse,tiles=[],moveFootprint,meshes=Array(TOTAL).fill(null),down=null;
 const landscapeBatches=[];
+let activeVisit=null;
 let cameraPanActive=false;
 const MAP_DRAG_THRESHOLD=10;
 let previewGesture=null;
@@ -4788,9 +4789,10 @@ return water;
 // during a slow pinch. Cached geometry owns one index buffer for both views.
 let overview=false;
 const homeDetails=new Map();
-function updateMapDetail(){
-  const distance=camera.position.distanceTo(controls.target);
-  const next=overview?distance>45:distance>=52;
+function updateMapDetail(distance=camera.position.distanceTo(controls.target)){
+  setMapOverview(overview?distance>45:distance>=52);
+}
+function setMapOverview(next){
   if(next===overview)return;
   overview=next;
   for(const [geometry,count] of homeDetails)geometry.setDrawRange(0,overview?count:Infinity);
@@ -7620,8 +7622,8 @@ return g;
 return g;
 }
 function isRoad(i){return !!state.grid[i]&&state.grid[i].id==='road'}
-function makeRoad(i){
-return TownRoads.model(state.grid[i].roadStyle,TownRoads.mask(state.grid,i,MAP_COLS),CELL_SPACING,modelParts);
+function makeRoad(i,grid=state.grid){
+return TownRoads.model(grid[i].roadStyle,TownRoads.mask(grid,i,MAP_COLS),CELL_SPACING,modelParts);
 }
 function forEachCoverageCell(anchor,b,visit){
 const centerRow=Math.floor(anchor/MAP_COLS)+(b.rows-1)/2;
@@ -8126,9 +8128,9 @@ tintHome(mesh,!served?null:served.has(anchor)?suppliedColor:unsuppliedColor);
 const roadBatches=new Map(),roadBatchShapes=new WeakMap();
 let roadsDirty=false;
 const animatedBuildings=[];
-function rebuildRoadBatches(){
+function rebuildRoadBatches(roadMeshes=meshes,batches=roadBatches,world=scene){
   const size=24,width=size*CELL_SPACING,groups=new Map();
-  for(const road of meshes){
+  for(const road of roadMeshes){
     if(road?.userData.buildingId!=='road')continue;
     const surface=road.children[0],i=road.userData.cellIndex;
     const col=Math.floor(i%MAP_COLS/size),row=Math.floor(i/MAP_COLS/size);
@@ -8137,17 +8139,17 @@ function rebuildRoadBatches(){
     groups.get(key).parts.push(surface);
     surface.visible=true;
   }
-  for(const [key,batch] of roadBatches){
+  for(const [key,batch] of batches){
     const count=groups.get(key)?.parts.length||0;
     if(count>=3&&count<=batch.instanceMatrix.count)continue;
-    scene.remove(batch);
+    world.remove(batch);
     batch.dispose();
-    roadBatches.delete(key);
+    batches.delete(key);
   }
   const local=new THREE.Matrix4();
   for(const [key,{col,row,parts}] of groups){
     if(parts.length<3)continue;
-    let batch=roadBatches.get(key);
+    let batch=batches.get(key);
     if(!batch){
       const {geometry,material}=parts[0];
       let shape=roadBatchShapes.get(geometry);
@@ -8161,8 +8163,8 @@ function rebuildRoadBatches(){
       batch.position.set((col+.5)*width-MAP_EDGE_X,0,(row+.5)*width-MAP_EDGE_Z);
       batch.name='road-paving';
       batch.frustumCulled=batch.castShadow=batch.receiveShadow=true;
-      roadBatches.set(key,batch);
-      scene.add(batch);
+      batches.set(key,batch);
+      world.add(batch);
     }
     batch.count=parts.length;
     parts.forEach((part,i)=>{
@@ -8175,7 +8177,7 @@ function rebuildRoadBatches(){
     });
     batch.instanceMatrix.needsUpdate=true;
   }
-  roadsDirty=false;
+  if(batches===roadBatches)roadsDirty=false;
 }
 function sync(){
 refreshLandscape();
@@ -8652,6 +8654,12 @@ const recordFrame=createFpsCounter();
 let previousFrame=performance.now();
 (function animate(){requestAnimationFrame(animate);
 const now=performance.now(),seconds=now*.001;
+if(activeVisit){
+  edgeMouse=null;previousFrame=now;
+  activeVisit.frame(seconds);
+  recordFrame(now);
+  return;
+}
 updateEdgePan(Math.min((now-previousFrame)*.001,.05));
 previousFrame=now;
 TownRoads.tick(seconds);
@@ -8679,25 +8687,26 @@ updateStarterGuideCue(roadLongPressTriggered||mapPointerDown?.fromGoal?mapPointe
 showStarterFinish()})();
 }
 // 玄関はローカルの +Z。Y軸の正回転順に、敷地の各辺に接する道路を数える。
-function roadContacts(i,b){
+function roadContacts(i,b,grid=state.grid){
+const road=index=>grid[index]?.id==='road';
 const row=Math.floor(i/MAP_COLS),col=i%MAP_COLS;
 const counts=[0,0,0,0];
 if(i<0||row+b.rows>MAP_ROWS||col+b.cols>MAP_COLS)return counts;
 for(let c=col;c<col+b.cols;c++){
-if(row+b.rows<MAP_ROWS&&isRoad((row+b.rows)*MAP_COLS+c))counts[0]++;
-if(row>0&&isRoad((row-1)*MAP_COLS+c))counts[2]++;
+if(row+b.rows<MAP_ROWS&&road((row+b.rows)*MAP_COLS+c))counts[0]++;
+if(row>0&&road((row-1)*MAP_COLS+c))counts[2]++;
 }
 for(let r=row;r<row+b.rows;r++){
-if(col+b.cols<MAP_COLS&&isRoad(r*MAP_COLS+col+b.cols))counts[1]++;
-if(col>0&&isRoad(r*MAP_COLS+col-1))counts[3]++;
+if(col+b.cols<MAP_COLS&&road(r*MAP_COLS+col+b.cols))counts[1]++;
+if(col>0&&road(r*MAP_COLS+col-1))counts[3]++;
 }
 return counts;
 }
 function hasAdjacentRoad(i,b){
 return roadContacts(i,b).some(Boolean);
 }
-function faceEntranceToRoad(group,i,spec){
-const counts=roadContacts(i,spec);
+function faceEntranceToRoad(group,i,spec,grid=state.grid){
+const counts=roadContacts(i,spec,grid);
 const longest=Math.max(...counts);
 // 同数なら固定順で決め、再読み込みや増築でも向きを揃える。
 if(longest){
@@ -9286,21 +9295,45 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySele
 document.getElementById('reset').addEventListener('click',()=>{if(!confirm(townCloud?.active()?'アカウントの街を最初からにしますか？ クラウドにも反映されます。':'ゲストの街とセーブデータを最初からにする？'))return;saveWritable=true;applyTownSave(JSON.parse(blankTownSnapshot()));refreshSwitchedTown();save(false);toast('新しい街をスタート！')});
 bindTradeCenter();bindLandExpansion();
 rebuildLandMask();load();starterGuideOpen=state.starterGuide==='active';update();init3D();save(false);
-// Strip the city down to a display-only map. Never share the save or player inventory.
+// Viewers never switch the active town or call its save, sync or placement paths.
+const visitMap=window.TownVisit?.create({buildings:BUILDINGS,industry:PRODUCTION_FACILITIES,residentialLevel,seededRandom});
 function townVisitLayout(){
-const industry=new Set(BUILDING_CATEGORIES.find(category=>category.name==='産業').ids);
-const layout=Array(TOTAL).fill('0');
-state.grid.forEach((cell,i)=>{
-if(!cell||cell.id==='occupied')return;
-if(cell.id==='road'){layout[i]='1';return;}
-const b=BUILDINGS.find(spec=>spec.id===cell.id);
-if(!b)return;
-const color=RESIDENTIAL_LEVELS[b.id]?(residentialLevel(cell)===0?'3':'2'):b.leisureCost?'6':industry.has(b.id)?'4':'5';
-for(let row=0;row<b.rows;row++){
-layout.fill(color,i+row*MAP_COLS,i+row*MAP_COLS+b.cols);
+  if(!visitMap)throw Error('見学機能を読み込めなかったよ。ページを再読み込みしてね。');
+  return visitMap.encode(state.grid);
 }
-});
-return {layout:layout.join(''),cols:MAP_COLS,rows:MAP_ROWS};
+function startTownVisit(data,surface,onError){
+  const previousOverview=overview;
+  function restore(){
+    setMapOverview(previousOverview);
+    renderer.render(scene,camera);
+  }
+  const options={
+    data,surface,renderer,scene,landscapeBatches,spacing:CELL_SPACING,buildings:BUILDINGS,
+    detail:updateMapDetail,batch:rebuildRoadBatches,
+    shared:()=>new Set([...houseShapes.values(),...plantShapes.values(),...facilityShapes.values()]),
+    facade(cell){
+      const catalog=homeCatalog(cell.id),design=catalog?.byId.get(homeDesignId(cell));
+      return design&&catalog.resolve?.(design,homePattern(cell));
+    },
+    model(i){
+      const cell=data.grid[i];
+      if(cell.id==='road')return makeRoad(i,data.grid);
+      const mesh=makePlacedBuilding(cell,i);
+      const spec=roadFacingBuildings.get(cell.id);
+      if(spec&&residentialLevel(cell)>0)faceEntranceToRoad(mesh,i,spec,data.grid);
+      return mesh;
+    }
+  };
+  let view;
+  try{view=window.TownVisitView.create(options);}
+  catch(e){restore();throw e;}
+  activeVisit={frame(seconds){
+    try{view.frame(seconds);}catch(e){onError();}
+  }};
+  return {...view,close(){
+    activeVisit=null;
+    try{view.dispose();}finally{restore();}
+  }};
 }
 document.getElementById('toggleGuestResources').addEventListener('click',()=>{
 if(!guestModeAvailable)return;
@@ -9324,7 +9357,8 @@ townCloud=window.createTownCloud({snapshot:()=>saveWritable?townSnapshot():null,
   market:friendTrade,canTrade:()=>saveWritable&&activeTradeCenter()&&!guestInfiniteResourcesEnabled(),applyTrade:applyFriendTrade});
 townCloud.start();
 }else updateGuestAvailability(true);
-if(typeof window.setupTownFriends==='function')window.setupTownFriends(()=>townCloud?.friendSession(),townVisitLayout);
+if(typeof window.setupTownFriends==='function')window.setupTownFriends(()=>townCloud?.friendSession(),townVisitLayout,window,
+  {decode:visitMap?.decode,start:startTownVisit,exit:()=>setMenuOpen(false)});
 if(friendTrade&&window.setupFriendTrade)window.setupFriendTrade({
   market:friendTrade,town:()=>state,cloud:townCloud,active:activeTradeCenter,developer:developerResourcesEnabled
 });

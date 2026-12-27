@@ -5,6 +5,7 @@ const fs=require('node:fs');
 const fire=require('firebase/firestore');
 const {initializeTestEnvironment,assertSucceeds,assertFails}=require('@firebase/rules-unit-testing');
 require('../friends.js');
+require('../town-visit.js');
 
 (async()=>{
 const env=await initializeTestEnvironment({projectId:'demo-et3d-friends',firestore:{rules:fs.readFileSync('firestore.rules','utf8')}});
@@ -61,12 +62,26 @@ try{
  await assertFails(b.town('alice'));
  await assertSucceeds(b.accept('alice~bob'));
  assert.equal((await b.town('alice')).layout,city.layout);
+ const visits=TownVisit.create({buildings:[{id:'house',cols:2,rows:2}],industry:new Set(),
+   residentialLevel:item=>item.residentialLevel,seededRandom:()=>()=>0});
+ const grid=[{id:'house',houseDesign:'coast',housePattern:'B',residentialLevel:4},{id:'occupied'},
+   {id:'road',roadStyle:'sakura'}];
+ const publicTown=visits.encode(grid);
+ await assertSucceeds(a.publish(publicTown));
+ const snapshot=await b.town('alice');
+ assert.deepEqual(Object.keys(snapshot).sort(),['cols','layout','rows','updatedAt']);
+ const visit=visits.decode(snapshot);
+ assert.equal(visit.grid[0].houseDesign,'coast');
+ assert.equal(visit.grid[2].roadStyle,'sakura');
+ await assertFails(b.publish({...publicTown,inventory:{coin:5}}));
+ await assertFails(fire.deleteDoc(ref(bob,'visitableTowns','alice')));
+ await assertFails(fire.setDoc(ref(bob,'visitableTowns','alice'),{...publicTown,updatedAt:fire.serverTimestamp()}));
  await assertFails(c.town('alice'));
  await assertSucceeds(fire.setDoc(ref(alice,'saves','alice'),{private:'example'}));
  await assertFails(fire.getDocFromServer(ref(bob,'saves','alice')));
  await assertSucceeds(a.hide());
  assert.equal(await b.town('alice'),null);
- await assertSucceeds(a.publish(city));
+ await assertSucceeds(a.publish(publicTown));
  await assertSucceeds(b.remove('alice~bob'));
  await assertFails(b.town('alice'));
  console.log('Friend code privacy, requests, recipient-only approval, authorized visits, unpublish/revoke, and isolated saves validated.');
