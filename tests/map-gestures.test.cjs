@@ -17,7 +17,7 @@ function map(overrides={}){
   const state={selected:'bulldozer'};
   const context={canvas,document,window,state,placementPreview:null,previewGesture:null,
     mapPointerDown:null,cameraPanActive:false,edgeMouse:null,trackEdgeMouse(){},
-    cancelPreviewGesture(){},handleMapTap:(x,y)=>taps.push([x,y]),...overrides};
+    homeMarkers:{tap:()=>false},cancelPreviewGesture(){},handleMapTap:(x,y)=>taps.push([x,y]),...overrides};
   vm.runInNewContext(game.match(/^const MAP_DRAG_THRESHOLD=.*$/m)[0]+
     section('let roadLongPressTimer=',"window.addEventListener('resize'"),context);
   return {canvas,document,window,taps,context};
@@ -113,6 +113,19 @@ test('a held roof wins over the ground behind it and release does not move the p
   assert.deepEqual(m.starts,[0]);
   assert.deepEqual(m.positions,[]);
   assert.deepEqual(m.taps,[]);
+});
+
+test('a home arrow consumes just its own tap, never a drag, pinch or long press',()=>{
+  const m=buildingMap(),hits=[];
+  m.context.homeMarkers.tap=(x,y)=>{hits.push([x,y]);return true;};
+  m.canvas.send('pointerdown');m.document.send('pointerup');m.canvas.send('click');
+  m.canvas.send('pointerdown');m.document.send('pointerup',{clientX:150});
+  m.canvas.send('pointerdown');m.canvas.send('pointerdown',{pointerId:2,isPrimary:false});
+  m.document.send('pointerup');
+  m.canvas.send('pointerdown');m.wait();m.document.send('pointerup');
+  assert.deepEqual(hits,[[90,60]]);
+  assert.deepEqual(m.taps,[]);
+  assert.deepEqual(m.starts,[0]);
 });
 
 test('short tap stays a tap and camera gestures, interruptions and active tools suppress held moves',()=>{

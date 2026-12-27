@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=residence-badge-20261227">
+<link rel="stylesheet" href="style.css?v=home-upgrade-20261227">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -396,6 +396,12 @@
     <button id="confirmLandExpansion" class="action" type="submit" disabled>8×8マスを解放する</button>
   </form>
 </dialog>
+<div id="homeUpgradeMarkers" hidden></div>
+<template id="homeUpgradeTemplate">
+  <button type="button" class="civic-marker" aria-haspopup="dialog" aria-controls="actionConfirm">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="white" d="M12 2 1 13h7v9h8v-9h7Z"/></svg>
+  </button>
+</template>
 <button id="residenceGift" class="civic-marker" type="button" hidden aria-label="市長の邸宅で新しい実績を見る" aria-controls="achievementDialog" aria-haspopup="dialog">
   <svg viewBox="0 0 40 40" aria-hidden="true">
     <path d="M12 17 6 36l7-3 3 5 4-15 4 15 3-5 7 3-6-19Z" fill="#e85544" stroke="#972d32" stroke-width="1.5"/>
@@ -759,6 +765,6 @@
 <script src="mega-tower-designs.js?v=mega-towers-20261225"></script>
 <script src="road-designs.js?v=road-signals-20261223"></script>
 <script src="city-stats.js?v=city-stats-20261225"></script>
-<script src="game.js?v=residence-badge-20261227"></script>
+<script src="game.js?v=home-upgrade-20261227"></script>
 </body>
 </html>

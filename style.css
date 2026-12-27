@@ -662,6 +662,11 @@ button.secondary{background:#e9eff4;color:#536273}
 }
 
 /* 町役場と街ごとの実績 */
+#homeUpgradeMarkers{position:fixed;inset:0;z-index:2;pointer-events:none}
+#homeUpgradeMarkers button{pointer-events:none}
+#homeUpgradeMarkers svg{background:linear-gradient(#21b86a,#098145);border-color:#edffda}
+#homeUpgradeMarkers button[data-ready="false"] svg{background:linear-gradient(#ffab32,#d75b06);border-color:#fff4cc}
+#homeUpgradeMarkers button::after{border-top-color:#fff}
 .civic-marker{position:fixed;left:0;top:0;z-index:3;width:44px;height:44px;padding:6px;border:0;border-radius:50%;background:transparent;cursor:pointer;touch-action:manipulation}
 .civic-marker svg{display:block;width:32px;height:32px;padding:2px;border:2px solid #fff6c5;border-radius:50%;background:linear-gradient(#fff9ce,#ffcf62);box-shadow:0 2px 5px #45240c55}
 .civic-marker::after{content:"";position:absolute;left:17px;bottom:2px;border:5px solid transparent;border-bottom:0;border-top:5px solid #fff1aa}

@@ -2335,6 +2335,20 @@ remaining-=quantity;
 }
 return cost;
 }
+// Unopened homes use the same seeded draw as the details panel. Never save a
+// roll just to show a marker, and discard previews when the town unlocks items.
+const housingPreviews=new WeakMap();
+function previewHousingCost(item,b,target){
+  const next=RESIDENTIAL_LEVELS[b.id][target-1];
+  if(!next||state.level<next.playerLevel)return null;
+  if(item.nextUpgradeCost)return residentialUpgradeCost(item,b,target);
+  const cached=housingPreviews.get(item);
+  if(cached?.target===target&&cached.level===state.level)return cached.cost;
+  const ordinary=rollHousingMaterials(item,b,target,next);
+  const cost=housingCostWithExtras(ordinary,b,target);
+  housingPreviews.set(item,{level:state.level,target,cost});
+  return cost;
+}
 function residentialUpgradeCost(item,b,target,remember=false){
 const next=RESIDENTIAL_LEVELS[b.id][target-1];
 if(!item.nextUpgradeCost){
@@ -2342,10 +2356,13 @@ if(!remember||state.level<next.playerLevel)return null;
 item.nextUpgradeCost=rollHousingMaterials(item,b,target,next);
 save(false);
 }
+return housingCostWithExtras(item.nextUpgradeCost,b,target);
+}
+function housingCostWithExtras(ordinary,b,target){
 const highTech=HIGH_TECH_BY_HOUSING[b.id];
-if(!highTech)return item.nextUpgradeCost;
+if(!highTech)return ordinary;
 const token=target===1?'smart_core':FUTURE_UPGRADE_ITEM[b.id];
-return {...item.nextUpgradeCost,[token]:1,[highTech]:target};
+return {...ordinary,[token]:1,[highTech]:target};
 }
 function developerResourcesEnabled(){return townCloud?.developerResourcesEnabled?.()===true;}
 // Guest opt-in is local to this page; never store the flag or synthetic balances.
@@ -4237,6 +4254,8 @@ const garbage=calculateGarbageSupply();const garbageSummary=document.getElementB
 const sewage=calculateSewageSupply();const sewageSummary=document.getElementById('sewageSupplySummary');if(sewageSummary)sewageSummary.textContent='下水：処理済み需要 '+sewage.servedDemand+' / '+sewage.totalDemand+'（処理能力 '+sewage.capacity+'）';
 const satisfaction=calculateResidentSatisfaction({water,power,police,sewage,health,fire,garbage});
 leisure=TownLeisure.summarize(water.homes,state.grid,MAP_COLS);
+homeMarkers.refresh({waterCapacity:water,powerCapacity:power,policeCapacity:police,sewageCapacity:sewage,
+  healthCapacity:health,fireCapacity:fire,garbageCapacity:garbage});
 updateMissions(satisfaction);
 updateAchievements();
 residenceAnchor=newAchievements.length?state.grid.findIndex(item=>item?.id==='mayor_residence'):-1;
@@ -8270,6 +8289,115 @@ refreshSewageIndicators();
 updateMoveHighlight();
 refreshResidentialServiceStatus();
 }
+// Only project homes whose materials are complete. Keep expensive supply checks
+// in update(), using its city-wide results even when hundreds of homes qualify.
+function createHomeMarkers(){
+  const layer=document.getElementById('homeUpgradeMarkers');
+  const template=document.getElementById('homeUpgradeTemplate');
+  const civic=[[mayorGift,officeScreen],[bankGift,bankScreen],[salesGift,salesScreen],[residenceGift,residenceScreen]];
+  const candidates=[],pool=[];
+  let count=0,dirty=true,point,box,civicMask=0;
+  function invalidate(){dirty=true;}
+  function refresh(supplies){
+    candidates.length=0;
+    state.grid.forEach((item,anchor)=>{
+      if(!RESIDENTIAL_LEVELS[item?.id])return;
+      const b=roadFacingBuildings.get(item.id),target=residentialLevel(item)+1;
+      const cost=previewHousingCost(item,b,target);
+      if(!cost||!canPay(cost))return;
+      const next=RESIDENTIAL_LEVELS[item.id][target-1];
+      const {canUpgrade}=checkResidentialUpgrade(anchor,target,next,cost,b,supplies);
+      candidates.push({anchor,item,target,canUpgrade,name:b.name});
+    });
+    candidates.sort((a,b)=>Number(b.canUpgrade)-Number(a.canUpgrade));
+    invalidate();
+  }
+  function blocked(){
+    return activeVisit||state.selected||placementPreview||restrictedStarterStep!==null;
+  }
+  function open(pin){
+    const home=pin.home;
+    if(blocked()||layer.hidden||pin.button.hidden||state.grid[home.anchor]!==home.item||
+       residentialLevel(home.item)+1!==home.target)return false;
+    closeLeisureDetails();
+    setMenuOpen(false);
+    showResidentialDetails(home.anchor);
+    return true;
+  }
+  // Let the map own pointer gestures. A drag or pinch starting on an arrow
+  // must still move the camera. Keyboard activation uses the actual button.
+  function tap(x,y){
+    if(layer.hidden||blocked())return false;
+    for(let i=0;i<count;i++){
+      const pin=pool[i];
+      if(Math.hypot(x-pin.x,y-(pin.y-11))<=22)return open(pin);
+    }
+    return false;
+  }
+  function overlaps(x,y){
+    for(const [button,p] of civic){
+      if(!button.hidden&&Math.abs(x-p.x)<44&&Math.abs(y-p.y)<44)return true;
+    }
+    for(let i=0;i<count;i++){
+      if(Math.abs(x-pool[i].x)<44&&Math.abs(y-pool[i].y)<44)return true;
+    }
+    return false;
+  }
+  function newPin(){
+    const button=template.content.firstElementChild.cloneNode(true);
+    const pin={button};
+    button.addEventListener('click',()=>open(pin));
+    layer.appendChild(button);
+    return pin;
+  }
+  function position(){
+    if(!candidates.length||blocked()){
+      if(!layer.hidden)layer.hidden=true;
+      return;
+    }
+    // Tax and sales markers can change asynchronously with a stationary camera.
+    let mask=0;
+    for(let i=0;i<civic.length;i++)if(!civic[i][0].hidden)mask|=1<<i;
+    if(!dirty&&!layer.hidden&&mask===civicMask)return;
+    civicMask=mask;
+    dirty=false;
+    point??=new THREE.Vector3();
+    box??=new THREE.Box3();
+    const previous=count;
+    count=0;
+    for(const home of candidates){
+      const m=meshes[home.anchor];
+      if(!m?.visible)continue;
+      if(m.scale.x<m.userData.targetScale-.005)dirty=true;
+      // The renderer has updated world matrices. Cache height per building
+      // model, compensating for its temporary construction animation scale.
+      m.userData.upgradeTop??=(box.setFromObject(m).max.y-m.position.y)/m.scale.y;
+      point.copy(m.position);
+      point.y+=m.userData.upgradeTop*m.scale.y;
+      point.project(camera);
+      if(point.z < -1||point.z>1||Math.abs(point.x)>1||Math.abs(point.y)>1)continue;
+      const x=Math.round((1+point.x)*innerWidth/2),y=Math.round((1-point.y)*innerHeight/2);
+      if(overlaps(x,y))continue;
+      const pin=pool[count++]??=newPin();
+      const button=pin.button;
+      if(pin.home!==home){
+        pin.home=home;
+        button.dataset.ready=String(home.canUpgrade);
+        button.setAttribute('aria-label',home.name+' Lv.'+home.target+' の建材がそろいました。'+
+          (home.canUpgrade?'建設・アップグレードを確認':'不足している条件を確認'));
+      }
+      if(pin.x!==x||pin.y!==y){
+        pin.x=x;pin.y=y;
+        button.style.transform='translate('+x+'px,'+y+'px) translate(-50%,-75%)';
+      }
+      if(button.hidden)button.hidden=false;
+    }
+    for(let i=count;i<previous;i++)pool[i].button.hidden=true;
+    if(layer.hidden)layer.hidden=false;
+  }
+  return {refresh,position,invalidate,tap};
+}
+const homeMarkers=createHomeMarkers();
 // Sample the game's existing render loop. Keep this browser preference out of town saves.
 function createFpsCounter(){
   const key='english-town-3d-show-fps';
@@ -8315,7 +8443,8 @@ const el=document.getElementById('world'),w=el.clientWidth,h=el.clientHeight;sce
 const initialDistance=Math.hypot(12,14,15),initialAzimuth=Math.atan2(12,15);
 camera.position.setFromSphericalCoords(initialDistance,THREE.MathUtils.degToRad(90-45),initialAzimuth);
 renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(w,h);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;el.appendChild(renderer.domElement);
-controls=new THREE.OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.minDistance=6;controls.maxDistance=220;
+controls=new THREE.OrbitControls(camera,renderer.domElement);controls.addEventListener('change',homeMarkers.invalidate);
+controls.enableDamping=true;controls.minDistance=6;controls.maxDistance=220;
 // OrbitControls measures its polar angle from straight above the map.
 controls.minPolarAngle=THREE.MathUtils.degToRad(90-80);
 controls.maxPolarAngle=THREE.MathUtils.degToRad(90-30);
@@ -8677,7 +8806,7 @@ return;
 }
 clearMapPress();
 if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>MAP_DRAG_THRESHOLD)return;
-handleMapTap(e.clientX,e.clientY);
+if(!homeMarkers.tap(e.clientX,e.clientY))handleMapTap(e.clientX,e.clientY);
 }
 document.addEventListener('pointerup',e=>{
 trackEdgeMouse(e);
@@ -8693,7 +8822,7 @@ edgeMouse=null;
 if(previewGesture?.id===e.pointerId||mapPointerDown?.id===e.pointerId)cancelMapGesture();
 },true);
 window.addEventListener('blur',()=>{edgeMouse=null;cancelMapGesture();});
-window.addEventListener('resize',()=>{const ww=el.clientWidth,hh=el.clientHeight;camera.aspect=ww/hh;camera.updateProjectionMatrix();renderer.setSize(ww,hh)});
+window.addEventListener('resize',()=>{homeMarkers.invalidate();const ww=el.clientWidth,hh=el.clientHeight;camera.aspect=ww/hh;camera.updateProjectionMatrix();renderer.setSize(ww,hh)});
 sync();
 const recordFrame=createFpsCounter();
 let previousFrame=performance.now();
@@ -8729,6 +8858,7 @@ positionMayorGift();
 if(newAchievements.length&&residenceAnchor>=0)positionCivicMarker(residenceGift,residenceAnchor,true,residenceScreen);
 if(bankReady)positionCivicMarker(bankGift,bankAnchor,bankReady,bankScreen);
 if(salesReady)positionCivicMarker(salesGift,salesAnchor,salesReady,salesScreen);
+homeMarkers.position();
 positionRoadPins();
 updateStarterGuideCue(roadLongPressTriggered||mapPointerDown?.fromGoal?mapPointerDown:null);
 showStarterFinish()})();
@@ -8816,13 +8946,13 @@ sync();update();
 toast(building.name+'がLv.'+target+'になったよ！');
 return true;
 }
-function checkResidentialUpgrade(anchor,target,next,cost,b){
+function checkResidentialUpgrade(anchor,target,next,cost,b,supplies){
 const applicable=UPGRADE_SERVICES.filter(service=>service.level<=target);
 const required=applicable.filter(service=>infrastructureUnlocked(service.capacityKey));
 const locked=applicable.filter(service=>!infrastructureUnlocked(service.capacityKey));
 const missing=required.filter(({capacityKey,coverageType})=>{
 // 全住宅で、昇級先の必須インフラが現在の需要を満たすか確認する。
-const supply=calculateDemandSupply(capacityKey,coverageType);
+const supply=supplies?.[capacityKey]??calculateDemandSupply(capacityKey,coverageType);
 return !supply.servedAnchors.has(anchor);
 });
 const levelReady=state.level>=next.playerLevel;

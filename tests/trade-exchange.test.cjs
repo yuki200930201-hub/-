@@ -45,14 +45,14 @@ for(const [level,expected] of [[29,[]],[30,['smart_core']],[42,['smart_core']],[
 const section=(start,end)=>game.slice(game.indexOf(start),game.indexOf(end,game.indexOf(start)));
 const state={level:1};
 let saves=0;
-const {getCost,buildings,levels}=vm.runInNewContext([
+const {getCost,buildings,levels,previewHousingCost}=vm.runInNewContext([
   read('production-data.js'),read('high-tech-data.js'),read('leisure.js'),
   section('const FUTURE_UPGRADE_ITEM=','function initialMaterials('),
   section('const BUILDINGS=','const ROAD='),requirements,
   section('function seededRandom(','function terrainNoise('),
   section('function materialUnlockLevel(','function canPay('),
   section('function rollHousingMaterials(','function developerResourcesEnabled('),
-  '({getCost:residentialUpgradeCost,buildings:BUILDINGS,levels:RESIDENTIAL_LEVELS})'
+  '({getCost:residentialUpgradeCost,previewHousingCost,buildings:BUILDINGS,levels:RESIDENTIAL_LEVELS})'
 ].join('\n'),{TRADE_EXCHANGE:x,state,save:()=>saves++});
 const fixed={
   future_home:['insulated_glass','smart_core'],
@@ -69,9 +69,14 @@ for(const [id,counts] of Object.entries(totals)){
     const target=i+1,item={seed:37},before=saves;
     state.level=levels[id][i].playerLevel-1;
     assert.equal(getCost(item,building,target,true),null);
+    assert.equal(previewHousingCost(item,building,target),null);
     state.level++;
+    const preview=plain(previewHousingCost(item,building,target));
+    assert.deepEqual(item,{seed:37});
+    assert.equal(saves,before);
     assert.equal(getCost(item,building,target),null);
     const cost=plain(getCost(item,building,target,true));
+    assert.deepEqual(preview,cost);
     const ordinary=plain(item.nextUpgradeCost);
     assert.equal(Object.values(ordinary).reduce((sum,n)=>sum+n,0),units);
     for(const [key,n] of Object.entries(ordinary)){
@@ -83,6 +88,7 @@ for(const [id,counts] of Object.entries(totals)){
     assert.deepEqual(cost,{...ordinary,...extra});
     const restored=plain(item);
     state.level=80;
+    assert.deepEqual(plain(previewHousingCost(restored,building,target)),cost);
     assert.deepEqual(plain(getCost(restored,building,target,true)),cost);
     assert.equal(saves,before+1);
   });
