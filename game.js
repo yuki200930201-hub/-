@@ -199,14 +199,17 @@ const UPGRADE_SERVICES=[
 {level:5,label:'医療',capacityKey:'healthCapacity',coverageType:'health'}
 ];
 const FACTORY_MIN={iron:1,wood:1,plastic:1,seed:1,ore:2,chemicals:2,textile:2,seasoning:2,glass:3,fertilizer:3,electronic_parts:3};
-const FACTORY_CHOICES=[0,3,3,4,4,5];
+const FACTORY_CHOICES=[0,3,4,4,5,6];
+const FACTORY_COINS=[0,1,1,2,2,3];
+// Materials scale with steps above the minimum. Coins use the absolute tier.
+const FACTORY_YIELD=[1,2,3,5,7];
 const FACTORY_PREF='english-town-factory-tier';
 let factoryTier=1;
 try{
 const savedTier=Number(localStorage.getItem(FACTORY_PREF));
 if(Number.isInteger(savedTier)&&savedTier>=1&&savedTier<=5)factoryTier=savedTier;
 }catch{}
-function factoryYield(k,tier){return tier-FACTORY_MIN[k]+1;}
+function factoryYield(k,tier){return FACTORY_YIELD[tier-FACTORY_MIN[k]];}
 function setFactoryTier(tier){
 factoryTier=tier;
 try{localStorage.setItem(FACTORY_PREF,String(tier));}catch{}
@@ -225,6 +228,11 @@ btn.textContent='★'+tier;
 const count=document.createElement('small');
 count.textContent=btn.disabled?'対象外':'＋'+factoryYield(k,tier)+'個';
 btn.append(count);
+if(!btn.disabled){
+  const coins=document.createElement('small');
+  coins.textContent='🪙＋'+FACTORY_COINS[tier];
+  btn.append(coins);
+}
 btn.addEventListener('click',()=>{
 if(state.activeMaterial!==k||activeProductionFacility()!=='factory'||tier<FACTORY_MIN[k]||tier===factoryTier)return;
 setFactoryTier(tier);
@@ -2535,7 +2543,7 @@ function openAcquisitionSource(k){
   if(activeProductionFacility()!==source.facility)return;
   const unlocked=state.level>=level;
   document.getElementById('productionStatus').textContent=!unlocked?source.label+'は街Lv.'+level+'で解放されるよ。':
-    k==='coin'?'工場の英単語クイズで正解するとコインを1枚もらえるよ。':source.label+'の入手先だよ。';
+    k==='coin'?'工場の英単語クイズで正解すると難易度に応じてコインを1〜3枚もらえるよ。':source.label+'の入手先だよ。';
   if(unlocked&&source.mode==='quiz'){chooseMaterial(source.product);return;}
   const product=document.querySelector('#productionChoices [data-product="'+source.product+'"]');
   if(product){
@@ -9362,7 +9370,7 @@ state.current.material=k;
 }
 state.answered=false;
 document.getElementById('speak').disabled=false;
-document.getElementById('quizHint').textContent=long?'生産：'+MATERIALS[k].name+' ｜ 正解で建材 ＋'+level.reward+'個':'正解で'+MATERIALS[k].name+' ＋'+factoryYield(k,state.current.tier)+'個、コイン ＋1枚';
+document.getElementById('quizHint').textContent=long?'生産：'+MATERIALS[k].name+' ｜ 正解で建材 ＋'+level.reward+'個':'正解で'+MATERIALS[k].name+' ＋'+factoryYield(k,state.current.tier)+'個、コイン ＋'+FACTORY_COINS[state.current.tier]+'枚';
 document.getElementById('factoryQuizContent').classList.toggle('reading-quiz',long);
 document.getElementById('quizHeading').textContent=long?'📖 長文穴埋め ｜ '+level.label+'目安 ｜ '+source:'英単語 No.'+state.current.number+' ｜ 難易度 '+state.current.tier+'/5';
 document.getElementById('quizPrompt').textContent=due?(long?'復習｜もう一度、空欄に入る語句を選ぼう。':'復習｜この英語の意味はどれ？'):long?'英文を読んで、空欄に入る語句を選ぼう。':'この英語の意味はどれ？';
@@ -9404,8 +9412,8 @@ MayorMissions.recordAnswer(state.missions,ok,level?.key);
 if(!long&&ok)MayorMissions.measureWords(state.missions,state.mastery,WORDS_PER_TIER,corrected?[state.current.number]:[]);
 document.querySelectorAll('#answers .answer').forEach(b=>{b.disabled=true;if(b.textContent===state.current[1])b.classList.add('correct');});
 if(ok){
-state.solved++;changeResource(k,amount);if(!long)changeResource('coin',1);
-document.getElementById('feedback').textContent=long?'🎉 正解！ '+MATERIALS[k].name+' を'+amount+'個作ったよ。':'🎉 正解！ '+state.current[0]+' = '+state.current[1]+'　'+MATERIALS[k].name+' +'+amount+'、コイン +1をゲット！';
+state.solved++;changeResource(k,amount);if(!long)changeResource('coin',FACTORY_COINS[tier]);
+document.getElementById('feedback').textContent=long?'🎉 正解！ '+MATERIALS[k].name+' を'+amount+'個作ったよ。':'🎉 正解！ '+state.current[0]+' = '+state.current[1]+'　'+MATERIALS[k].name+' +'+amount+'、コイン +'+FACTORY_COINS[tier]+'枚をゲット！';
 }else{btn.classList.add('wrong');document.getElementById('feedback').textContent='おしい！ 正解は「'+state.current[1]+'」だよ。'+(long?'同じ級で':'同じ難易度で')+'3問解いたあとに復習しよう！';}
 if(!long){
 const level=wordLevel(state.current.number);
