@@ -16,7 +16,7 @@ const lawn=0x80b42b,leaf=0x5c9d26,dark=0x357c27,pink=0xff7897,blush=0xffbbbf,wat
 const sides=[-1,1];
 
 // All dimensions are in a 2×2 local square, with ground at 0 and entrance at +Z.
-function structure(id,level,{block,part,cube,ball,bush,tree,flowers}){
+function structure(id,level,{block,part,cube,ball,bush,tree,flowers,windowGlass}){
   const count=floors[level],top=at(count),last=level===5;
   function extrude(path){
     return new THREE.ExtrudeGeometry(path,{depth:1,bevelEnabled:false,curveSegments:3}).rotateX(-Math.PI/2);
@@ -78,7 +78,7 @@ function structure(id,level,{block,part,cube,ball,bush,tree,flowers}){
     block(0,base+.311,.565,.62,.045,.328,wood);
     for(const s of sides){
       block(s*.252,base,.659,.049,.321,.045,wood);
-      block(s*.094,base+.02,.616,.168,.273,.023,0xffbe4e);
+      block(s*.094,base+.02,.616,.168,.273,.023,windowGlass(0xffbe4e));
       block(s*.031,base+.087,.631,.011,.094,.018,ivory);
       flowers(s*.544,base,.839,.491);
       if(id==='sakura'&&last)cherry(s*.773,base,.667,.509);
@@ -90,7 +90,7 @@ function structure(id,level,{block,part,cube,ball,bush,tree,flowers}){
   // One storey. A recessed facade leaves an open patio on the floor below it.
   function wing(f,x,w,front=.425,shape=soft,balcony=true){
     const y=at(f),d=front+.739,z=front-d/2;
-    slab(x,y,z,w,pitch-.035,d,f%3===0?shade:glass,shape);
+    slab(x,y,z,w,pitch-.035,d,f%3===0?windowGlass(shade,0x4cbdb3):windowGlass(glass,0xf5b964),shape);
     for(const s of sides){
       block(x+s*w*.235,y,front,.019,pitch-.036,.023,frame);
       block(x+s*w*.214,y,-.739,.022,pitch-.036,.024,frame);

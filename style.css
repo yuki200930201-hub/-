@@ -2,7 +2,7 @@
 *{box-sizing:border-box}
 html,body{width:100%;height:100%;min-height:100%;margin:0;overflow:hidden}
 body{background:#a9e0fb;color:var(--ink);font-family:"M PLUS Rounded 1c",sans-serif}
-#world{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;overflow:hidden;background:linear-gradient(#a9e0fb,#e7f8ff);touch-action:none}
+#world{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;overflow:hidden;background:linear-gradient(var(--sky-top,#a9e0fb),var(--sky-bottom,#e7f8ff));touch-action:none}
 #world canvas{display:block;width:100%;height:100%;outline:none}
 body[data-focus-category]:not(.touring) #world{background:#f8f9fa}
 body[data-focus-category]:not([data-focus-category="住宅"]) #homeUpgradeMarkers,
@@ -19,6 +19,23 @@ body[data-focus-category]:not([data-focus-category="行政"])>.civic-marker{filt
 .display-toggles button span{display:inline-block;padding:3px 6px;border-radius:7px;background:#53697c;color:#fff}
 .display-toggles button[aria-pressed="true"]{background:#e2f8ec;border-color:#8fc9a9}
 .display-toggles button[aria-pressed="true"] span{background:#167149}
+.town-time{margin-bottom:13px;padding-bottom:12px;border-bottom:1px solid #dce6ec;color:#35445b}
+.town-time-heading{display:flex;align-items:center;justify-content:space-between;font-size:13px;margin:0 2px 7px}
+.town-time-heading b span{margin-left:9px;padding-left:9px;border-left:1px solid #bed1dc}
+#townTimeStatus{color:#52677b;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.town-time-options{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.town-time-options label{position:relative;--accent:#196699;--ink:#196699}
+.town-time-options label:nth-child(2){--accent:#a25719;--ink:#be6414}
+.town-time-options label:nth-child(3){--accent:#975000;--ink:#c37b05}
+.town-time-options label:nth-child(4){--accent:#ad4733;--ink:#c04d34}
+.town-time-options label:nth-child(5){--accent:#414986;--ink:#4d58a6}
+.town-time-options input{position:absolute;inset:0;margin:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.town-time-options span{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:49px;border:1px solid #d5e0e7;border-radius:12px;background:#f5f9fc;font-size:12px;font-weight:800;line-height:1.2}
+.town-time-options svg{width:19px;height:19px;fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.town-time-options input:hover+span{border-color:var(--accent)}
+.town-time-options input:checked+span{color:#fff;background:var(--accent);border-color:var(--accent);--ink:#fff}
+.town-time-options input:focus-visible+span{outline:3px solid #1288bf;outline-offset:2px}
+body[data-focus-category] .town-time,body.starter-guide-guided .town-time{display:none}
 #gameHud{position:fixed;z-index:4;top:12px;left:14px;right:205px;display:flex;align-items:center;gap:12px;pointer-events:none}
 .brand{display:inline-flex;align-items:center;gap:6px;min-width:0;min-height:44px;max-width:min(45%,30rem);padding:8px 12px;border:1px solid #ffffffb8;border-radius:15px;background:#ffffffd9;backdrop-filter:blur(10px);box-shadow:0 4px 18px #40566b16;color:#96631e;font-size:17px;font-weight:800;white-space:nowrap}
 .town-name-label{display:inline-flex;min-width:0}

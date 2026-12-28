@@ -12,7 +12,9 @@ function fakeConnection(){
     town.starterGuide='paused';
     town.highestTownLevel=10;
     town.coin=5;
-    const i=71*288+143;
+    // Keep the test marker inside the opening camera view on coastal maps.
+    const row=town.land.startEdge==='north'?11:71;
+    const i=row*288+143;
     town.grid[i]={id:'trade_center',seed:1};
     town.grid[i+3*288+1]={id:'road'};
     let listener,previous,version=0,readPeers=0,watchCount=0;

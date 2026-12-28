@@ -2,9 +2,10 @@
 // The transparent, modal tour surface owns all camera input, never the map canvas.
 (function(root){
 'use strict';
-function create({data,surface,renderer,scene,landscapeBatches,spacing,buildings,model,facade,shared,batch,detail}){
+function create({data,surface,renderer,scene,landscapeBatches,spacing,buildings,model,facade,shared,batch,detail,lighting}){
   const T=root.THREE,{cols,rows,grid,anchors,bounds}=data;
   const world=new T.Scene(),camera=new T.PerspectiveCamera(44,1,.1,1500);
+  camera.layers.enable(1); // Street lamps and headlights.
   const halfX=cols*spacing/2,halfZ=rows*spacing/2;
   const specs=new Map(buildings.map(b=>[b.id,b]));
   const clamp=T.MathUtils.clamp;
@@ -14,10 +15,10 @@ function create({data,surface,renderer,scene,landscapeBatches,spacing,buildings,
   controls.minPolarAngle=T.MathUtils.degToRad(10);
   controls.maxPolarAngle=T.MathUtils.degToRad(60);
   controls.rotateSpeed=.75;
-  const sun=new T.DirectionalLight(0xfff2d6,.9);
+  const sky=new T.HemisphereLight(),sun=new T.DirectionalLight();
   sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
   sun.shadow.bias=-.00035;
-  world.add(new T.HemisphereLight(0xffffff,0x8bbd82,1.05),sun,sun.target);
+  world.add(sky,sun,sun.target);
   world.fog=new T.Fog(0xcceeff,125,340);
   const trees=[],roadBatches=new Map(),active=new Map(),animated=new Set();
   const lots=[],regions=new Map();
@@ -203,6 +204,9 @@ function create({data,surface,renderer,scene,landscapeBatches,spacing,buildings,
         if(!proxies)lot.height=new T.Box3().setFromObject(mesh).max.y-.08;
       }
       mesh.userData.buildingId=grid[i].id;mesh.userData.cellIndex=i;
+      mesh.traverse(part=>{
+        if(part.material)lighting.attach(part.material,part);
+      });
       active.set(lot,mesh);world.add(mesh);
       if(mesh.tickFacility)animated.add(mesh);
     }
@@ -249,12 +253,7 @@ function create({data,surface,renderer,scene,landscapeBatches,spacing,buildings,
     detail(distance);
     for(const tree of trees)if(tree.far)tree.copy.geometry=far?tree.far:tree.near;
     world.fog.near=Math.max(125,distance+90);world.fog.far=world.fog.near+215;
-    sun.target.position.copy(target);
-    sun.position.set(target.x+10,24,target.z+13);
-    const span=clamp(Math.ceil(distance*.6),6,24),shadow=sun.shadow.camera;
-    if(shadow.right!==span){
-      shadow.left=shadow.bottom=-span;shadow.top=shadow.right=span;shadow.updateProjectionMatrix();
-    }
+    lighting.apply(sky,sun,world.fog,target,distance);
     ocean.material.uniforms.time.value=seconds;
     TownRoads.tick(seconds);
     for(const mesh of animated)mesh.tickFacility(seconds);

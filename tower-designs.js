@@ -35,10 +35,10 @@ function resolve(design,pattern){
 }
 
 // All elevations fit inside a two-cell square. Front faces +Z before the road rotation.
-function geometry(design,level,{part,cube,block,bush,tree,flowers,finish},pattern){
+function geometry(design,level,{part,cube,block,bush,tree,flowers,finish,windowGlass=c=>c},pattern){
   const {id,wall,trim,accent,frame}=design;
   const count=floors[level],step=.536,base=.1,lobby=.615,top=base+lobby+(count-1)*step;
-  const sides=[-1,1],gold=0xffbc48,light=0xffdf85,sky=0x469bb6,iron=0x272a36;
+  const sides=[-1,1],gold=0xffbc48,light=windowGlass(0xffdf85,0xffcc72),sky=windowGlass(0x469bb6,0xffac4e),iron=0x272a36;
   const loft=id==='factory-loft',coast=id==='marina',green=id==='terrace',deco=id==='deco';
   const paris=id==='mansard',south=id==='riviera',japan=id==='maple',north=id==='fjord';
   const modern=id==='cube',red=id==='terracotta';
@@ -211,7 +211,7 @@ function geometry(design,level,{part,cube,block,bush,tree,flowers,finish},patter
     if(coast){
       if(A){wave(y);return;}
       if(B){
-        glassCurve(-.178,y,1.15,0x159ab7,trim);
+        glassCurve(-.178,y,1.15,windowGlass(0x159ab7,0x75d4ee),trim);
         block(.547,y,.534,.346,step,.17,frame);
         disc(.552,y+.28,.632,.225,trim);
         disc(.552,y+.28,.653,.166,sky);
@@ -452,7 +452,7 @@ function geometry(design,level,{part,cube,block,bush,tree,flowers,finish},patter
       if(C)for(const x of bays)hip(x,y,.452,.674,.729,.289,0xc87c45,.074);
       if(D)hip(0,y,.413,.832,.797,.247,iron,.044);
       if(E){
-        gable(0,y,-.014,1.365,.371,1.256,sky,iron);
+        gable(0,y,-.014,1.365,.371,1.256,0x469bb6,iron);
         for(let i=-2;i<=2;i++)block(i*.203,y,.631,.032,.358-Math.abs(i)*.099,.045,iron);
       }
       for(const s of sides)block(.481+s*.115,y,-.401,.044,.274,.161,iron);

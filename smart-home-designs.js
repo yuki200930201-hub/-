@@ -27,9 +27,9 @@ function resolve(design,pattern){
 
 // All models are assembled in a two-unit square with the street at +Z.
 // The game scales it to the lot and caches one vertex-coloured mesh per style / pattern / level.
-function geometry({id},level,{cube,ball,part,block,bush,tree,flowers,finish},pattern){
+function geometry({id},level,{cube,ball,part,block,bush,tree,flowers,finish,windowGlass},pattern){
   const count=floors[level],step=.48,base=.083,top=base+step*count;
-  const white=0xf7faff,ice=0xc9e5ef,ink=0x102f46,glass=0x145476,deep=0x0d405f;
+  const white=0xf7faff,ice=0xc9e5ef,ink=0x102f46,glass=windowGlass(0x145476,0x61b9e6),deep=windowGlass(0x0d405f,0xf0aa60);
   const cyan=0x10faff,aqua=0x079fbc,rail=0x53ccde,pv=0x124795,wood=0xba6426;
   const gold=0xffc058,grass=0x73ad2a,rose=0xff639c,sides=[-1,1];
   const high=level>=3,last=level===5;

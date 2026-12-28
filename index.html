@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=study-20261228">
+<link rel="stylesheet" href="style.css?v=daylight-20261228">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -51,6 +51,29 @@
       <button id="toggleFps" type="button" aria-pressed="false" aria-controls="fpsCounter">FPS表示 <span aria-hidden="true">オフ</span></button>
     </div>
     <button id="closeMenu" class="close-menu" type="button" aria-label="建築メニューを閉じる">×</button>
+  </div>
+  <div id="townTime" class="town-time" role="radiogroup" aria-labelledby="townTimeLabel" aria-describedby="townTimeStatus">
+    <div class="town-time-heading">
+      <b id="townTimeLabel">表示設定<span>時間帯</span></b>
+      <span id="townTimeStatus"></span>
+    </div>
+    <div class="town-time-options">
+      <label><input type="radio" name="townTime" value="auto" checked><span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>自動
+      </span></label>
+      <label><input type="radio" name="townTime" value="morning"><span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18M6 21h12M6 15a6 6 0 0 1 12 0M1 15h2m18 0h2M4 7l2 2m12 0 2-2M12 6V1M9 4l3-3 3 3"/></svg>朝
+      </span></label>
+      <label><input type="radio" name="townTime" value="day"><span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4"/></svg>昼
+      </span></label>
+      <label><input type="radio" name="townTime" value="evening"><span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18M6 21h12M6 15a6 6 0 0 1 12 0M1 15h2m18 0h2M4 7l2 2m12 0 2-2M12 1v5M9 3l3 3 3-3"/></svg>夕方
+      </span></label>
+      <label><input type="radio" name="townTime" value="night"><span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 14.2A9.2 9.2 0 0 1 9.8 3a9.2 9.2 0 1 0 11 11.2Z"/><path d="M17 2v6m-3-3h6m1 4v2m-1-1h2"/></svg>夜
+      </span></label>
+    </div>
   </div>
   <section id="constructionMenu" class="menu-section">
     <h2>🏗️ 街づくり</h2>
@@ -790,7 +813,7 @@
 <div id="starterGuideCue" aria-hidden="true" hidden><span id="starterRoadTrail"></span><span id="starterGuideCueLabel"></span></div>
 <script src="production-data.js?v=recipes-b-20261227"></script>
 <script src="town-visit.js?v=visit3d-20261227"></script>
-<script src="town-visit-view.js?v=visit3d-20261227"></script>
+<script src="town-visit-view.js?v=daylight-20261228"></script>
 <script src="friends.js?v=visit3d-20261227"></script>
 <script src="friend-trade.js?v=trade-sales-20261227"></script>
 <script src="friend-market-ui.js?v=trade-sales-20261227"></script>
@@ -805,21 +828,22 @@
 <script src="reading-scenes.js?v=live-reading-20261225"></script>
 <script src="reading-ai.js?v=live-reading-20261225"></script>
 <script src="town-tax.js?v=tax-b-20261227"></script>
-<script src="leisure.js?v=unlock-b-20261227"></script>
-<script src="house-designs.js?v=patterns-20261222"></script>
+<script src="leisure.js?v=daylight-20261228"></script>
+<script src="house-designs.js?v=daylight-20261228"></script>
 <script src="mayor-missions.js?v=missions-b-20261227"></script>
 <script src="mayor-dialog.js?v=achievements-20261225"></script>
 <script src="achievements.js?v=residence-badge-20261227"></script>
-<script src="tower-designs.js?v=tower-patterns-20261222"></script>
-<script src="smart-home-designs.js?v=smart-patterns-20261225"></script>
-<script src="eco-tower-designs.js?v=eco-towers-20261222"></script>
+<script src="tower-designs.js?v=daylight-20261228"></script>
+<script src="smart-home-designs.js?v=daylight-20261228"></script>
+<script src="eco-tower-designs.js?v=daylight-20261228"></script>
 <script src="mega-tower-designs.js?v=mega-towers-20261225"></script>
-<script src="road-designs.js?v=walk-20261227"></script>
+<script src="road-designs.js?v=daylight-20261228"></script>
 <script src="city-stats.js?v=city-stats-20261225"></script>
 <script src="study-history.js?v=study-20261228"></script>
 <script src="road-pedestrians.js?v=ramps-20261227"></script>
-<script src="road-traffic.js?v=traffic3-20261227"></script>
-<script src="town-entrance.js?v=traffic3-20261227"></script>
-<script src="game.js?v=study-20261228"></script>
+<script src="road-traffic.js?v=daylight-20261228"></script>
+<script src="town-entrance.js?v=daylight-20261228"></script>
+<script src="town-lighting.js?v=daylight-20261228"></script>
+<script src="game.js?v=daylight-20261228"></script>
 </body>
 </html>

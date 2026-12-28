@@ -96,7 +96,7 @@ function slipRoads(){
 }
 
 function interchange(modelParts,roads){
-  const {part,block,finish}=modelParts(0),shadows=modelParts(0);
+  const {part,block,finish,lampLight}=modelParts(0),shadows=modelParts(0);
   // Sweep a strip across the road's local right vector. A vertical strip
   // with coincident lateral offsets forms the fascia of a bridge or rail.
   function strip(at,from,to,left,right,up,color,down=up,step=.18,parts=null){
@@ -155,7 +155,7 @@ function interchange(modelParts,roads){
     block(x,h+.16,-n,.046,.71,.046,steel);
     block(x,h+.86,-n,.052,.04,.83,steel);
     for(const side of [-1,1]){
-      block(x,h+.818,-n+side*.4,.112,.063,.23,amber);
+      block(x,h+.818,-n+side*.4,.112,.063,.23,lampLight(amber,0xffd581,.833));
       block(x,h+.88,-n+side*.4,.122,.028,.24,steel);
     }
   }
@@ -484,7 +484,7 @@ function motorwayTraffic(junction,modelParts,categoryFocus,roads){
 // Coordinates are in tiles, with z=0 at the seam with the first buildable road.
 // Match the pavement, asphalt and curb heights in road-designs.js.
 function approach(length,modelParts){
-  const {part,block,finish}=modelParts(0);
+  const {part,block,finish,lampLight}=modelParts(0);
   const steel=0x415368,white=0xf5f3df;
   const flat=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
   const end=length;
@@ -499,7 +499,7 @@ function approach(length,modelParts){
       block(x,.124,z,.078,.15,.078,steel);
       block(x,.274,z,.039,.52,.039,0x72899c);
       block(x-s*.074,.775,z,.19,.035,.042,steel);
-      block(s*.245,.747,z,.15,.044,.082,0xffda6a);
+      block(s*.245,.747,z,.15,.044,.082,lampLight(0xffda6a,0xffdc90,.624));
       block(s*.245,.792,z,.155,.024,.084,steel);
     }
   }
@@ -515,7 +515,7 @@ function approach(length,modelParts){
     if(s<0)head.rotateY(Math.PI);
     part(head,x,.139,z+s*.16,1,1,1,white);
   }
-  return finish();
+  return finish(true);
 }
 
 function create(scene,spacing,modelParts,categoryFocus){
@@ -553,6 +553,7 @@ function create(scene,spacing,modelParts,categoryFocus){
       length=entry.row;
       if(road){group.remove(road);road.geometry.dispose();}
       road=length?add(approach(length,modelParts)):null;
+      if(road)categoryFocus.track(road,'road');
       junction.position.z=-length;
     }
   };

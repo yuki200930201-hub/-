@@ -306,8 +306,8 @@ function createFleet(scene,modelParts,focus,capacity,prefix){
   for(const s of [-1,1]){
     trim.block(0,.09,-.015+s*.084,.125,.046,.01,glass,s*.46);
     body.block(s*.067,.089,-.023,.005,.052,.012,white);
-    trim.block(s*.048,.052,.151,.04,.024,.006,0xffffc3);
-    trim.block(s*.049,.055,-.151,.04,.024,.006,0xff190d);
+    trim.block(s*.048,.052,.151,.04,.024,.006,trim.lampLight(0xffffc3,0xfff6cb,'head'));
+    trim.block(s*.049,.055,-.151,.04,.024,.006,trim.lampLight(0xff190d,0xff240e,'tail'));
     for(const z of [-.091,.091]){
       trim.part(new THREE.CylinderGeometry(.034,.034,.023,10),s*.068,.034,z,1,1,1,rubber,0,quarter);
       trim.part(new THREE.CylinderGeometry(.017,.017,.025,8),s*.068,.034,z,1,1,1,0xb0bed0,0,quarter);

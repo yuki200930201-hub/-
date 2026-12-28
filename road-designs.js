@@ -35,7 +35,7 @@ const quarter=Math.PI/2,half=.315,roadY=.134,walkY=.124;
 const pole=0x364857,ink=0x182939,white=0xfffcf0;
 const headX=.236,headY=.51,headZ=-.452,spacing=.075;
 function paving(style,pattern,modelParts){
-  const {ball,block,part,tree,bush,finish}=modelParts(0);
+  const {ball,block,part,tree,bush,finish,lampLight}=modelParts(0);
   const {id,surface,walk,edge,line}=style;
   const brick=id==='brick',smart=id==='smart';
   const junction=pattern===7||pattern===15;
@@ -114,10 +114,10 @@ function paving(style,pattern,modelParts){
     block(x,walkY+.04,z,.021,.26,.021,iron);
     if(brick){
       block(x,.403,z,.077,.02,.077,iron);
-      block(x,.423,z,.062,.081,.062,0xffca53);
+      block(x,.423,z,.062,.081,.062,lampLight(0xffca53,0xffdc74,.318));
       block(x,.504,z,.09,.021,.09,iron);
       block(x,.525,z,.044,.027,.044,iron);
-    }else part(ball,x,.45,z,.095,.109,.095,0xfff5bd);
+    }else part(ball,x,.45,z,.095,.109,.095,lampLight(0xfff5bd,0xffebaa,.305));
   }
   // Keep the walking line at 0.38 clear even at signal poles and planters.
   function streetTree(x,z,color=0x6fb438){
@@ -139,7 +139,7 @@ function paving(style,pattern,modelParts){
   }
   function bollard(x,z,width=.069){
     block(x,walkY,z,width-.008,.15,width-.008,0xdceaf3);
-    block(x,.243,z,width-.004,.04,width-.004,0x27ffff);
+    block(x,.243,z,width-.004,.04,width-.004,lampLight(0x27ffff,0x38ebff,.118));
     block(x,.283,z,width,.014,width,white);
   }
   if(junction){
@@ -183,7 +183,7 @@ function paving(style,pattern,modelParts){
       if(smart)for(const z of [-.28,.28])bollard(x,z);
     }
   }
-  return finish();
+  return finish(true);
 }
 
 // Lamp indices are green, amber, red. Allow a short all-red clearance at both changes.

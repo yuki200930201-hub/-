@@ -90,7 +90,7 @@ function coverageView(byHome,source,cols,{anchor=null,preview=false}={}){
  }
  return {applied,other,inside};
 }
-function model(b,seed,spacing){
+function model(b,seed,spacing,{modelLights,windowGlass,lampLight}){
  const T=THREE,root=new T.Group(),site=new T.Group(),id=b.id;
  root.add(site);
  // All lots use local coordinates -5..5, with the entrance on +Z.
@@ -109,10 +109,10 @@ function model(b,seed,spacing){
  const tube=new T.CylinderGeometry(.5,.5,1,16),cone=new T.ConeGeometry(.5,1,12);
  const v=new T.Vector3(),color=new T.Color(),rot=new T.Euler();
  function batch(parent){
-   const p=[],n=[],c=[],ix=[];
+   const p=[],n=[],c=[],ix=[],lights=modelLights();
    return {part(geo,x,y,z,w,h,d,tint,rx,ry,rz){
-     rot.set(rx,ry,rz,'YXZ');color.setHex(tint).multiplyScalar(.72);
      const start=p.length/3,{position,normal}=geo.attributes;
+     rot.set(rx,ry,rz,'YXZ');color.setHex(lights.color(tint,start,position.count,x,y,z)).multiplyScalar(.72);
      for(let i=0;i<position.count;i++){
        v.fromBufferAttribute(position,i);v.set(v.x*w,v.y*h,v.z*d).applyEuler(rot);
        p.push(x+v.x,y+v.y,z+v.z);
@@ -125,6 +125,7 @@ function model(b,seed,spacing){
      const g=new T.BufferGeometry();
      for(const [k,a] of Object.entries({position:p,normal:n,color:c}))g.setAttribute(k,new T.Float32BufferAttribute(a,3));
      g.setIndex(ix);
+     lights.bake(g);
      const mesh=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:.76}));
      mesh.castShadow=mesh.receiveShadow=true;parent.add(mesh);return mesh;
    }};
@@ -277,25 +278,26 @@ function model(b,seed,spacing){
    const cafe=id==='cafe',lib=id==='library',arc=id==='arcade',cin=id==='cinema',bowl=id==='bowling';
    const wall=cafe?0xbb5130:arc?0x5837ae:cin?0xb12829:id==='aquarium'?blue:cream;
    const trim=cafe?0x155044:arc?pink:cin?gold:lib?oak:teal;
+   const glow=arc?0x9772ff:id==='aquarium'?0x49daff:0xffbb65;
    box(0,2.3,-1.37,8.36,4.48,5.55,wall);
    box(0,4.62,-1.37,8.75,.29,5.89,trim);
    for(const k of both){
      tree(k*4.01,2.83,.73);
      each(3,i=>{
        const x=k*(1.58+.92*i);
-       box(x,2.25,1.44,.78,3.64,.15,lib?0xe19941:arc?blue:sky);
+       box(x,2.25,1.44,.78,3.64,.15,windowGlass(lib?0xe19941:arc?blue:sky,glow));
        box(x,2.25,1.55,.078,3.68,.1,trim);
        if(lib)each(5,j=>{
          box(x,.62+j*.68,1.6,.92,.12,.19,oak);
          each(4,l=>box(x+(l-1.5)*.18,.91+j*.68,1.6,.143,.37+.08*sin(i*l+j),.08,[red,teal,blue,gold][(l+i+j)%4]));
        });
      });
-     box(k*.56,1.11,1.55,1.04,2.11,.19,0x38758a);
+     box(k*.56,1.11,1.55,1.04,2.11,.19,windowGlass(0x38758a,glow));
      box(k*.13,1,1.7,.075,.5,.09,gold);
    }
    box(0,2.57,1.81,8.4,.32,1,trim);
    for(const k of both)each(4,i=>{
-     box(k*4.2,2.21,-3.4+i*1.29,.09,2.94,.84,lib?teal:blue);
+     box(k*4.2,2.21,-3.4+i*1.29,.09,2.94,.84,windowGlass(lib?teal:blue,glow));
      box(k*4.26,2.31,-3.4+i*1.29,.1,.13,.87,cream);
    });
    if(cafe||lib){
@@ -333,7 +335,7 @@ function model(b,seed,spacing){
        cyl(0,0,0,2.74,.35,2.74,gold,PI/2);
        each(5,(i,a)=>cyl(.83*cos(a),.83*sin(a),.21,.63,.12,.63,dark,PI/2));
      },(m,t)=>m.rotation.z=t*.49);
-     each(16,i=>ball(i*.5-3.75,2.6,2.35,.24,.24,.24,white));
+     each(16,i=>ball(i*.5-3.75,2.6,2.35,.24,.24,.24,lampLight(white)));
    }else if(bowl){
      box(0,2.72,1.92,5,.44,1.2,0xf47724);
      each(3,i=>{
@@ -379,7 +381,7 @@ function model(b,seed,spacing){
        box(j*.86,.85,d*k,.075,.92,.075,white);
        box(j*3.52,2.05,k*3.41,.11,4,.11,dark);
        box(j*3.52,4.09,k*3.41,1.13,.67,.19,dark);
-       each(4,i=>box(j*3.52+(i-1.5)*.26,4.09,k*3.41+.11,.23,.51,.07,cream));
+       each(4,i=>box(j*3.52+(i-1.5)*.26,4.09,k*3.41+.11,.23,.51,.07,lampLight(cream,0xe1f7ff)));
      }
      box(0,1.31,k*d,1.79,.08,.08,white);
      each(11,i=>box((i-5)*.16,.84,k*(d+.23),.025,.89,.025,white));
@@ -445,7 +447,7 @@ function model(b,seed,spacing){
    if(fair){
      for(const k of both)line([k*1.7,.11,-2.86],[0,3.51,-2.86],.28,gold);
      motion(0,3.5,-2.48,()=>{
-       ring(0,0,0,2.75,.11,gold,true);
+       ring(0,0,0,2.75,.11,lampLight(gold,0xffaf37),true);
        each(12,(i,a)=>{
          line([0,0,0],[2.75*sin(a),2.75*cos(a),0],.073,gold);
          ball(2.75*sin(a),2.75*cos(a),.16,.81,.81,.81,[blue,red,gold,teal][i%4]);
@@ -470,7 +472,7 @@ function model(b,seed,spacing){
      for(const k of both){
        cyl(k*2.08,2,.83,1.18,3.87,1.18,stone);
        tip(k*2.08,4.46,.83,1.55,1.98,1.55,teal);
-       each(4,i=>box(k*(.39+.36*i),2.57,1,.23,1.17,.16,teal));
+       each(4,i=>box(k*(.39+.36*i),2.57,1,.23,1.17,.16,windowGlass(teal)));
      }
      box(0,1,1,1.61,2,.2,oak);
      ring(0,4.21,1.13,.89,.085,gold,true);ball(0,4.21,1.22,.49,.49,.49,gold);

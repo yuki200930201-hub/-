@@ -102,7 +102,7 @@ function geometry(family,level,parts,pattern){
   const design=resolve(family,pattern);
   const shape=design.shape,has=key=>design.features?.includes(key);
   const {id,wall,roof,trim,door,flower}=design;
-  const {block,part,cube,bush,tree,finish}=parts;
+  const {block,part,cube,bush,tree,finish,windowGlass,lampLight}=parts;
   const red=id==='red-roof',coast=id==='coast',brick=id==='brick',log=id==='log',
     japan=id==='japanese',south=id==='south',nord=id==='nordic',stone=id==='stone',
     shed=id==='shed',garden=id==='garden',modern=shed||garden||has('glass');
@@ -113,7 +113,7 @@ function geometry(family,level,parts,pattern){
   const entry=level===1 ? (japan||south||nord||stone ? .207 : -.207) :
     level===2 ? 0 : level===3&&(red||japan||south||nord) ? .36 : -.39;
   const oak=0x954819,timber=0x542c16,stonePath=0xf4d5a0,ink=0x26222a,gold=0xffbf23;
-  const glass=japan||shape&&nord ? 0xffb144 : modern ? (shape?0x298098:0x176276) : 0x246f9e;
+  const glass=windowGlass(japan||shape&&nord ? 0xffb144 : modern ? (shape?0x298098:0x176276) : 0x246f9e);
   const frame=red||log||japan ? timber : modern ? ink : trim;
   const mansard=shape?shape==='mansard':stone;
   const masonry=brick||stone||has('brick')||has('stone');
@@ -200,7 +200,7 @@ function geometry(family,level,parts,pattern){
     const lamp=x+(x>0 ? -.22 : .22);
     if(level>1||modern){
       block(lamp,y+.307,front+.052,.069,.158,.073,ink);
-      block(lamp,y+.334,front+.07,.066,.097,.062,0xffd34c);
+      block(lamp,y+.334,front+.07,.066,.097,.062,lampLight(0xffd34c));
     }
   }
   function balcony(x,y,width){
