@@ -4518,7 +4518,17 @@ if(scene){focusStartingArea();roadsDirty=true;refreshLandOverlay();meshes.forEac
 setMenuOpen(false);update();
 }
 function applyCloudTown(raw){
-const d=JSON.parse(raw);
+let d=JSON.parse(raw);
+// The December trade check recorded a ledger with a single facility, no city.
+if(d?.testRun==='ET1228'&&d.population===undefined&&Array.isArray(d.grid)&&d.grid.length===1&&
+   d.grid[0]?.id==='trade_center'&&d.highestTownLevel===8&&Number.isSafeInteger(d.materials?.wood)&&d.materials.wood>=0){
+  const city=JSON.parse(blankTownSnapshot());
+  const anchor=11*MAP_COLS+MAP_COLS/2-1;
+  city.grid[anchor]={id:'trade_center',seed:1};
+  city.grid[anchor+3*MAP_COLS+1]={id:'road'};
+  d={...city,starterGuide:'paused',starterGuideRestrictions:false,townName:d.townName,level:8,highestTownLevel:8,
+    materials:{wood:d.materials.wood},coin:d.coin};
+}
 if(!d||!Number.isSafeInteger(d.population)||d.population<0||d.population>TOTAL*1000||!Number.isFinite(d.coin)||d.coin<0||!d.materials||typeof d.materials!=='object')throw Error('invalid-cloud-save');
 const previous={...state},previousWritable=saveWritable;
 try{applyTownSave(d);saveWritable=true;}catch(e){state=previous;saveWritable=previousWritable;throw e;}
@@ -8709,11 +8719,101 @@ controls.target.set(0,0,z*CELL_SPACING);
 camera.position.add(controls.target);
 controls.update();
 }
+// Keep the same camera, scene graph, raycasting and account UI without a GPU.
+// This low-detail pass draws ground cells and depth-sorted model triangles.
+function createTownRenderer(){
+  const canvas=document.createElement('canvas');
+  for(const antialias of [true,false]){
+    for(const type of ['webgl2','webgl']){
+      try{
+        const context=canvas.getContext(type,{alpha:true,antialias,stencil:true});
+        if(context)return new THREE.WebGLRenderer({canvas,context,alpha:true,antialias});
+      }catch(error){console.warn('3D context unavailable',type,error);}
+    }
+  }
+  const domElement=document.createElement('canvas'),ctx=domElement.getContext('2d');
+  domElement.dataset.renderer='canvas3d';
+  const label=document.createElement('span');
+  label.textContent='軽量3D';
+  label.title='WebGLが使えないため簡易描画で動作中';
+  label.style.cssText='position:absolute;bottom:4px;left:5px;padding:3px 6px;color:white;background:#173550bb;font:11px sans-serif;border-radius:5px;pointer-events:none';
+  document.getElementById('world').appendChild(label);
+  let w,h,next=0;
+  const vp=new THREE.Matrix4(),matrix=new THREE.Matrix4(),instance=new THREE.Matrix4();
+  const point=(x,y,z,m)=>new THREE.Vector3(x,y,z).applyMatrix4(m);
+  function polygon(points,color){
+    ctx.fillStyle=color;ctx.beginPath();
+    for(const v of points)ctx.lineTo((1+v.x)*w/2,(1-v.y)*h/2);
+    ctx.closePath();ctx.fill();
+  }
+  function outside(p){
+    return p.some(v=>v.z>1||v.z< -1)||p.every(v=>v.x< -1)||p.every(v=>v.x>1)||p.every(v=>v.y< -1)||p.every(v=>v.y>1);
+  }
+  function render(world,view){
+    const now=performance.now();if(now<next)return;
+    next=now+90;
+    world.updateMatrixWorld();view.updateMatrixWorld();
+    vp.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse);
+    ctx.fillStyle='#92d5e4';ctx.fillRect(0,0,w,h);
+    const half=CELL_SPACING/2;
+    for(let i=0;i<tiles.length;i++){
+      if(!landMask[i])continue;
+      const {x,z}=tiles[i],s=half-.006;
+      const face=[point(x-s,0,z-s,vp),point(x+s,0,z-s,vp),point(x+s,0,z+s,vp),point(x-s,0,z+s,vp)];
+      if(!outside(face))polygon(face,(i+Math.floor(i/MAP_COLS))%2?'#91c487':'#96c98d');
+    }
+    const faces=[];
+    function project(mesh){
+      if(!mesh.isMesh||!mesh.geometry.attributes.position)return;
+      const {attributes:a,index}=mesh.geometry,mat=Array.isArray(mesh.material)?mesh.material[0]:mesh.material;
+      if(!mat?.visible||mat.opacity===0)return;
+      const count=mesh.isInstancedMesh?mesh.count:1;
+      for(let j=0;j<count;j++){
+        if(faces.length>30000)return;
+        matrix.multiplyMatrices(vp,mesh.matrixWorld);
+        if(mesh.isInstancedMesh){mesh.getMatrixAt(j,instance);matrix.multiply(instance);}
+        const pts=Array.from({length:a.position.count},(_,k)=>new THREE.Vector3().fromBufferAttribute(a.position,k).applyMatrix4(matrix));
+        const at=k=>index?index.getX(k):k;
+        for(let k=0;k+2<(index?.count??pts.length);k+=3){
+          const i=at(k),v=pts[i],b=pts[at(k+1)],c=pts[at(k+2)];
+          const area=(b.x-v.x)*(c.y-v.y)-(b.y-v.y)*(c.x-v.x);
+          if((area<=0&&mat.side===THREE.FrontSide)||Math.abs(area)*w*h<.3||outside([v,b,c]))continue;
+          const color=mat.color?.clone()||new THREE.Color();
+          if(mat.vertexColors&&a.color)color.multiply(new THREE.Color().fromBufferAttribute(a.color,i));
+          if(a.normal)color.multiplyScalar(.77+.22*a.normal.getY(i)+.1*a.normal.getX(i));
+          faces.push({z:v.z+b.z+c.z,p:[v,b,c],color:color.getStyle()});
+        }
+      }
+    }
+    for(const child of world.children){
+      const id=child.userData.buildingId;
+      if(id&&child.visible){
+        const {x,z}=child.position;
+        const v=point(x,0,z,vp);
+        if(v.z>1||v.z< -1||Math.abs(v.x)>2||Math.abs(v.y)>3)continue;
+        if(faces.length>28000||view.position.distanceTo(child.position)>65){
+          const spec=BUILDINGS.find(b=>b.id===id);
+          const dx=half*(spec?.cols||1),dz=half*(spec?.rows||1);
+          const tile=[point(x-dx,.1,z-dz,vp),point(x+dx,.1,z-dz,vp),point(x+dx,.1,z+dz,vp),point(x-dx,.1,z+dz,vp)];
+          if(!outside(tile))polygon(tile,id==='road'?'#60707c':'#e5c69b');
+          continue;
+        }
+      }
+      if(child.userData.buildingId||child===placementPreview||child===roadPreviewGroup||child===moveFootprint||world!==scene)
+        child.traverseVisible(project);
+    }
+    faces.sort((a,b)=>b.z-a.z);
+    for(const f of faces)polygon(f.p,f.color);
+  }
+  return {domElement,shadowMap:{},setPixelRatio(){},setSize(width,height){
+    domElement.width=w=width;domElement.height=h=height;next=0;
+  },render};
+}
 function init3D(){
 const el=document.getElementById('world'),w=el.clientWidth,h=el.clientHeight;scene=new THREE.Scene();scene.fog=new THREE.Fog(0xcceeff,125,340);camera=new THREE.PerspectiveCamera(44,w/h,.1,440);
 const initialDistance=Math.hypot(12,14,15),initialAzimuth=Math.atan2(12,15);
 camera.position.setFromSphericalCoords(initialDistance,THREE.MathUtils.degToRad(90-45),initialAzimuth);
-renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(w,h);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;el.appendChild(renderer.domElement);
+renderer=createTownRenderer();renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(w,h);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;el.appendChild(renderer.domElement);
 controls=new THREE.OrbitControls(camera,renderer.domElement);controls.addEventListener('change',homeMarkers.invalidate);
 controls.enableDamping=true;controls.minDistance=6;controls.maxDistance=220;
 // OrbitControls measures its polar angle from straight above the map.
