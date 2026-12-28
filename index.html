@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-<link rel="stylesheet" href="style.css?v=category-focus-20261227">
+<link rel="stylesheet" href="style.css?v=study-20261228">
 </head>
 <body>
 <div id="world" aria-label="3Dの街マップ"></div>
@@ -190,7 +190,54 @@
   <p id="housePickerNote" class="house-picker-note">敷地は2×2マス。どの家も費用・人口・需要は同じで、決まったパターンをLv.5まで引き継ぐよ。</p>
 </dialog>
 <dialog id="studyDialog" class="hud-dialog" aria-labelledby="studyTitle">
-  <div class="hud-dialog-heading"><h2 id="studyTitle">学習記録</h2><form method="dialog"><button type="submit" class="close-menu" aria-label="閉じる" autofocus>×</button></form></div>
+  <div class="studyHead">
+    <div class="hud-dialog-heading"><h2 id="studyTitle">学習記録</h2><form method="dialog"><button type="submit" class="close-menu" aria-label="閉じる" autofocus>×</button></form></div>
+    <div id="studyViews" role="group" aria-label="学習記録の表示">
+      <button type="button" aria-controls="studyTrends" aria-pressed="true">学習の推移</button>
+      <button type="button" aria-controls="studyMastery" aria-pressed="false">単語の定着度</button>
+    </div>
+  </div>
+  <section id="studyTrends" aria-label="学習の推移">
+    <div class="studyOverview">
+      <div class="studyOverviewHead">
+        <select id="studySubject" aria-label="集計する問題">
+          <option value="all">すべての問題</option>
+          <option value="words">英単語</option>
+          <option value="reading">長文</option>
+        </select>
+        <span id="studySince"></span>
+      </div>
+      <div class="studyTotals" aria-live="polite">
+        <div>累計正答率<strong id="studyAccuracy"></strong><span id="studyCorrect"></span></div>
+        <div>累計解答数<strong id="studyAnswers"></strong>累計学習時間<strong id="studyTime"></strong></div>
+      </div>
+    </div>
+    <div class="studyWeek">
+      <h3>日別の記録</h3>
+      <button type="button" id="studyPrevious" aria-label="前の7日間">‹</button>
+      <span id="studyDates"></span>
+      <button type="button" id="studyNext" aria-label="次の7日間">›</button>
+    </div>
+    <div id="studyMetrics" role="group" aria-label="グラフの項目">
+      <button type="button" data-metric="accuracy" aria-pressed="true">正答率</button>
+      <button type="button" data-metric="answers" aria-pressed="false">解答数</button>
+      <button type="button" data-metric="ms" aria-pressed="false">学習時間</button>
+    </div>
+    <div id="studyPlot">
+      <div id="studyAxis" aria-hidden="true"></div>
+      <div class="studyGraph">
+        <svg id="studyLines" viewBox="0 0 700 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div id="studyDays" role="group" aria-label="日付を選んで詳細を表示"></div>
+      </div>
+    </div>
+    <div id="studyDay" role="status"></div>
+    <p id="studyEmpty" hidden></p>
+    <p class="studyNote">復習も1問として、解答した日に記録します。出題から解答までのうち、画面を離れた時間は除きます。<span id="studyLegacy" hidden>工場の正解数には、記録開始前の正解も含まれます。</span></p>
+    <button type="button" id="studyMistakes" aria-haspopup="dialog" aria-controls="wordBook">
+      <span>苦手単語帳</span><span id="studyMistakeCount"></span><span aria-hidden="true">›</span>
+    </button>
+  </section>
+  <section id="studyMastery" aria-label="単語の定着度" hidden>
   <section class="studyHero">
     <strong>ターゲット1900 習得率</strong>
     <div><b id="studyRate"></b><span id="studyTotal"></span></div>
@@ -209,6 +256,7 @@
     <select id="studyFilter" aria-label="定着レベル"><option value="">全レベル</option></select></div>
     <div id="studyWords"></div>
   </details>
+  </section>
 </dialog>
 <dialog id="wordBook" class="hud-dialog" aria-labelledby="wordBookTitle">
   <div class="hud-dialog-heading"><h2 id="wordBookTitle">📖 苦手単語帳</h2><form method="dialog"><button type="submit" class="close-menu" aria-label="閉じる" autofocus>×</button></form></div>
@@ -768,9 +816,10 @@
 <script src="mega-tower-designs.js?v=mega-towers-20261225"></script>
 <script src="road-designs.js?v=walk-20261227"></script>
 <script src="city-stats.js?v=city-stats-20261225"></script>
+<script src="study-history.js?v=study-20261228"></script>
 <script src="road-pedestrians.js?v=ramps-20261227"></script>
 <script src="road-traffic.js?v=traffic3-20261227"></script>
 <script src="town-entrance.js?v=traffic3-20261227"></script>
-<script src="game.js?v=canvas3d-20261228"></script>
+<script src="game.js?v=study-20261228"></script>
 </body>
 </html>

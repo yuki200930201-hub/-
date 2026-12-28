@@ -2329,7 +2329,8 @@ quiz.number=index+1;
 quiz.tier=tier;
 return quiz;
 }
-let state={missions:MayorMissions.clean(),mastery:{},tax:TOWN_TAX.clean(),history:CityStats.clean(),wordMistakes:[],reviews:{},townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),highestTownLevel:1,populationCurveStart:1,level:1,selected:null,moveSource:null,current:null,answered:false,activeFactory:null,activeMaterial:null,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[],infraGuideFocus:[]};
+let state={studyHistory:StudyHistory.clean(),missions:MayorMissions.clean(),mastery:{},tax:TOWN_TAX.clean(),history:CityStats.clean(),wordMistakes:[],reviews:{},townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),highestTownLevel:1,populationCurveStart:1,level:1,selected:null,moveSource:null,current:null,answered:false,activeFactory:null,activeMaterial:null,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[],infraGuideFocus:[]};
+const studyTimer=StudyHistory.bindClock();
 // wood/coin の旧定義は旧建物の返金互換に使い、新しい費用はこの関数で管理。
 function legacyCost(b){return Object.fromEntries(Object.entries({wood:b.wood||0,coin:b.upgradeBase??b.coin??0}).filter(([,n])=>n>0))}
 function constructionCost(b){
@@ -3182,7 +3183,7 @@ refreshResidentialServiceStatus();
 let pendingProduction=null;
 function setFactoryQuizOpen(open){
 const panel=document.getElementById('factoryQuizPanel');panel.classList.toggle('open',open);panel.setAttribute('aria-hidden',String(!open));
-if(!open){cancelReadingRequest();closeProductionConfirm();state.activeFactory=null;state.activeMaterial=null;state.current=null;state.answered=true;}
+if(!open){studyTimer.cancel();cancelReadingRequest();closeProductionConfirm();state.activeFactory=null;state.activeMaterial=null;state.current=null;state.answered=true;}
 }
 function activeProductionFacility(){
 const id=Number.isInteger(state.activeFactory)?state.grid[state.activeFactory]?.id:null;
@@ -3299,6 +3300,7 @@ const id=Number.isInteger(anchor)?state.grid[anchor]?.id:null;
 if(!PRODUCTION_FACILITIES.has(id))return;
 const b=BUILDINGS.find(building=>building.id===id),level=requiredConstructionLevel(b);
 if(state.level<level&&!existingStoreAccess(id)){toast(b.name+'は街 Lv.'+level+' で利用できるよ');return;}
+studyTimer.cancel();
 cancelReadingRequest();
 state.selected=null;updateToolStatus();setMenuOpen(false);state.activeFactory=anchor;state.activeMaterial=null;state.current=null;
 document.getElementById('factoryQuizTitle').textContent=b.emoji+' '+b.name;
@@ -4345,8 +4347,8 @@ renderMenu();updateToolStatus();
 }
 let saveWritable=true;
 let townCloud=null;
-function townSnapshot(){return JSON.stringify({missions:state.missions,seenAchievements:state.seenAchievements,mastery:state.mastery,tax:state.tax,history:state.history,wordMistakes:state.wordMistakes,reviews:state.reviews,townName:state.townName,starterGuide:state.starterGuide,starterGuideRestrictions:state.starterGuideRestrictions,materials:state.materials,exchange:state.exchange,land:state.land,entranceAnchor:state.entrance?.anchor,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.highestTownLevel,highestTownLevel:state.highestTownLevel,populationCurveStart:state.populationCurveStart,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending,pendingUnlockLevels:state.pendingUnlockLevels});}
-function blankTownSnapshot(){return JSON.stringify({missions:MayorMissions.clean(),seenAchievements:[],tax:TOWN_TAX.clean(),history:CityStats.clean(),townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,highestTownLevel:1,populationCurveStart:1,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[]});}
+function townSnapshot(){return JSON.stringify({studyHistory:state.studyHistory,missions:state.missions,seenAchievements:state.seenAchievements,mastery:state.mastery,tax:state.tax,history:state.history,wordMistakes:state.wordMistakes,reviews:state.reviews,townName:state.townName,starterGuide:state.starterGuide,starterGuideRestrictions:state.starterGuideRestrictions,materials:state.materials,exchange:state.exchange,land:state.land,entranceAnchor:state.entrance?.anchor,wood:state.materials.wood,coin:state.coin,population:state.population,solved:state.solved,grid:state.grid,level:state.highestTownLevel,highestTownLevel:state.highestTownLevel,populationCurveStart:state.populationCurveStart,infraGuideSeen:state.infraGuideSeen,infraGuidePending:state.infraGuidePending,pendingUnlockLevels:state.pendingUnlockLevels});}
+function blankTownSnapshot(){return JSON.stringify({studyHistory:StudyHistory.clean(),missions:MayorMissions.clean(),seenAchievements:[],tax:TOWN_TAX.clean(),history:CityStats.clean(),townName:'',starterGuide:NEW_TOWN_STARTER_GUIDE,starterGuideRestrictions:true,materials:initialMaterials(),exchange:TRADE_EXCHANGE.clean(),land:landMap.clean(),coin:3,population:0,solved:0,grid:Array(TOTAL).fill(null),level:1,highestTownLevel:1,populationCurveStart:1,infraGuideSeen:[],infraGuidePending:[],pendingUnlockLevels:[]});}
 function save(show,requireLocal=false){
 if(!saveWritable){if(show)toast('読み込めないセーブは上書きしません');return false;}
 try{
@@ -4458,6 +4460,7 @@ if(d.grid.length!==TOTAL&&!layout)throw Error('unsupported-map-size');
 state.reviews=restoreReviews(d.reviews);
 state.wordMistakes=restoreWordMistakes(d.wordMistakes,state.reviews);
 state.mastery=restoreMastery(d.mastery,state.wordMistakes,state.reviews);
+state.studyHistory=StudyHistory.clean(d.studyHistory);
 state.missions=MayorMissions.clean(d.missions);
 state.seenAchievements=Array.isArray(d.seenAchievements)
   ?TownAchievements.badges.map(b=>b.name).filter(name=>d.seenAchievements.includes(name)):null;
@@ -9545,6 +9548,7 @@ function showReadingProgress(k,level){
 async function nextQuiz(){
 const facility=activeProductionFacility(),k=state.activeMaterial;
 if(!quizBasedFactory(facility)||PRODUCTION_CATALOG[k]?.facility!==facility||!resourceUnlocked(k)||!starterGuideAllowsMaterial(k))return;
+studyTimer.cancel();
 cancelReadingRequest();
 const long=facility===HIGH_TECH_FACTORY.id;
 const level=long?READING_LEVELS[readingTier]:null;
@@ -9600,6 +9604,7 @@ const question=state.current;
 for(let i=options.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[options[i],options[j]]=[options[j],options[i]];}
 for(const opt of options){const b=document.createElement('button');b.type='button';b.className='answer';b.textContent=opt;b.addEventListener('click',()=>{if(question===state.current)answer(opt,b)});root.appendChild(b);}
 if(long)document.getElementById('quizHeading').scrollIntoView({block:'start'});
+studyTimer.begin();
 }
 function answer(opt,btn){
 const k=state.activeMaterial,facility=activeProductionFacility();
@@ -9610,6 +9615,7 @@ const level=long?READING_LEVELS[readingTier]:null;
 if(long&&(state.current.readingKey!==level.key||state.current.material!==k))return;
 const amount=long?level.reward:factoryYield(k,tier);
 state.answered=true;const ok=opt===state.current[1];
+StudyHistory.record(state.studyHistory,long?'reading':'words',ok,studyTimer.finish());
 if(long){
   const blank=document.querySelector('#quizPassage .cloze-blank');
   if(blank){blank.textContent=state.current[1];blank.classList.add('filled');}
@@ -9645,6 +9651,7 @@ learningMenuToggle.focus({preventScroll:true});
 });
 function bindStudy(){
 const el=id=>document.getElementById(id);
+const showHistory=StudyHistory.bind();
 const dialog=el('studyDialog'),lookup=el('studyLookup'),query=el('studyQuery'),filter=el('studyFilter');
 const percent=(n,total)=>(100*n/total).toFixed(1)+'%';
 function add(parent,tag,text,cls){
@@ -9703,6 +9710,8 @@ add(row,'span',count+' / '+WORDS_PER_TIER+'語');
 add(row,'b',percent(count,WORDS_PER_TIER));
 });
 lookup.open=false;query.value='';filter.value='';
+const pending=Object.values(state.reviews).flat().filter(q=>wordNumbers.has(q.prompt)).length;
+showHistory(state.studyHistory,state.wordMistakes.length,pending,state.solved);
 dialog.showModal();dialog.scrollTop=0;
 });
 }
@@ -9755,7 +9764,7 @@ search.addEventListener('input',render);
 tier.addEventListener('change',render);
 waiting.addEventListener('change',render);
 book.addEventListener('close',()=>{if(book.open)return;rows.replaceChildren();search.value='';});
-document.getElementById('openWordBook').addEventListener('click',()=>{
+for(const id of ['openWordBook','studyMistakes'])document.getElementById(id).addEventListener('click',()=>{
 search.value='';tier.value='';waiting.checked=false;render();book.showModal();
 });
 }

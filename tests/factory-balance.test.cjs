@@ -2,8 +2,10 @@
 const assert=require('node:assert/strict'),vm=require('node:vm');
 const src=require('node:fs').readFileSync(require.resolve('../game.js'),'utf8');
 const slice=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
-const noop=()=>{},state={reviews:{},solved:0},feedback={};
+const StudyHistory=vm.runInNewContext(require('node:fs').readFileSync(require.resolve('../study-history.js'),'utf8')+'\nStudyHistory');
+const noop=()=>{},state={reviews:{},solved:0,studyHistory:StudyHistory.clean()},feedback={};
 const ctx={state,activeProductionFacility:()=> 'factory',quizBasedFactory:()=>true,
+  StudyHistory,studyTimer:{finish:()=>1250},
   resourceUnlocked:()=>true,starterGuideAllowsMaterial:()=>true,HIGH_TECH_FACTORY:{id:'high'},
   recordQuizAnswer:noop,MayorMissions:{recordAnswer:noop,measureWords:noop},corrected:[],
   document:{querySelectorAll:()=>[],getElementById:()=>feedback},wordLevel:()=>0,
@@ -29,12 +31,17 @@ for(const [k,min] of Object.entries(api.min)){
     const q=api.factoryWordQuestion(tier,(tier-1)*380);
     q.material=k;
     Object.assign(state,{current:q,activeMaterial:k,answered:false,coin:0,[k]:0});
+    const before=StudyHistory.sum(Object.values(state.studyHistory),'words');
     api.answer(q[2][1],{classList:{add:noop}});
     assert.equal(state.coin+state[k],0);
     state.answered=false;
     api.answer(q[1]);api.answer(q[1]);
     assert.equal(state[k],tier<min?0:[1,2,3,5,7][tier-min]);
     assert.equal(state.coin,tier<min?0:[0,1,1,2,2,3][tier]);
+    const after=StudyHistory.sum(Object.values(state.studyHistory),'words');
+    assert.equal(after.answers-before.answers,tier<min?0:2);
+    assert.equal(after.correct-before.correct,tier<min?0:1);
+    assert.equal(after.ms-before.ms,tier<min?0:2500);
     if(tier>=min)assert(feedback.textContent.includes(k+' +'+state[k]+'、コイン +'+state.coin+'枚'));
   }
 }
@@ -59,3 +66,8 @@ for(const k of ['insulated_glass','green_panel','reinforced_frame']){
     assert(feedback.textContent.includes(state[k]+'個'));
   }
 }
+const readings=StudyHistory.sum(Object.values(state.studyHistory),'reading');
+assert.equal(readings.answers,30);
+assert.equal(readings.correct,15);
+assert.equal(readings.ms,37500);
+assert.equal(StudyHistory.sum(Object.values(state.studyHistory),'all').correct,state.solved);
